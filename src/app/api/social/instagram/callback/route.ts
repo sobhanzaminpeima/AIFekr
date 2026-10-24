@@ -61,7 +61,9 @@ export async function GET(req: NextRequest) {
     if (prev && prev.igUserId !== igUserId) {
       const camps = await prisma.instagramCommentCampaign.findMany({ where: { userId, ...instagramWorkspaceScope(businessId) }, select: { id: true } });
       await prisma.$transaction([
-        prisma.instagramCommentReplyLog.deleteMany({ where: { userId, businessId } }),
+        // Reply logs may carry only a campaignId (userId is optional), so
+        // they are matched by the campaigns being removed as well.
+        prisma.instagramCommentReplyLog.deleteMany({ where: { OR: [{ userId, businessId }, { campaignId: { in: camps.map((c) => c.id) } }] } }),
         prisma.instagramCommentCampaign.deleteMany({ where: { userId, ...instagramWorkspaceScope(businessId) } }),
         prisma.instagramDirectMessageLog.deleteMany({ where: { userId, businessId } }),
         prisma.instagramFollowerSnapshot.deleteMany({ where: { userId, ...instagramWorkspaceScope(businessId) } }),

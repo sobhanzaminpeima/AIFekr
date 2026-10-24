@@ -19,7 +19,6 @@ const P = "runtest";
 const ownerId = `${P}owner1`;
 let pipelineId = "";
 let newStageId = "";
-let wonStageId = "";
 let dealId = "";
 let conversationId = "";
 
@@ -47,12 +46,11 @@ beforeAll(async () => {
 
   const pipeline = await prisma.crmPipeline.create({ data: { userId: ownerId, name: "Sales" } });
   pipelineId = pipeline.id;
-  const [s1, s2] = await Promise.all([
+  const [s1] = await Promise.all([
     prisma.crmStage.create({ data: { pipelineId, name: "New", order: 1 } }),
     prisma.crmStage.create({ data: { pipelineId, name: "Won", order: 2, isWon: true } }),
   ]);
   newStageId = s1.id;
-  wonStageId = s2.id;
 
   const contact = await prisma.crmContact.create({ data: { userId: ownerId, name: "Acme Corp" } });
   const deal = await prisma.crmDeal.create({

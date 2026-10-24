@@ -5,7 +5,6 @@ import { prisma } from "@/lib/db/prisma";
 import { canAutoPublish } from "@/lib/utils/planGates";
 import { unsubscribeFromWebhooks } from "@/lib/instagram";
 import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
-import { bizScope } from "@/lib/accounting/scope";
 import { instagramWorkspaceScope } from "@/lib/instagram/workspaceScope";
 
 export async function GET(req: NextRequest) {
@@ -50,7 +49,9 @@ export async function DELETE(req: NextRequest) {
   const workspace = instagramWorkspaceScope(businessId);
   const campaigns = await prisma.instagramCommentCampaign.findMany({ where: { userId: user.id, ...workspace }, select: { id: true } });
   await prisma.$transaction([
-    prisma.instagramCommentReplyLog.deleteMany({ where: { userId: user.id, ...workspace } }),
+    // Reply logs may carry only a campaignId (userId is optional), so they
+    // are matched by the campaigns being removed as well.
+    prisma.instagramCommentReplyLog.deleteMany({ where: { OR: [{ userId: user.id, ...workspace }, { campaignId: { in: campaigns.map((c) => c.id) } }] } }),
     prisma.instagramCommentCampaign.deleteMany({ where: { userId: user.id, ...workspace } }),
     prisma.instagramFollowerSnapshot.deleteMany({ where: { userId: user.id, ...workspace } }),
     prisma.scheduledPost.deleteMany({ where: { userId: user.id, businessId } }),

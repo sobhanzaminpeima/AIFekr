@@ -50,7 +50,7 @@ export function confirmMeta(sent: Record<string, string>, returned: unknown): Re
 
 export const wpBase = (siteUrl: string): string => siteUrl.replace(/\/+$/, "");
 
-export const editUrlFor = (siteUrl: string, id: number, type: "posts" | "pages" = "posts"): string =>
+export const editUrlFor = (siteUrl: string, id: number, _type: "posts" | "pages" = "posts"): string =>
   `${wpBase(siteUrl)}/wp-admin/post.php?post=${id}&action=edit`;
 
 /** Slug of a page URL: the last non-empty path segment, or null for the site root. */
