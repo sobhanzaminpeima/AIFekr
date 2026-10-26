@@ -12,6 +12,7 @@ import {WorkspacePicker} from './WorkspacePicker';
 import {ContactEditor} from './ContactEditor';
 import {PropertyManager} from './PropertyManager';
 import {InvoiceManager} from './InvoiceManager';
+import {CallCenter} from './CallCenter';
 
 type Section='customers'|'deals'|'tasks'|'properties'|'rentals'|'invoices'|'calls'|'appointments';
 type Contact={id:string;name:string;email?:string|null;phone?:string|null};
@@ -25,7 +26,7 @@ const icons:Record<'deals'|'tasks'|'calls'|'appointments',IconName>={deals:'tren
 export function BusinessScreen({locale,onError,onContact,workspaceRevision,onWorkspaceChange}:{locale:Locale;onError:(err:unknown)=>void;onContact:(id:string)=>void;workspaceRevision:number;onWorkspaceChange:()=>void}){
  const {c}=useTheme();const t=copy[locale];
  const [section,setSection]=useState<Section>('customers'),[people,setPeople]=useState<Contact[]>([]),[items,setItems]=useState<Resource[]>([]),[query,setQuery]=useState(''),[busy,setBusy]=useState(true),[failed,setFailed]=useState(false),[revision,setRevision]=useState(0);
- const managed=section==='properties'||section==='rentals'||section==='invoices';
+ const managed=section==='properties'||section==='rentals'||section==='invoices'||section==='calls';
  useEffect(()=>{let active=true;
   // Clear the previous section/workspace data before loading the current one.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -45,6 +46,7 @@ export function BusinessScreen({locale,onError,onContact,workspaceRevision,onWor
   {failed?<Banner text={t.failed} action={{label:t.retry,onPress:()=>setRevision(v=>v+1)}}/>:null}
   {section==='properties'||section==='rentals'?<PropertyManager key={section+workspaceRevision} locale={locale} onError={onError} rentals={section==='rentals'}/>:null}
   {section==='invoices'?<InvoiceManager key={workspaceRevision} locale={locale} onError={onError}/>:null}
+  {section==='calls'?<CallCenter locale={locale} onError={onError} revision={revision+workspaceRevision}/>:null}
   {section==='customers'?<View style={{gap:space.md}}>
    <Row gap={space.sm}><StatTile icon="people-outline" value={numberFormat(locale,people.length)} label={t.count}/></Row>
    <Row gap={space.sm}><View style={{flex:1}}><Field accessibilityLabel={t.search} placeholder={t.search} value={query} onChangeText={setQuery} maxLength={100}/></View></Row>

@@ -1,21 +1,59 @@
 import {useEffect,useState} from 'react';
-import {ActivityIndicator,Image,Pressable,ScrollView,Text,View} from 'react-native';
+import {ActivityIndicator,Image,ScrollView,StyleSheet,View} from 'react-native';
 import {z} from 'zod';
 import {request} from '../api';
 import type {Locale} from '../i18n';
+import {radius,space} from '../design';
+import {AppText,Banner,Card,Chip,Icon,Row,type IconName} from '../ui/kit';
+import {SectionTabs} from '../ui/forms';
+import {numberFormat,useTheme} from '../ui/theme';
 import {MediaComposer} from './MediaComposer';
 import {MediaPlayback} from './MediaPlayback';
 import {MediaShare} from './MediaShare';
+
 const schema=z.object({items:z.array(z.object({id:z.string(),prompt:z.string(),url:z.string(),credits:z.number(),createdAt:z.string(),refunded:z.boolean().optional()}))});
-const copy={fa:{title:'استودیو',image:'تصویر',video:'ویدیو',music:'موسیقی',empty:'تولیدی ذخیره نشده است.',retry:'تلاش مجدد',credits:'اعتبار',refunded:'بازپرداخت شد',pending:'فایل هنوز آماده نیست',notice:'تولید با سرویس متصل و تأیید هزینه؛ وضعیت و سابقه کارها در همین صفحه است.'},en:{title:'Studio',image:'Image',video:'Video',music:'Music',empty:'No saved generations.',retry:'Retry',credits:'credits',refunded:'Refunded',pending:'File is not ready',notice:'Generate with connected providers and cost confirmation; review job status and account gallery here.'},tr:{title:'Stüdyo',image:'Görsel',video:'Video',music:'Müzik',empty:'Kayıtlı üretim yok.',retry:'Tekrar dene',credits:'kredi',refunded:'İade edildi',pending:'Dosya hazır değil',notice:'Bağlı hizmetlerle maliyeti onaylayarak üretin; iş durumunu ve hesap galerisini burada inceleyin.'}};
-export function StudioScreen({locale,color,surface,onError}:{locale:Locale;color:string;surface:string;onError:(err:unknown)=>void}){
- const [type,setType]=useState<'image'|'video'|'music'>('image'),[items,setItems]=useState<z.infer<typeof schema>['items']>([]),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failed,setFailed]=useState(false);const t=copy[locale];
+type Kind='image'|'video'|'music';
+const copy={
+ fa:{title:'استودیوی هوش مصنوعی',sub:'تصویر، ویدیو و موسیقی با هزینهٔ شفاف',image:'تصویر',video:'ویدیو',music:'موسیقی',recent:'ساخته‌های اخیر',empty:'هنوز چیزی نساخته‌ای. اولین ایده‌ات را بنویس.',retry:'تلاش دوباره',failed:'گالری دریافت نشد.',refunded:'بازپرداخت شد',pending:'هنوز آماده نیست'},
+ en:{title:'AI Studio',sub:'Images, video and music with clear costs',image:'Image',video:'Video',music:'Music',recent:'Recent creations',empty:'Nothing created yet. Write your first idea.',retry:'Retry',failed:'Could not load the gallery.',refunded:'Refunded',pending:'Not ready yet'},
+ tr:{title:'Yapay Zekâ Stüdyosu',sub:'Şeffaf maliyetle görsel, video ve müzik',image:'Görsel',video:'Video',music:'Müzik',recent:'Son üretimler',empty:'Henüz bir şey üretmedin. İlk fikrini yaz.',retry:'Tekrar dene',failed:'Galeri alınamadı.',refunded:'İade edildi',pending:'Henüz hazır değil'},
+} as const;
+const icons:Record<Kind,IconName>={image:'image-outline',video:'film-outline',music:'musical-notes-outline'};
+const isMedia=(url:string)=>/^(https:\/\/|data:image\/)/.test(url);
+
+export function StudioScreen({locale,onError}:{locale:Locale;color?:string;surface?:string;onError:(err:unknown)=>void}){
+ const {c,rtl}=useTheme();const t=copy[locale];
+ const [kind,setKind]=useState<Kind>('image'),[items,setItems]=useState<z.infer<typeof schema>['items']>([]),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failed,setFailed]=useState(false);
  useEffect(()=>{let active=true;
  // Clear the prior media category while resolving its authenticated replacement.
  // eslint-disable-next-line react-hooks/set-state-in-effect
- setBusy(true);setItems([]);setFailed(false);request(`/api/gallery?type=${type}`,locale).then(raw=>{if(active)setItems(schema.parse(raw).items);}).catch(err=>{if(active){setFailed(true);onError(err);}}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[type,locale,revision,onError]);
- return <ScrollView contentContainerStyle={{padding:24,gap:16}}><Text accessibilityRole="header" style={{color,fontSize:30,fontWeight:'700'}}>{t.title}</Text><Text style={{color,textAlign:locale==='fa'?'right':'left'}}>{t.notice}</Text><View style={{flexDirection:locale==='fa'?'row-reverse':'row',gap:8}}>{(['image','video','music'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:type===v}} onPress={()=>setType(v)} style={{minHeight:48,padding:12,borderRadius:16,borderWidth:1,borderColor:type===v?'#FF6B00':'#75685A'}}><Text style={{color}}>{t[v]}</Text></Pressable>)}</View><MediaComposer key={type} type={type} locale={locale} color={color} onError={onError} onGenerated={()=>setRevision(v=>v+1)}/>{busy?<ActivityIndicator color="#FF6B00"/>:null}{failed?<Pressable accessibilityRole="button" onPress={()=>setRevision(v=>v+1)} style={{minHeight:48,justifyContent:'center'}}><Text style={{color}}>{t.retry}</Text></Pressable>:null}{!busy&&!failed&&!items.length?<Text style={{color}}>{t.empty}</Text>:null}{items.map(item=><View key={item.id} style={{backgroundColor:surface,padding:16,borderRadius:20,gap:12}}>{type==='image'&&(/^(https:\/\/|data:image\/)/.test(item.url))?<Image source={{uri:item.url}} accessibilityLabel={item.prompt} style={{width:'100%',height:240,borderRadius:12}}/>:null}{type!=='image'&&/^https:\/\//.test(item.url)?<MediaPlayback url={item.url} type={type} locale={locale} color={color}/>:null}<Text selectable style={{color,textAlign:locale==='fa'?'right':'left'}}>{item.prompt}</Text><Text style={{color}}>{new Intl.NumberFormat(locale).format(item.credits)} {t.credits} · {item.refunded?t.refunded:new Intl.DateTimeFormat(locale,{dateStyle:'short'}).format(new Date(item.createdAt))}</Text><MediaShare url={item.url} type={type} locale={locale} color={color}/>{! /^(https:\/\/|data:image\/)/.test(item.url)?<Text style={{color}}>{t.pending}</Text>:null}</View>)}</ScrollView>;
+ setBusy(true);setItems([]);setFailed(false);request(`/api/gallery?type=${kind}`,locale).then(raw=>{if(active)setItems(schema.parse(raw).items);}).catch(err=>{if(active){setFailed(true);onError(err);}}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[kind,locale,revision,onError]);
+ const date=(iso:string)=>new Intl.DateTimeFormat(locale==='fa'?'fa-IR':locale,{dateStyle:'medium'}).format(new Date(iso));
+ const images=kind==='image';
+ return <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+  <View style={{gap:4}}><AppText variant="display" weight="bold" accessibilityRole="header">{t.title}</AppText><AppText variant="caption" tone="muted">{t.sub}</AppText></View>
+  <SectionTabs value={kind} onChange={setKind} tabs={(['image','video','music'] as const).map(v=>({value:v,label:t[v]}))}/>
+  <MediaComposer key={kind} type={kind} locale={locale} onError={onError} onGenerated={()=>setRevision(v=>v+1)}/>
+  <AppText variant="title" weight="bold">{t.recent}</AppText>
+  {failed?<Banner text={t.failed} action={{label:t.retry,onPress:()=>setRevision(v=>v+1)}}/>:null}
+  {busy?<ActivityIndicator color={c.accent}/>:!items.length&&!failed?<View style={[s.empty,{backgroundColor:c.surface}]}><Icon name={icons[kind]} size={30} color={c.accent}/><AppText tone="muted" align="center">{t.empty}</AppText></View>:null}
+  {images?<View style={[s.grid,{flexDirection:rtl?'row-reverse':'row'}]}>{items.map(item=><View key={item.id} style={[s.tile,{backgroundColor:c.surface}]}>
+   {isMedia(item.url)?<Image source={{uri:item.url}} accessibilityLabel={item.prompt} style={s.image}/>:<View style={[s.image,s.placeholder,{backgroundColor:c.raised}]}><Icon name="hourglass-outline" size={22} color={c.faint}/><AppText variant="tiny" tone="faint">{t.pending}</AppText></View>}
+   <View style={{padding:space.sm,gap:4}}><AppText variant="caption" numberOfLines={2}>{item.prompt}</AppText><Row justify="space-between"><AppText variant="tiny" tone="faint">{item.refunded?t.refunded:date(item.createdAt)}</AppText><Chip tone="raised" icon="flash-outline" label={numberFormat(locale,item.credits)}/></Row>{isMedia(item.url)?<MediaShare url={item.url} type={kind} locale={locale} color={c.text}/>:null}</View>
+  </View>)}</View>
+  :items.map(item=><Card key={item.id}>
+   <Row gap={space.md}><View style={[s.icon,{backgroundColor:c.soft}]}><Icon name={icons[kind]} size={20} color={c.accent}/></View><AppText style={{flex:1}} numberOfLines={2}>{item.prompt}</AppText><Chip tone="raised" icon="flash-outline" label={numberFormat(locale,item.credits)}/></Row>
+   {/^https:\/\//.test(item.url)?<MediaPlayback url={item.url} type={kind} locale={locale} color={c.text}/>:<AppText variant="caption" tone="faint">{t.pending}</AppText>}
+   <Row justify="space-between"><AppText variant="tiny" tone="faint">{item.refunded?t.refunded:date(item.createdAt)}</AppText>{isMedia(item.url)?<MediaShare url={item.url} type={kind} locale={locale} color={c.text}/>:null}</Row>
+  </Card>)}
+ </ScrollView>;
 }
-
-
-
+const s=StyleSheet.create({
+ page:{padding:space.lg,gap:space.lg,paddingBottom:space.xxl},
+ grid:{flexWrap:'wrap',gap:space.md},
+ tile:{flexBasis:'47%',flexGrow:1,borderRadius:radius.lg,overflow:'hidden'},
+ image:{width:'100%',aspectRatio:1},
+ placeholder:{alignItems:'center',justifyContent:'center',gap:4},
+ icon:{width:42,height:42,borderRadius:14,alignItems:'center',justifyContent:'center'},
+ empty:{borderRadius:radius.lg,padding:space.xl,alignItems:'center',gap:space.sm},
+});

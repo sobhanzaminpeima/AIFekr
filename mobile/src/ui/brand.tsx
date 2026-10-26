@@ -12,6 +12,7 @@ export const fikaImages={
  smile:require('../../assets/fika/face-smile.jpg') as ImageSourcePropType,
  thinking:require('../../assets/fika/face-thinking.jpg') as ImageSourcePropType,
  confident:require('../../assets/fika/face-confident.jpg') as ImageSourcePropType,
+ fitness:require('../../assets/fika/fitness.jpg') as ImageSourcePropType,
 };
 
 /** Warm orange wash used behind hero content; it fades to the screen colour. */
