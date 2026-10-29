@@ -6,17 +6,18 @@ import {AppText,Button,Chip,Row,Sheet} from '../ui/kit';
 import {GradientCard,MenuRow} from '../ui/brand';
 import {numberFormat,useTheme} from '../ui/theme';
 import {AccountPanel} from './AccountPanel';
+import {InvitePanel} from './InvitePanel';
 import {NotificationsScreen} from './NotificationsScreen';
 import {DeviceLockSettings} from './DeviceLock';
 import {DeviceSessions} from './DeviceSessions';
 import {OfflineLibrary} from './OfflineLibrary';
 
 type Mode='dark'|'light'|'system';
-type Panel='account'|'notifications'|'security'|'language'|'appearance'|'offline'|null;
+type Panel='account'|'invite'|'notifications'|'security'|'language'|'appearance'|'offline'|null;
 const copy={
- fa:{credits:'اعتبار در دسترس',buy:'خرید اعتبار و اشتراک',plan:'طرح',account:'حساب و مصرف',notifications:'اعلان‌ها',security:'امنیت و دستگاه‌ها',language:'زبان',appearance:'ظاهر',offline:'محتوای آفلاین',help:'راهنما و پشتیبانی',logout:'خروج از حساب',modes:{dark:'تیره',light:'روشن',system:'مطابق گوشی'},langs:{fa:'فارسی',en:'English',tr:'Türkçe'}},
- en:{credits:'Available credits',buy:'Buy credits and plans',plan:'Plan',account:'Account and usage',notifications:'Notifications',security:'Security and devices',language:'Language',appearance:'Appearance',offline:'Offline content',help:'Help and support',logout:'Sign out',modes:{dark:'Dark',light:'Light',system:'Match phone'},langs:{fa:'فارسی',en:'English',tr:'Türkçe'}},
- tr:{credits:'Kullanılabilir kredi',buy:'Kredi ve paket satın al',plan:'Paket',account:'Hesap ve kullanım',notifications:'Bildirimler',security:'Güvenlik ve cihazlar',language:'Dil',appearance:'Görünüm',offline:'Çevrimdışı içerik',help:'Yardım ve destek',logout:'Çıkış yap',modes:{dark:'Koyu',light:'Açık',system:'Telefona uy'},langs:{fa:'فارسی',en:'English',tr:'Türkçe'}},
+ fa:{credits:'اعتبار در دسترس',buy:'خرید اعتبار و اشتراک',plan:'طرح',account:'حساب و مصرف',invite:'دعوت دوستان',notifications:'اعلان‌ها',security:'امنیت و دستگاه‌ها',language:'زبان',appearance:'ظاهر',offline:'محتوای آفلاین',help:'راهنما و پشتیبانی',logout:'خروج از حساب',modes:{dark:'تیره',light:'روشن',system:'مطابق گوشی'},langs:{fa:'فارسی',en:'English',tr:'Türkçe'}},
+ en:{credits:'Available credits',buy:'Buy credits and plans',plan:'Plan',account:'Account and usage',invite:'Invite friends',notifications:'Notifications',security:'Security and devices',language:'Language',appearance:'Appearance',offline:'Offline content',help:'Help and support',logout:'Sign out',modes:{dark:'Dark',light:'Light',system:'Match phone'},langs:{fa:'فارسی',en:'English',tr:'Türkçe'}},
+ tr:{credits:'Kullanılabilir kredi',buy:'Kredi ve paket satın al',plan:'Paket',account:'Hesap ve kullanım',invite:'Arkadaşlarını davet et',notifications:'Bildirimler',security:'Güvenlik ve cihazlar',language:'Dil',appearance:'Görünüm',offline:'Çevrimdışı içerik',help:'Yardım ve destek',logout:'Çıkış yap',modes:{dark:'Koyu',light:'Açık',system:'Telefona uy'},langs:{fa:'فارسی',en:'English',tr:'Türkçe'}},
 } as const;
 
 /** The "You" tab: a profile header, the credit card and a menu; each existing settings component opens in a sheet. */
@@ -38,6 +39,7 @@ export function ProfileScreen({locale,account,mode,onMode,onLocale,onLogout,onCo
   </GradientCard>
   <View style={[s.menu,{backgroundColor:c.surface}]}>
    <MenuRow icon="person-outline" label={t.account} onPress={()=>setPanel('account')}/>
+   <MenuRow icon="gift-outline" label={t.invite} onPress={()=>setPanel('invite')}/>
    <MenuRow icon="notifications-outline" label={t.notifications} onPress={()=>setPanel('notifications')}/>
    <MenuRow icon="shield-checkmark-outline" label={t.security} onPress={()=>setPanel('security')}/>
    <MenuRow icon="language-outline" label={t.language} detail={t.langs[locale]} onPress={()=>setPanel('language')}/>
@@ -47,6 +49,7 @@ export function ProfileScreen({locale,account,mode,onMode,onLocale,onLogout,onCo
   </View>
   <View style={[s.menu,{backgroundColor:c.surface}]}><MenuRow icon="log-out-outline" label={t.logout} danger onPress={onLogout}/></View>
   <Sheet visible={panel==='account'} onClose={close} title={t.account}><AccountPanel locale={locale} palette={c} onError={onError}/></Sheet>
+  <Sheet visible={panel==='invite'} onClose={close} title={t.invite}><InvitePanel locale={locale} onError={onError}/></Sheet>
   <Sheet visible={panel==='notifications'} onClose={close} title={t.notifications}><NotificationsScreen locale={locale} color={c.text} surface={c.raised} onError={onError}/></Sheet>
   <Sheet visible={panel==='security'} onClose={close} title={t.security}><DeviceLockSettings locale={locale} color={c.text}/><DeviceSessions locale={locale} color={c.text} onError={onError}/></Sheet>
   <Sheet visible={panel==='offline'} onClose={close} title={t.offline}><OfflineLibrary locale={locale} color={c.text} onError={onError} onCourse={id=>{close();onCourse(id);}}/></Sheet>

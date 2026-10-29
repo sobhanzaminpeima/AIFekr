@@ -10,29 +10,31 @@ import {numberFormat,useTheme} from '../ui/theme';
 import {MediaComposer} from './MediaComposer';
 import {MediaPlayback} from './MediaPlayback';
 import {MediaShare} from './MediaShare';
+import {VoiceStudioPanel} from './VoiceStudioPanel';
 
 const schema=z.object({items:z.array(z.object({id:z.string(),prompt:z.string(),url:z.string(),credits:z.number(),createdAt:z.string(),refunded:z.boolean().optional()}))});
-type Kind='image'|'video'|'music';
+type Kind='image'|'video'|'music';type Tab=Kind|'voice';
 const copy={
- fa:{title:'استودیوی هوش مصنوعی',sub:'تصویر، ویدیو و موسیقی با هزینهٔ شفاف',image:'تصویر',video:'ویدیو',music:'موسیقی',recent:'ساخته‌های اخیر',empty:'هنوز چیزی نساخته‌ای. اولین ایده‌ات را بنویس.',retry:'تلاش دوباره',failed:'گالری دریافت نشد.',refunded:'بازپرداخت شد',pending:'هنوز آماده نیست'},
- en:{title:'AI Studio',sub:'Images, video and music with clear costs',image:'Image',video:'Video',music:'Music',recent:'Recent creations',empty:'Nothing created yet. Write your first idea.',retry:'Retry',failed:'Could not load the gallery.',refunded:'Refunded',pending:'Not ready yet'},
- tr:{title:'Yapay Zekâ Stüdyosu',sub:'Şeffaf maliyetle görsel, video ve müzik',image:'Görsel',video:'Video',music:'Müzik',recent:'Son üretimler',empty:'Henüz bir şey üretmedin. İlk fikrini yaz.',retry:'Tekrar dene',failed:'Galeri alınamadı.',refunded:'İade edildi',pending:'Henüz hazır değil'},
+ fa:{title:'استودیوی هوش مصنوعی',sub:'تصویر، ویدیو، موسیقی و صدا با هزینهٔ شفاف',image:'تصویر',video:'ویدیو',music:'موسیقی',voice:'صدا',recent:'ساخته‌های اخیر',empty:'هنوز چیزی نساخته‌ای. اولین ایده‌ات را بنویس.',retry:'تلاش دوباره',failed:'گالری دریافت نشد.',refunded:'بازپرداخت شد',pending:'هنوز آماده نیست'},
+ en:{title:'AI Studio',sub:'Images, video, music and voice with clear costs',image:'Image',video:'Video',music:'Music',voice:'Voice',recent:'Recent creations',empty:'Nothing created yet. Write your first idea.',retry:'Retry',failed:'Could not load the gallery.',refunded:'Refunded',pending:'Not ready yet'},
+ tr:{title:'Yapay Zekâ Stüdyosu',sub:'Şeffaf maliyetle görsel, video, müzik ve ses',image:'Görsel',video:'Video',music:'Müzik',voice:'Ses',recent:'Son üretimler',empty:'Henüz bir şey üretmedin. İlk fikrini yaz.',retry:'Tekrar dene',failed:'Galeri alınamadı.',refunded:'İade edildi',pending:'Henüz hazır değil'},
 } as const;
 const icons:Record<Kind,IconName>={image:'image-outline',video:'film-outline',music:'musical-notes-outline'};
 const isMedia=(url:string)=>/^(https:\/\/|data:image\/)/.test(url);
 
 export function StudioScreen({locale,onError}:{locale:Locale;color?:string;surface?:string;onError:(err:unknown)=>void}){
  const {c,rtl}=useTheme();const t=copy[locale];
- const [kind,setKind]=useState<Kind>('image'),[items,setItems]=useState<z.infer<typeof schema>['items']>([]),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failed,setFailed]=useState(false);
+ const [tab,setTab]=useState<Tab>('image'),kind:Kind=tab==='voice'?'image':tab,[items,setItems]=useState<z.infer<typeof schema>['items']>([]),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failed,setFailed]=useState(false);
  useEffect(()=>{let active=true;
  // Clear the prior media category while resolving its authenticated replacement.
  // eslint-disable-next-line react-hooks/set-state-in-effect
- setBusy(true);setItems([]);setFailed(false);request(`/api/gallery?type=${kind}`,locale).then(raw=>{if(active)setItems(schema.parse(raw).items);}).catch(err=>{if(active){setFailed(true);onError(err);}}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[kind,locale,revision,onError]);
+ if(tab==='voice')return;setBusy(true);setItems([]);setFailed(false);request(`/api/gallery?type=${kind}`,locale).then(raw=>{if(active)setItems(schema.parse(raw).items);}).catch(err=>{if(active){setFailed(true);onError(err);}}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[tab,kind,locale,revision,onError]);
  const date=(iso:string)=>new Intl.DateTimeFormat(locale==='fa'?'fa-IR':locale,{dateStyle:'medium'}).format(new Date(iso));
  const images=kind==='image';
  return <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
   <View style={{gap:4}}><AppText variant="display" weight="bold" accessibilityRole="header">{t.title}</AppText><AppText variant="caption" tone="muted">{t.sub}</AppText></View>
-  <SectionTabs value={kind} onChange={setKind} tabs={(['image','video','music'] as const).map(v=>({value:v,label:t[v]}))}/>
+  <SectionTabs value={tab} onChange={setTab} tabs={(['image','video','music','voice'] as const).map(v=>({value:v,label:t[v]}))}/>
+  {tab==='voice'?<VoiceStudioPanel locale={locale} onError={onError}/>:<>
   <MediaComposer key={kind} type={kind} locale={locale} onError={onError} onGenerated={()=>setRevision(v=>v+1)}/>
   <AppText variant="title" weight="bold">{t.recent}</AppText>
   {failed?<Banner text={t.failed} action={{label:t.retry,onPress:()=>setRevision(v=>v+1)}}/>:null}
@@ -46,6 +48,7 @@ export function StudioScreen({locale,onError}:{locale:Locale;color?:string;surfa
    {/^https:\/\//.test(item.url)?<MediaPlayback url={item.url} type={kind} locale={locale} color={c.text}/>:<AppText variant="caption" tone="faint">{t.pending}</AppText>}
    <Row justify="space-between"><AppText variant="tiny" tone="faint">{item.refunded?t.refunded:date(item.createdAt)}</AppText>{isMedia(item.url)?<MediaShare url={item.url} type={kind} locale={locale} color={c.text}/>:null}</Row>
   </Card>)}
+  </>}
  </ScrollView>;
 }
 const s=StyleSheet.create({
