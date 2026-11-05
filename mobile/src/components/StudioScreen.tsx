@@ -22,9 +22,10 @@ const copy={
 const icons:Record<Kind,IconName>={image:'image-outline',video:'film-outline',music:'musical-notes-outline'};
 const isMedia=(url:string)=>/^(https:\/\/|data:image\/)/.test(url);
 
-export function StudioScreen({locale,onError}:{locale:Locale;color?:string;surface?:string;onError:(err:unknown)=>void}){
+export type StudioTab=Tab;
+export function StudioScreen({locale,onError,initialTab}:{locale:Locale;color?:string;surface?:string;onError:(err:unknown)=>void;initialTab?:Tab}){
  const {c,rtl}=useTheme();const t=copy[locale];
- const [tab,setTab]=useState<Tab>('image'),kind:Kind=tab==='voice'?'image':tab,[items,setItems]=useState<z.infer<typeof schema>['items']>([]),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failed,setFailed]=useState(false);
+ const [tab,setTab]=useState<Tab>(initialTab??'image'),kind:Kind=tab==='voice'?'image':tab,[items,setItems]=useState<z.infer<typeof schema>['items']>([]),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failed,setFailed]=useState(false);
  useEffect(()=>{let active=true;
  // Clear the prior media category while resolving its authenticated replacement.
  // eslint-disable-next-line react-hooks/set-state-in-effect
