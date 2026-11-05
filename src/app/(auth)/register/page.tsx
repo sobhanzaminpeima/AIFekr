@@ -7,8 +7,9 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import {STUDENT_PLAN_CODE} from "@/lib/plans/studentOffer";
 import { accountTypeFor } from "@/lib/auth/accountAudience";
-import { useTranslation, tri } from "@/lib/i18n";
+import { useTranslation } from "@/lib/i18n";
 import { COUNTRIES, dialCodeFor, registrationPhone } from "@/lib/constants/countries";
+import { registerExtraCopy } from "@/lib/auth/authCopy";
 
 const LANG_OPTIONS: { code: "fa" | "en" | "de" | "tr"; label: string }[] = [
   { code: "fa", label: "فارسی" },
@@ -21,6 +22,7 @@ function RegisterForm() {
   const params = useSearchParams();
   const { t, lang } = useTranslation();
   const isFa = lang === "fa";
+  const extra = registerExtraCopy(lang);
   const packSlug = params.get("pack") || "";
   const [promoCode,setPromoCode]=useState(params.get("promo")||params.get("ref")||"");
   const refCode = params.get("ref") || "";
@@ -34,6 +36,7 @@ function RegisterForm() {
   const [loading, setLoading] = useState(false);
   const [packName, setPackName] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   useEffect(() => {
     if (packSlug) {
@@ -54,7 +57,7 @@ function RegisterForm() {
 
     let composedPhone: string;
     try { composedPhone = registrationPhone(form.phone, form.country); }
-    catch { return toast.error(tri(lang, "شماره موبایل معتبر وارد کنید", "Enter a valid phone number", "Gültige Telefonnummer eingeben", "Geçerli telefon numarası girin")); }
+    catch { return toast.error(extra.phoneInvalid); }
 
     setLoading(true);
     try {
@@ -66,7 +69,8 @@ function RegisterForm() {
           language: registerLang, selectedPlan: planCode || (accountType==="STUDENT"?STUDENT_PLAN_CODE:undefined), accountType,
           email: form.email || undefined, phone: composedPhone || undefined, password: form.password || undefined,
           industryPackSlug: packSlug || undefined, ref: refCode || undefined, promoCode:promoCode||undefined,
-          ...(params.get("entry")==="chat"?{entry:"chat"}:{}),
+          ...(params.get("entry")==="chat"?{entry:"chat"}:{redirect:params.get("redirect")||undefined}),
+          marketingConsent,
         }),
       });
       const data = await res.json();
@@ -76,6 +80,8 @@ function RegisterForm() {
       // navigation's server render -- a client-side route push would still
       // render the old language for a flash. A full reload picks it up cleanly.
       const purchasePlan=planCode||(accountType==="STUDENT"?STUDENT_PLAN_CODE:"");
+      // A module campaign signup returns the module page (validated server-side) instead of the general welcome wizard.
+      if (typeof data.redirect === "string" && data.redirect.startsWith("/") && !data.redirect.startsWith("//")) { window.location.assign(data.redirect); return; }
       window.location.href = params.get("entry")==="chat"&&!purchasePlan?(["/start","/play","/explore","/choose-plan"].includes(params.get("redirect")||"")?params.get("redirect")!:"/chat"):purchasePlan ? `/welcome?plan=${encodeURIComponent(purchasePlan)}&period=${encodeURIComponent(billingPeriod||"monthly")}` : "/welcome";
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : t.auth.register.errGeneric);
@@ -108,14 +114,14 @@ function RegisterForm() {
 
         <div className="glass rounded-2xl p-6">
           <form onSubmit={handleSubmit} className="space-y-4">
-                  <label className="block text-sm">{tri(lang,"کد دعوت / Promo (اختیاری)","Invitation / promo code (optional)","Einladungs- / Promo-Code (optional)","Davet / promosyon kodu (isteğe bağlı)")}<input value={promoCode} onChange={e=>setPromoCode(e.target.value)} maxLength={30} dir="ltr" className="block w-full rounded-xl p-3 mt-2 border" style={{background:"var(--surface-2)",borderColor:"var(--border)"}}/><span className="block text-xs mt-2 opacity-70">{tri(lang,"کد و لینک رفرال یکسان‌اند؛ تخفیف فعال برای اولین خرید در پرداخت نمایش داده می‌شود.","Code and referral link share the same attribution. Any active welcome discount appears at checkout.","Code und Empfehlungslink nutzen dieselbe Zuordnung. Ein aktiver Willkommensrabatt erscheint beim Kauf.","Kod ve referans bağlantısı aynı davet sahibine bağlanır. Etkin ilk satın alma indirimi ödeme adımında gösterilir.")}</span></label>
+                  <label className="block text-sm">{extra.promoLabel}<input value={promoCode} onChange={e=>setPromoCode(e.target.value)} maxLength={30} dir="ltr" className="block w-full rounded-xl p-3 mt-2 border" style={{background:"var(--surface-2)",borderColor:"var(--border)"}}/><span className="block text-xs mt-2 opacity-70">{extra.promoHint}</span></label>
 
             <label className="block text-sm" style={{color:"var(--text-secondary)"}}>
-              {tri(lang,"نوع حساب","Account type","Kontotyp","Hesap türü")}
-              <select aria-label={tri(lang,"نوع حساب","Account type","Kontotyp","Hesap türü")} value={accountType} disabled={/^(STUDENT_|TEAM_|CRM_)/.test(planCode)} onChange={e=>setAccountType(accountTypeFor(null,e.target.value))} className="mt-2 w-full rounded-xl p-3" style={{background:"var(--surface-2)",color:"var(--text-primary)"}}>
-                <option value="FITNESS">AIFekr FIT</option><option value="PERSONAL">{tri(lang,"شخصی","Personal","Privat","Kişisel")}</option>
-                <option value="STUDENT">{tri(lang,"دانشجو","Student","Studierende","Öğrenci")}</option>
-                <option value="BUSINESS">{tri(lang,"کسب‌وکار","Business","Unternehmen","İşletme")}</option>
+              {extra.accountType}
+              <select aria-label={extra.accountType} value={accountType} disabled={/^(STUDENT_|TEAM_|CRM_)/.test(planCode)} onChange={e=>setAccountType(accountTypeFor(null,e.target.value))} className="mt-2 w-full rounded-xl p-3" style={{background:"var(--surface-2)",color:"var(--text-primary)"}}>
+                <option value="FITNESS">{extra.accountTypes.FITNESS}</option><option value="PERSONAL">{extra.accountTypes.PERSONAL}</option>
+                <option value="STUDENT">{extra.accountTypes.STUDENT}</option>
+                <option value="BUSINESS">{extra.accountTypes.BUSINESS}</option>
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
@@ -211,6 +217,14 @@ function RegisterForm() {
                 {" "}{t.auth.register.agreeSuffix}
               </span>
             </label>
+            {/* Optional and unchecked by default: registration alone is not consent to marketing messages. */}
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-orange-500 flex-shrink-0" />
+              <span className="text-xs leading-5" style={{ color: "var(--text-secondary)" }}>
+                {extra.marketingConsent}
+              </span>
+            </label>
             <button type="submit" disabled={loading || !agreed}
               className="w-full py-3 rounded-xl font-semibold text-white transition-all disabled:opacity-50"
               style={{ background: "var(--primary)" }}>
@@ -224,7 +238,7 @@ function RegisterForm() {
             <div className="flex-1 h-px" style={{ background: "var(--border)" }} />
           </div>
           <a
-            href={`/api/auth/google?${new URLSearchParams({plan:planCode||(accountType==="STUDENT"?STUDENT_PLAN_CODE:""),period:billingPeriod||"monthly",accountType,language:registerLang,ref:refCode,promo:promoCode,redirect:params.get("entry")==="chat"?(["/choose-plan","/explore"].includes(params.get("redirect")||"")?params.get("redirect")!:"/chat"):""})}`}
+            href={`/api/auth/google?${new URLSearchParams({plan:planCode||(accountType==="STUDENT"?STUDENT_PLAN_CODE:""),period:billingPeriod||"monthly",accountType,language:registerLang,ref:refCode,promo:promoCode,redirect:params.get("entry")==="chat"?(["/choose-plan","/explore"].includes(params.get("redirect")||"")?params.get("redirect")!:"/chat"):(params.get("redirect")||"")})}`}
             onClick={e=>{if(!agreed){e.preventDefault();toast.error(t.auth.register.errMustAgree);}}}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-medium text-sm transition-all"
             style={{ background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-primary)" }}

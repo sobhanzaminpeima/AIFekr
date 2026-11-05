@@ -21,6 +21,7 @@ import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
 import { studentWorkspaceDisabledResponse } from "@/lib/student/access";
 import { wrapUntrustedContent } from "@/lib/ai/promptSafety";
 import {verifyDocument} from "@/lib/chat/documents";
+import { recordGenerationFailed, recordGenerationStarted, recordGenerationSucceeded } from "@/lib/growth/generation";
 
 const SUGGESTIONS_INSTRUCTION = `
 
@@ -48,7 +49,8 @@ const SYSTEM_PROMPTS: Record<string, string> = {
 - Always respond ENTIRELY in the same language the user just wrote in (Farsi, English, German, Turkish, or any other language) — never mix in words or characters from a different language, and never default to Farsi or English when the user wrote in a different one
 - When a question is business-related, detect the user's business stage (idea/early/growth/scale) and adapt advice
 - When uncertain, ask a clarifying question rather than guessing
-- Never hallucinate facts — say "I'd need more context" when you don't know${PROMPT_BOX_INSTRUCTION}${SUGGESTIONS_INSTRUCTION}`,
+- Never hallucinate facts — say "I'd need more context" when you don't know
+- Never repeat an earlier answer or reuse its opening; if the user asks again, build on what you said or ask what is still unclear${PROMPT_BOX_INSTRUCTION}${SUGGESTIONS_INSTRUCTION}`,
 
   business: `You are AIFekr Business Doctor — the world's most experienced business strategist and diagnostician.
 
@@ -132,6 +134,7 @@ export async function POST(req: NextRequest) {
     if (typeof message !== "string" || !message.trim()) {
       return NextResponse.json({ error: "پیام خالی است" }, { status: 400 });
     }
+    void recordGenerationStarted(user.id, "chat");
 
     // Pre-check against the actual cost the selected model can incur, not a
     // flat floor — a user with e.g. 2 credits could otherwise pass a flat-1
@@ -147,6 +150,7 @@ export async function POST(req: NextRequest) {
     // this user's in-flight answers count as spent until those answers settle.
     const heldCredits = inFlightChatCredits.get(user.id) ?? 0;
     if (availableCredits - heldCredits < expectedCost) {
+      void recordGenerationFailed(user.id, "chat", "credits");
       return NextResponse.json({ error: "اعتبار کافی ندارید. لطفاً اعتبار خود را شارژ کنید", code: heldCredits ? "CREDITS_HELD_BY_ACTIVE_ANSWER" : "INSUFFICIENT_CREDITS" }, { status: 402 });
     }
 
@@ -337,13 +341,14 @@ export async function POST(req: NextRequest) {
           // (they already have it). Isolated in its own try/catch so it
           // can't be confused with the generation try above.
           try {
-            await prisma.message.create({
+            const answer = await prisma.message.create({
               data: {
                 conversationId: convId,
                 role: "assistant",
                 content: assistantContent,
               },
             });
+            void recordGenerationSucceeded(user.id, "chat", answer.id);
 
             // Deduct credit only now that generation actually succeeded (from
             // the shared team pool if the user is on a team), scaled to the
@@ -402,6 +407,7 @@ export async function POST(req: NextRequest) {
           // user's error message, so a screenshot of the error finds the log row.
           const requestId = globalThis.crypto.randomUUID().slice(0, 8);
           await logError({ source: "/api/chat (stream)", error: err, userId: user.id, requestId });
+          void recordGenerationFailed(user.id, "chat", "provider", requestId);
           controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: `خطا در دریافت پاسخ (کد پیگیری: ${requestId})`, requestId })}\n\n`));
           controller.close();
         } finally {

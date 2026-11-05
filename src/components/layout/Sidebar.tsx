@@ -9,8 +9,8 @@ import {
   ChevronDown, ChevronLeft, Settings, LogOut, Wallet, Crown, CreditCard,
   Briefcase, TrendingUp, ShoppingCart, Calculator, Salad,
   GraduationCap, Stethoscope, Languages, ChefHat, Dumbbell, Plane, Code2,
-  Plus, History, HeartPulse, Search, Share2, Globe, Factory, Users,
-  FolderOpen, Folder, FolderPlus, X, Check, MoreHorizontal, Trash2, ArrowLeft, Zap, Rocket, Gift, Sparkles, FlaskConical, Phone, Handshake, Magnet,
+  Plus, History, HeartPulse, Search, Share2, Globe, Factory, Users, Mic,
+  FolderOpen, Folder, FolderPlus, X, Check, MoreHorizontal, Trash2, ArrowLeft, Zap, Rocket, Gift, Sparkles, FlaskConical, Phone, Handshake, Magnet, AudioLines,
 } from "lucide-react";
 import LanguageSwitcher from "@/components/ui/LanguageSwitcher";
 import ThemeSwitcher from "@/components/ui/ThemeSwitcher";
@@ -25,6 +25,7 @@ import { CHAT_HISTORY_UPDATED_EVENT, type ChatHistoryItem } from "@/lib/chat/his
 import { useLiveCredits } from "@/lib/credits/live";
 import { moduleKeyForPath } from "@/lib/modules/moduleRoutes";
 import { sharedGetJson } from "@/lib/net/sharedGet";
+import { sidebarAccess } from "@/lib/layout/sidebarAccess";
 
 // A history click used to be a plain <Link href="/chat/[id]"> -- since the
 // dashboard layout is force-dynamic, every one of those was a full Next.js
@@ -190,13 +191,8 @@ export default function Sidebar({ user, conversations = [], onNewChat }: Sidebar
   const [convMenuOpen, setConvMenuOpen] = useState<string | null>(null);
 
   const router = useRouter();
-  const crmPlanActive = !!user?.crmPlan && user.crmPlan !== "NONE" && (!user.crmPlanExpiry || new Date(user.crmPlanExpiry).getTime() > Date.now());
-  const hasPack = !!user?.industryPackId;
-  const hasBusinessAccess = hasPack || crmPlanActive;
-  // Students get the university pack, which made the whole business menu
-  // (and its upsell) appear for them; it is noise unless they run a CRM.
-  const fitnessOnly = user?.accountType === "FITNESS";
-  const hideBusiness = (user?.accountType === "STUDENT" && !crmPlanActive) || fitnessOnly;
+  // Shared with the new design's frame (lib/layout/sidebarAccess).
+  const { hasPack, hasBusinessAccess, fitnessOnly, hideBusiness } = sidebarAccess(user);
 
   useEffect(() => { loadProjects(); }, []);
 
@@ -332,6 +328,7 @@ export default function Sidebar({ user, conversations = [], onNewChat }: Sidebar
             menu answered 401 for them. */}
         {!fitnessOnly && <>
         <NavItem icon={MessageSquare} label={t.nav.chat} href="/chat" active={isActive("/chat")} />
+        <NavItem icon={AudioLines} label="AIFekr Live" href="/live" active={isActive("/live")} badge={tri(lang, "جدید", "New", "Neu", "Yeni")} />
         {user?.studentWorkspaceEnabled !== false && <NavItem icon={GraduationCap} label={t.nav.studentWorkspace} href="/student" active={isActive("/student")} />}
 
         {/* Shown in the menu only while a payment needs the user; otherwise it is an icon in the footer. */}
@@ -430,8 +427,8 @@ export default function Sidebar({ user, conversations = [], onNewChat }: Sidebar
             })}
           </>
         ) : (
-          /* No pack - show CTA */
-          <Link href="/industry"
+          /* No pack - show CTA: business packages inside the platform, not the public /industry page */
+          <Link href="/plans?category=BUSINESS"
             className="flex items-center gap-2 px-3 py-3 rounded-xl text-sm font-medium transition-all mx-1 mb-1"
             style={{ background: "linear-gradient(135deg, rgba(234,88,12,0.15), rgba(249,115,22,0.1))", border: "1px solid rgba(234,88,12,0.3)", color: "#ea580c" }}>
             <Zap className="w-4 h-4 flex-shrink-0" />
@@ -451,6 +448,7 @@ export default function Sidebar({ user, conversations = [], onNewChat }: Sidebar
             reachable at its own old URL (/image/generate etc.). */}
         <NavItem icon={GalleryHorizontal} label={t.nav.gallery} href="/image/gallery" active={isActive("/image/gallery")} />
         <NavItem icon={GalleryHorizontal} label={tri(lang, "کارخانه ویدیو", "Video Factory", "Video Factory", "Video Fabrikası")} href="/video-factory" active={isActive("/video-factory")} />
+        <NavItem icon={Mic} label={tri(lang,"استودیوی صدا","Voice Studio","Sprachstudio","Ses Stüdyosu")} href="/voice-studio" active={isActive("/voice-studio")} />
         <NavItem icon={Gamepad2} label={tri(lang,"بازی‌های آی‌فکر","AIFekr PLAY","AIFekr PLAY","AIFekr PLAY")} href="/play" active={isActive("/play")} />
         <NavItem icon={Rocket} label={t.nav.startupBuilder} href="/startup/builder" active={isActive("/startup")} />
 
@@ -696,7 +694,7 @@ export default function Sidebar({ user, conversations = [], onNewChat }: Sidebar
             </span>
           </Link>
           {!hasPack && !fitnessOnly && (
-            <Link href="/industry" className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium"
+            <Link href="/plans?category=BUSINESS" className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium"
               style={{ background: "rgba(234,88,12,0.15)", color: "var(--primary)", border: "1px solid rgba(234,88,12,0.3)" }}>
               <Crown className="w-4 h-4 flex-shrink-0" />{tri(lang, "بسته‌های کسب‌وکار", "Business Plans", "Business-Pakete", "İşletme Planları")}
             </Link>
@@ -765,8 +763,10 @@ function NavSection({ label }: { label: string }) {
   );
 }
 
-function NavItem({ icon: Icon, label, href, active, small = false, accent }: {
+function NavItem({ icon: Icon, label, href, active, small = false, accent, badge }: {
   icon: React.ElementType; label: string; href: string; active: boolean; small?: boolean;
+  /** A short label after the name, e.g. "New" for a recently added feature. */
+  badge?: string;
   /** Department colour — sub-items inherit their department's hue so the group stays readable when open. */
   accent?: string;
 }) {
@@ -795,6 +795,7 @@ function NavItem({ icon: Icon, label, href, active, small = false, accent }: {
       )}
       <Icon className={`flex-shrink-0 ${small ? "w-3.5 h-3.5" : "w-4 h-4"}`} style={{ color: active ? hue : "currentColor" }} />
       <span className="truncate">{label}</span>
+      {badge && <span className="ms-auto rounded-full px-2 text-[10px] font-bold leading-4 text-white" style={{ background: "linear-gradient(135deg,#ea580c,#fb923c)" }}>{badge}</span>}
     </Link>
   );
 }

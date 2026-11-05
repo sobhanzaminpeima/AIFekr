@@ -11,11 +11,12 @@ import { getAvailableCredits, chargeAndLog, refundCredits } from "@/lib/utils/te
 import { getLimitsForPlan } from "@/lib/utils/planLimits";
 import { isFeatureEnabled, FEATURE_DISABLED_MESSAGE } from "@/lib/utils/featureToggles";
 import { getCreditCosts } from "@/lib/utils/creditCosts";
+import { withGenerationTracking } from "@/lib/growth/generation";
 
 const MUSIC_DURATIONS = [30, 60, 120];
 type MusicDuration = 30 | 60 | 120;
 
-export async function POST(req: NextRequest) {
+async function handleMusicRequest(req: NextRequest) {
   const user = await requireAuth(req);
   if (!user) return unauthorizedResponse(req);
 
@@ -82,7 +83,7 @@ export async function POST(req: NextRequest) {
         finalUrl = await uploadToStorage(elevenLabsResult.buffer, key, elevenLabsResult.contentType);
       } catch (err) {
         await prisma.generatedMusic.updateMany({ where: { id: music.id, refunded: false }, data: { refunded: true } });
-        await refundCredits(user.id, creditCost);
+        await refundCredits(user.id, creditCost, undefined, { module: "music" });
         throw err;
       }
 
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest) {
     try {
       started = await generateMusic({ prompt, genre, duration });
     } catch (err) {
-      await refundCredits(user.id, creditCost);
+      await refundCredits(user.id, creditCost, undefined, { module: "music" });
       console.error("music generate start error:", err);
       return NextResponse.json({ error: "سرویس تولید موزیک در دسترس نیست. اعتبار شما برگشت داده شد." }, { status: 503 });
     }
@@ -122,3 +123,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "خطا در تولید موزیک" }, { status: 500 });
   }
 }
+
+// Activation measurement: music that finished at once is a confirmed result; a queued one is recorded by music/status.
+export const POST = withGenerationTracking("music", handleMusicRequest, (b) => (b.status === "succeeded" && typeof b.musicId === "string" ? b.musicId : null));

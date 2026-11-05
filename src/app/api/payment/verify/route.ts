@@ -1,4 +1,5 @@
 import {releaseFailedPromotion} from "@/lib/billing/releasePromotion";
+import { GROWTH_MODULES, moduleEntry } from "@/lib/growth/modules";
 import {publicAppUrl} from "@/lib/utils/publicAppUrl";
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ import { REFERRAL_BONUS_CREDITS } from "@/lib/utils/credits";
 import { findPaymentById, activatePlanForPayment } from "@/lib/repositories/paymentRepository";
 import { grantReferralReward } from "@/lib/utils/referralWallet";
 import { logError } from "@/lib/logging/errorLog";
+import { closeAbandonedGatewayOrder } from "@/lib/payment/adminLifecycle";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -19,7 +21,7 @@ export async function GET(req: NextRequest) {
   const paymentId = searchParams.get("paymentId");
 
   const appUrl = publicAppUrl();
-  const resultPath=(p:{plan:string;entitlementSnapshot?:string|null})=>{try{const path=JSON.parse(p.entitlementSnapshot||"{}").returnPath;if(["/chat","/fitness/credits","/fitness/marketplace"].includes(path))return path;}catch{}return p.plan.startsWith("CREDITS_")?"/credits":"/plans";};
+  const resultPath=(p:{plan:string;entitlementSnapshot?:string|null})=>{try{const path=JSON.parse(p.entitlementSnapshot||"{}").returnPath;if(["/chat","/fitness/credits","/fitness/marketplace"].includes(path))return path;const mod=GROWTH_MODULES.find(m=>m.paths[0]===path||moduleEntry(m)===path);if(mod)return moduleEntry(mod);}catch{}return p.plan.startsWith("CREDITS_")?"/credits":"/plans";};
 
   // Credit top-ups redirect back to /credits instead of /plans -- resolved
   // up front from paymentId (works even for the early failure paths, before
@@ -30,6 +32,8 @@ export async function GET(req: NextRequest) {
   };
 
   if (status !== "OK" || !authority || !paymentId) {
+    // Cancelled or failed at the gateway: close the order so buying again gets a fresh link.
+    if (authority && paymentId) await closeAbandonedGatewayOrder(paymentId, authority);
     return NextResponse.redirect(await failureRedirect());
   }
 

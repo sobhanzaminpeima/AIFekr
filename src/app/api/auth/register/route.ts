@@ -1,16 +1,19 @@
+import { signupCredits } from "@/lib/credits/freeCredits";
 import { resolvePromo } from "@/lib/utils/referralPromo";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { signToken, signRefreshToken } from "@/lib/auth/jwt";
 import { hashPassword } from "@/lib/auth/password";
-import { findUserByEmail, findUserByPhone, findUserByReferralCode, createUser } from "@/lib/repositories/userRepository";
+import { findUserByEmail, findUserByPhone, findUserByReferralCode, createUser, recordLogin } from "@/lib/repositories/userRepository";
 import { generateUniqueReferralCode } from "@/lib/utils/referralCode";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
 
 import { accountTypeFor } from "@/lib/auth/accountAudience";
 import { registrationPhone, COUNTRIES } from "@/lib/constants/countries";
+import { onAccountCreated } from "@/lib/growth/signup";
+import { ANON_COOKIE } from "@/lib/growth/attribution";
 
 const VALID_LANGS = new Set(["fa", "en", "de", "tr"]);
 
@@ -88,7 +91,7 @@ export async function POST(req: NextRequest) {
       email: email || undefined,
       phone: phone || undefined,
       passwordHash: password ? await hashPassword(password) : undefined,
-      credits: 200,
+      credits: await signupCredits(200),
       plan: "FREE",
       accountType: accountTypeFor(selectedPlan, accountType),
       ...(bodyForLang.entry==="chat"&&!selectedPlan&&accountTypeFor(selectedPlan,accountType)==="PERSONAL"?{chatOnly:true,onboardingDone:true}:{}),
@@ -96,12 +99,18 @@ export async function POST(req: NextRequest) {
       referredBy,
     });
 
+    // Links campaign attribution and, for a module campaign, returns the module page to open instead of /welcome.
+    const redirect = user.chatOnly ? null : await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, bodyForLang.redirect, { selectedPlan, marketingConsent: bodyForLang.marketingConsent === true });
+
+    // Registration signs the user in, so it is their first login.
+    await recordLogin(user.id);
+
     const payload = { userId: user.id, role: user.role, plan: user.plan };
     const token = signToken(payload);
     const refreshToken = signRefreshToken(payload);
 
     const secure = process.env.NODE_ENV === "production";
-    const response = NextResponse.json({ success: true, user: { id: user.id, name: user.name, role: user.role } });
+    const response = NextResponse.json({ success: true, redirect, user: { id: user.id, name: user.name, role: user.role } });
 
     response.cookies.set("token", token, { httpOnly: true, secure, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 });
     response.cookies.set("refresh_token", refreshToken, { httpOnly: true, secure, sameSite: "lax", maxAge: 30 * 24 * 60 * 60 });

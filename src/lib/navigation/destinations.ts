@@ -3,6 +3,7 @@ import type { Lang } from "@/lib/i18n/server";
 export const destinations = [
   ["/home", "خانه", "Home", "Startseite", "Ana sayfa"],
   ["/chat", "گفتگوی هوشمند", "AI chat", "KI-Chat", "Yapay zekâ sohbeti"],
+  ["/live", "AIFekr Live — گفتگوی صوتی", "AIFekr Live — voice conversation", "AIFekr Live — Sprachgespräch", "AIFekr Live — sesli sohbet"],
   ["/agents", "ایجنت‌ها", "Agents", "Agenten", "Ajanlar"],
   ["/create", "ساخت محتوا", "Create", "Erstellen", "Oluştur"],
   ["/crm", "مدیریت مشتری", "CRM", "Kundenverwaltung", "Müşteri yönetimi"],
@@ -46,6 +47,7 @@ export const destinations = [
   ["/fitness", "فیتنس آی‌فکر", "AIFekr FIT", "AIFekr FIT", "AIFekr FIT"],
   ["/video-factory", "کارخانه ویدیو", "Video factory", "Videofabrik", "Video fabrikası"],
   ["/music/generate", "ساخت موسیقی", "Generate music", "Musik erstellen", "Müzik oluştur"],
+  ["/voice-studio", "استودیوی صدا", "Voice Studio", "Sprachstudio", "Ses Stüdyosu"],
   ["/image/gallery", "ساخته‌های من", "My creations", "Meine Werke", "Eserlerim"],
   ["/gallery", "گالری", "Gallery", "Galerie", "Galeri"],
   ["/industry", "بسته‌های کسب‌وکار", "Business packs", "Branchenpakete", "İşletme paketleri"],

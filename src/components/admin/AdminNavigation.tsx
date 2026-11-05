@@ -58,6 +58,13 @@ export const adminGroups: Group[] = [
     items: [
       item("users", "کاربران", "Users", "Benutzer", "Kullanıcılar"),
       item(
+        "customer-growth",
+        "رشد مشتری و کمپین‌ها",
+        "Customer growth & campaigns",
+        "Kundenwachstum und Kampagnen",
+        "Müşteri büyümesi ve kampanyalar",
+      ),
+      item(
         "admins",
         "مدیران سیستم",
         "Administrators",
@@ -220,6 +227,8 @@ export const adminGroups: Group[] = [
         "Video Factory",
         "Video Fabrikası",
       ),
+      item("packages?category=VIDEO_FACTORY", "قیمت‌های تولید محتوا", "Content creation pricing", "Preise für Inhalte", "İçerik üretim fiyatları"),
+      item("voice-studio", "استودیوی صدا", "Voice Studio", "Sprachstudio", "Ses Stüdyosu"),
       item(
         "voice-agent",
         "ایجنت صوتی",
@@ -302,6 +311,7 @@ export const adminGroups: Group[] = [
     icon: Gamepad2,
     items: [
       item("fitness", "فیتنس آی‌فکر", "AIFekr FIT", "AIFekr FIT", "AIFekr FIT"),
+      item("fitness/users", "کاربران فیتنس", "Fitness members", "Fitness-Mitglieder", "Fitness üyeleri"),
       item(
         "fitness/marketplace",
         "مربیان و سفارش‌ها",

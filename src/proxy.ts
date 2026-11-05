@@ -3,6 +3,8 @@ import { rateLimit, getClientIp } from "@/lib/utils/rateLimit";
 import { isPublicRoute, stripPublicLocale } from "@/lib/seo/locales";
 import { moduleKeyForPath } from "@/lib/modules/moduleRoutes";
 import { blockedModules } from "@/lib/modules/moduleStatus";
+import { shellGate } from "@/lib/layout/platformShellData";
+import { UI_PREVIEW_COOKIE, V2_ASSET_PREFIX, pageLang, resolveTheme, siteUiTheme, v2Available, v2Handles, v2Origin } from "@/lib/theme/uiTheme";
 
 // Path-prefix -> { limit, windowMs }. First match wins (checked in order).
 // Auth endpoints get the tightest limits (brute-force/OTP-spam protection);
@@ -27,6 +29,9 @@ const RULES: Array<{ prefix: string; limit: number; windowMs: number }> = [
   { prefix: "/api/website-designer/generate", limit: 10, windowMs: 60 * 1000 },
   { prefix: "/api/startup/generate", limit: 10, windowMs: 60 * 1000 },
   { prefix: "/api/payment", limit: 20, windowMs: 60 * 1000 },
+  { prefix: "/api/growth", limit: 40, windowMs: 60 * 1000 },
+  // AIFekr Live live mode streams the microphone in ~250 ms chunks (lib/live/realtime.ts).
+  { prefix: "/api/live/realtime/audio", limit: 600, windowMs: 60 * 1000 },
   { prefix: "/api", limit: 120, windowMs: 60 * 1000 },
 ];
 
@@ -129,6 +134,41 @@ function routeRequest(req: NextRequest) {
  * pages send the visitor to /home with an explanation. Admin pages and APIs
  * are never blocked, so an admin can always switch it back on.
  */
+/**
+ * New-design pages are served by a separate app (see lib/theme/uiTheme). Its
+ * assets live under /_v2; a page goes there only when the visitor's theme is
+ * v2, the page is listed as ready and the app is healthy -- otherwise null and
+ * the classic page renders as usual.
+ */
+async function routeToV2(req: NextRequest): Promise<NextResponse | null> {
+  const { pathname, search } = req.nextUrl;
+  const origin = v2Origin();
+  if (pathname === V2_ASSET_PREFIX || pathname.startsWith(V2_ASSET_PREFIX + "/")) {
+    if (!origin) return new NextResponse(null, { status: 404 });
+    return NextResponse.rewrite(new URL((pathname.slice(V2_ASSET_PREFIX.length) || "/") + search, origin));
+  }
+  if (!origin || pathname.startsWith("/api/")) return null;
+  const localized = stripPublicLocale(pathname);
+  if (!v2Handles(localized.path)) return null;
+  // Left to the classic routes: /fa/... redirects to the unprefixed URL, and
+  // the landing page sends signed-in visitors to /chat.
+  if (pathname !== localized.path && localized.lang === "fa") return null;
+  if (localized.path === "/" && req.cookies.get("token")) return null;
+  const theme = resolveTheme(await siteUiTheme(), req.cookies.get(UI_PREVIEW_COOKIE)?.value);
+  if (theme !== "v2" || !(await v2Available())) return null;
+  // The new design's chat is the full signed-in chat. Visitors, chat-only
+  // accounts and anyone the classic layout would send elsewhere (sign-in,
+  // onboarding, FIT) keep the classic /chat and its chat-only studio.
+  if ((localized.path === "/chat" || localized.path.startsWith("/chat/")) && (await shellGate(req.cookies.get("token")?.value, pathname + search)).kind !== "full") return null;
+  const target = new URL(localized.path + search, origin);
+  // Public pages take their language from the URL, as in the classic design;
+  // the others from the lang cookie or the site's default language.
+  target.searchParams.set("__lang", isPublicRoute(localized.path) ? localized.lang : await pageLang(req.cookies.get("lang")?.value));
+  const headers = new Headers(req.headers);
+  headers.set("x-aifekr-path", pathname + search);
+  return NextResponse.rewrite(target, { request: { headers } });
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const key = pathname.startsWith("/admin") || pathname.startsWith("/api/admin") ? null : moduleKeyForPath(pathname);
@@ -144,9 +184,9 @@ export async function proxy(req: NextRequest) {
       return NextResponse.redirect(target, 307);
     }
   }
-  return routeRequest(req);
+  return (await routeToV2(req)) ?? routeRequest(req);
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/((?!api|_next|.*\\..*).*)"],
+  matcher: ["/api/:path*", "/_v2/:path*", "/((?!api|_next|_v2|.*\\..*).*)"],
 };

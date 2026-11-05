@@ -8,6 +8,7 @@ import { getQwenTaskStatus } from "@/lib/ai/qwen";
 import { getCustomVideoStatus } from "@/lib/ai/customVideoProvider";
 import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
 import { refundCredits } from "@/lib/utils/teamCredits";
+import { recordGenerationFailed, recordGenerationSucceeded } from "@/lib/growth/generation";
 
 export async function GET(req: NextRequest) {
   const user = await requireAuth(req);
@@ -53,7 +54,9 @@ export async function GET(req: NextRequest) {
       where: { id: videoId, userId: user.id },
       data: { url: finalUrl },
     });
+    await recordGenerationSucceeded(user.id, "video", videoId);
   } else if ((status === "failed" || status === "canceled") && videoId) {
+    await recordGenerationFailed(user.id, "video", "provider", videoId);
     // Credits were deducted up-front in generate/route.ts before the async
     // job's outcome was known — refund now that it's terminally failed.
     // `updateMany` with `refunded: false` in the where clause makes this
@@ -64,7 +67,7 @@ export async function GET(req: NextRequest) {
     });
     if (count > 0) {
       const video = await prisma.generatedVideo.findUnique({ where: { id: videoId }, select: { credits: true } });
-      if (video) await refundCredits(user.id, video.credits);
+      if (video) await refundCredits(user.id, video.credits, undefined, { module: "video" });
     }
   }
 

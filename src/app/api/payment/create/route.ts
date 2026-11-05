@@ -1,4 +1,5 @@
 import {releaseFailedPromotion} from "@/lib/billing/releasePromotion";
+import { GROWTH_MODULES, moduleEntry } from "@/lib/growth/modules";
 import { referralDiscount, applyPromo } from "@/lib/utils/referralPromo";
 import {publicAppUrl} from "@/lib/utils/publicAppUrl";
 import { createPayment } from "@/lib/payment/zarinpal";
@@ -15,6 +16,10 @@ import { isStudentIntroPlan } from "@/lib/plans/studentOffer";
 import { priceForPeriod } from "@/lib/billing/plans";
 import { packageUsdPrice } from "@/lib/plans/packagePricing";
 import { rateLimit } from "@/lib/utils/rateLimit";
+import { closeAbandonedGatewayOrder } from "@/lib/payment/adminLifecycle";
+import { RETIRED_PUBLIC_PLAN_CODES } from "@/lib/billing/packageCategories";
+/** A module the buyer upgraded from; payment/verify sends them back there (see resultPath). */
+const MODULE_RETURN_PATHS: unknown[] = GROWTH_MODULES.flatMap(m => [m.paths[0], moduleEntry(m)]);
 export async function POST(req: NextRequest) {
  const user=await requireAuth(req); if(!user)return unauthorizedResponse(req);
  if(!rateLimit(`payment-create:${user.id}`,10,300000).allowed)return bankError(req,"Too many requests",429);
@@ -27,7 +32,8 @@ export async function POST(req: NextRequest) {
  if(plan.startsWith("STUDENT_")&&user.accountType!=="STUDENT"&&body.selectStudentAccount!==true)return bankError(req,"STUDENT_ACCOUNT_REQUIRED",403);
  const tier=plan.startsWith("CREDITS_")?await prisma.creditPricingTier.findUnique({where:{id:plan.slice(8)}}):null;
  const pkg=tier?{isActive:tier.isActive,price:tier.priceToman*10,priceUsd:null,credits:tier.creditsAmount,duration:30,crmSeatLimit:null,teamSeatLimit:null}:await prisma.package.findUnique({where:{planCode:plan}});
- if(!pkg?.isActive || ("publicationStatus" in pkg && pkg.publicationStatus!=="PUBLISHED"))return bankError(req,"Invalid plan",400);
+ // Same purchasability as the quote and the public pages: hidden and retired offers are never sold, even without a quote.
+ if(!pkg?.isActive || ("publicationStatus" in pkg && pkg.publicationStatus!=="PUBLISHED") || ("publicVisible" in pkg && pkg.publicVisible===false) || RETIRED_PUBLIC_PLAN_CODES.includes(plan))return bankError(req,"Invalid plan",400);
  if("category" in pkg&&pkg.category==="VIDEO_FACTORY"&&process.env.VIDEO_FACTORY_SALES_APPROVED!=="true")return bankError(req,"OWNER_SALES_APPROVAL_REQUIRED",403);
  if("category" in pkg&&pkg.category==="VIDEO_FACTORY"&&process.env.VIDEO_FACTORY_SALES_APPROVED!=="true")return bankError(req,"OWNER_SALES_APPROVAL_REQUIRED",403);
  if("category" in pkg&&pkg.category==="FITNESS"){const profile=await prisma.fitnessProfile.findUnique({where:{userId:user.id}});if(!profile?.goal.trim())return bankError(req,"FITNESS_ONBOARDING_REQUIRED",409);}
@@ -54,11 +60,12 @@ export async function POST(req: NextRequest) {
  if(!rial&&(!validIban(bank.iban)||!["TRY","EUR","USD"].includes(bank.currency)))return bankError(req,"Bank account is unavailable",503);
  const usd=packageUsdPrice(pkg,rates);
  const promo=tier?{percent:0,code:null}:await referralDiscount(user.id);
- const originalTotal=configured?configured.minor/(configured.currency==="IRT"?1:100)/(configured.currency==="TRY"?rates.usdToTry:configured.currency==="IRT"?rates.usdToToman:1):usd*priceMultiplier*(1-discount);
+ // A credit pack paid in toman has its own toman price: it needs no exchange rate (an expired rate used to block it).
+ const originalTotal=tier&&rial?tier.priceToman/Math.max(1,rates.usdToToman||1):configured?configured.minor/(configured.currency==="IRT"?1:100)/(configured.currency==="TRY"?rates.usdToTry:configured.currency==="IRT"?rates.usdToToman:1):usd*priceMultiplier*(1-discount);
  // Prices in other currencies are converted with the stored FX rates; if the
  // rate sync has not run (or failed) the total is NaN and applyPromo threw,
  // which surfaced to the customer as a bare 500 at checkout.
- if(!Number.isFinite(originalTotal)||originalTotal<0)return bankError(req,"Prices are being updated. Please try again in a few minutes.",503);
+ if(!(tier&&rial)&&(!Number.isFinite(originalTotal)||originalTotal<0))return bankError(req,"Prices are being updated. Please try again in a few minutes.",503);
  const total=applyPromo(originalTotal,promo.percent);
  let amount=tier&&rial?tier.priceToman:Math.round(total*rates.usdToToman);
  const currency=rial?"IRR":bank.currency;
@@ -68,6 +75,9 @@ export async function POST(req: NextRequest) {
  let quote=null;let quoteSnapshot:{credits:number;days:number;category?:string;mediaCredits?:number;voiceMinutes?:number;entitlements?:unknown;originalAmountToman?:number;promo?:{percent:number;code:string|null};base:{months:number};teamSeatLimit:number|null;crmSeatLimit:number|null;bonus?:{id:string;days:number;credits:number}|null}|null=null;
  if(body.quoteId){quote=await prisma.billingQuote.findFirst({where:{id:body.quoteId,userId:user.id,planCode:plan,period}});if(!quote||quote.expiresAt<=new Date()||quote.paymentId)return bankError(req,"QUOTE_EXPIRED",409);const expectedCurrency=rial?"IRT":bank.currency;if(quote.currency!==expectedCurrency)return bankError(req,"QUOTE_CURRENCY_MISMATCH",400);amount=quote.amountToman;minor=rial?0:quote.amountMinor;quoteSnapshot=JSON.parse(quote.snapshot);if(quoteSnapshot){days=quoteSnapshot.days;months=quoteSnapshot.base.months;}}
  if(!Number.isSafeInteger(amount)||amount<=0||amount>2147483647||!Number.isSafeInteger(minor)||minor>2147483647||(!rial&&minor<=0))return bankError(req,"Package price unavailable",400);
+ // A Zarinpal link lives 15 minutes: an older unpaid order for the same package is closed
+ // (after asking Zarinpal) instead of sending the buyer back to its dead link.
+ if(rial)for(const stale of await prisma.payment.findMany({where:{userId:user.id,plan,status:"PENDING",gateway:"zarinpal",authority:{not:null},createdAt:{lt:new Date(Date.now()-15*60000)}},select:{id:true,authority:true}}))await closeAbandonedGatewayOrder(stale.id,stale.authority!);
  try {
  const payment=await prisma.$transaction(async tx=>{
   if(quote){const claimed=await tx.billingQuote.updateMany({where:{id:quote.id,paymentId:null,expiresAt:{gt:new Date()}},data:{paymentId:`reserved-${quote.id}`}});if(!claimed.count)throw Error("QUOTE_ALREADY_USED");}
@@ -77,7 +87,7 @@ export async function POST(req: NextRequest) {
   if((quoteSnapshot?.promo?.percent??promo.percent)>0&&await tx.payment.findFirst({where:{userId:user.id,status:"SUCCESS"}}))throw Error("PROMOTION_NO_LONGER_ELIGIBLE");
   if((quoteSnapshot?.promo?.percent??promo.percent)>0 && await tx.payment.findFirst({where:{userId:user.id,status:"PENDING",promoPercent:{gt:0}}}))throw new Error("PROMO_ORDER_PENDING");
   if(intro&&await tx.payment.findFirst({where:{userId:user.id,plan:{startsWith:"STUDENT_"},status:{in:["PENDING","SUCCESS"]}}}))throw new Error("OFFER_USED");
-  const created=await tx.payment.create({data:{promoCode:quoteSnapshot?.promo?.code??promo.code,promoPercent:quoteSnapshot?.promo?.percent??promo.percent,originalAmount:quoteSnapshot?.originalAmountToman??(tier?tier.priceToman:Number.isFinite(originalTotal*rates.usdToToman)&&originalTotal*rates.usdToToman<=2147483647?Math.round(originalTotal*rates.usdToToman):null),userId:user.id,plan,status:"PENDING",gateway,amount,periodMonths:months,transferCurrency:currency,transferMinor:minor,bankSnapshot:JSON.stringify({iban:bank.iban,holder:bank.holder,rateDate:rates.rateDate}),entitlementSnapshot:JSON.stringify({...(tier&&body.context==="FITNESS"?{returnPath:"/fitness/credits"}:{}),...(quoteSnapshot?{quote:quoteSnapshot}:{}),...("category" in pkg&&pkg.category==="CHAT_STARTER"?{returnPath:"/chat"}:{}),category:quoteSnapshot?.category??("category" in pkg?pkg.category:undefined),mediaCredits:quoteSnapshot?.mediaCredits??("mediaCredits" in pkg?pkg.mediaCredits:0),voiceMinutes:quoteSnapshot?.voiceMinutes??("voiceMinutes" in pkg?pkg.voiceMinutes:0),entitlements:quoteSnapshot?.entitlements??("entitlements" in pkg?JSON.parse(pkg.entitlements):undefined),credits:quoteSnapshot?quoteSnapshot.credits:pkg.credits * (isBusinessBundle(plan) ? months : 1),businessBundle:isBusinessBundle(plan),...(plan.startsWith("STUDENT_")?{accountType:"STUDENT"}:{}),days,crmSeatLimit:quoteSnapshot?quoteSnapshot.crmSeatLimit:pkg.crmSeatLimit,teamSeatLimit:quoteSnapshot?quoteSnapshot.teamSeatLimit:pkg.teamSeatLimit})}});
+  const created=await tx.payment.create({data:{promoCode:quoteSnapshot?.promo?.code??promo.code,promoPercent:quoteSnapshot?.promo?.percent??promo.percent,originalAmount:quoteSnapshot?.originalAmountToman??(tier?tier.priceToman:Number.isFinite(originalTotal*rates.usdToToman)&&originalTotal*rates.usdToToman<=2147483647?Math.round(originalTotal*rates.usdToToman):null),userId:user.id,plan,status:"PENDING",gateway,amount,periodMonths:months,transferCurrency:currency,transferMinor:minor,bankSnapshot:JSON.stringify({iban:bank.iban,holder:bank.holder,rateDate:rates.rateDate}),entitlementSnapshot:JSON.stringify({...(MODULE_RETURN_PATHS.includes(body.returnPath)?{returnPath:body.returnPath}:{}),...(tier&&body.context==="FITNESS"?{returnPath:"/fitness/credits"}:{}),...(quoteSnapshot?{quote:quoteSnapshot}:{}),...("category" in pkg&&pkg.category==="CHAT_STARTER"?{returnPath:"/chat"}:{}),category:quoteSnapshot?.category??("category" in pkg?pkg.category:undefined),mediaCredits:quoteSnapshot?.mediaCredits??("mediaCredits" in pkg?pkg.mediaCredits:0),voiceMinutes:quoteSnapshot?.voiceMinutes??("voiceMinutes" in pkg?pkg.voiceMinutes:0),entitlements:quoteSnapshot?.entitlements??("entitlements" in pkg?JSON.parse(pkg.entitlements):undefined),credits:quoteSnapshot?quoteSnapshot.credits:pkg.credits * (isBusinessBundle(plan) ? months : 1),businessBundle:isBusinessBundle(plan),...(plan.startsWith("STUDENT_")?{accountType:"STUDENT"}:{}),days,crmSeatLimit:quoteSnapshot?quoteSnapshot.crmSeatLimit:pkg.crmSeatLimit,teamSeatLimit:quoteSnapshot?quoteSnapshot.teamSeatLimit:pkg.teamSeatLimit})}});
   if(quote)await tx.billingQuote.update({where:{id:quote.id},data:{paymentId:created.id}});
   if(quoteSnapshot?.bonus){const bonus=quoteSnapshot.bonus;const promotion=await tx.billingPromotion.findUniqueOrThrow({where:{id:bonus.id}});if(await tx.billingPromotionRedemption.findFirst({where:{userId:user.id}}))throw Error("PROMOTION_ORDER_PENDING");if(!promotion.enabled||promotion.endsAt<=new Date()||await tx.payment.findFirst({where:{userId:user.id,status:"SUCCESS"}})||await tx.billingPromotionRedemption.count({where:{promotionId:bonus.id}})>=promotion.maxRedemptions)throw Error("PROMOTION_NO_LONGER_ELIGIBLE");await tx.billingPromotionRedemption.create({data:{promotionId:bonus.id,userId:user.id,paymentId:created.id}});}
   return created;

@@ -2,10 +2,13 @@
 
 export const dynamic = "force-dynamic";
 
+import FreeCreditsCard from "@/components/admin/FreeCreditsCard";
 import { useState, useEffect } from "react";
 import { Settings, Save, Globe, Bell, Shield, Palette, DollarSign, FileText, RefreshCw, ToggleRight } from "lucide-react";
 import toast from "react-hot-toast";
 import { PAYMENT_ACCOUNTS } from "@/lib/payment/accounts";
+import {sectionSettings} from '@/lib/admin/settingsForm';
+import UiThemeSettings from "@/components/admin/UiThemeSettings";
 
 const SECTIONS = [
   {
@@ -28,13 +31,12 @@ const SECTIONS = [
       { key: "max_tokens", label: "حداکثر توکن", type: "number", default: "4096" },
       { key: "free_daily_messages", label: "پیام رایگان روزانه", type: "number", default: "20" },
       { key: "free_monthly_images", label: "تصویر رایگان ماهانه", type: "number", default: "5" },
-      { key: "free_credits", label: "اعتبار اولیه کاربر جدید", type: "number", default: "200" },
     ],
   },
   {
     id: "language", label: "زبان و محلی‌سازی", icon: Globe,
     fields: [
-      { key: "default_language", label: "زبان پیش‌فرض سایت", type: "select", default: "fa", options: ["fa", "en", "de"] },
+      { key: "default_language", label: "زبان پیش‌فرض سایت", type: "select", default: "fa", options: ["fa", "en", "de", "tr"] },
       { key: "calendar_type", label: "نوع تقویم", type: "select", default: "jalali", options: ["jalali", "gregorian"] },
     ],
   },
@@ -56,6 +58,8 @@ const SECTIONS = [
       { key: "stripe_key", label: "Stripe Public Key", type: "text", default: "" },
     ],
   },
+  // Own endpoint and controls (UiThemeSettings); not part of the shared form.
+  { id: "theme", label: "تم و طراحی", icon: Palette, fields: [] },
   {
     id: "appearance", label: "ظاهر و برندینگ", icon: Palette,
     fields: [
@@ -143,7 +147,7 @@ export default function AdminSettingsPage() {
     fetch("/api/admin/settings", { credentials: "include" })
       .then(r => r.json())
       .then(data => {
-        if (data.settings) setValues(prev => ({ ...prev, ...data.settings }));
+        if (data.settings) setValues(prev => ({ ...prev, ...Object.fromEntries(SECTIONS.flatMap(section => section.fields).filter(field => typeof data.settings[field.key] === "string").map(field => [field.key, data.settings[field.key]])) }));
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -156,7 +160,7 @@ export default function AdminSettingsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ settings: values }),
+        body: JSON.stringify({ settings: sectionSettings(SECTIONS.find(section => section.id === activeSection)!.fields,values) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -177,12 +181,14 @@ export default function AdminSettingsPage() {
           <h1 className="text-xl font-bold" style={{ color: "var(--text-primary)" }}>تنظیمات سایت</h1>
           <p className="text-sm mt-0.5" style={{ color: "var(--text-muted)" }}>پیکربندی پلتفرم AiFekr</p>
         </div>
-        <button onClick={handleSave} disabled={saving || loading}
+        {activeSection !== "theme" && <button onClick={handleSave} disabled={saving || loading}
           className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-50"
           style={{ background: "var(--primary)" }}>
           <Save className="w-4 h-4" />{saving ? "در حال ذخیره..." : "ذخیره تنظیمات"}
-        </button>
+        </button>}
       </div>
+
+      <FreeCreditsCard />
 
       <div className="flex flex-col md:flex-row gap-4 md:gap-6">
         <nav aria-label="دسته‌بندی تنظیمات" className="admin-settings-nav md:w-52 flex-shrink-0 md:space-y-1">
@@ -223,6 +229,7 @@ export default function AdminSettingsPage() {
                   با غیرفعال کردن هرکدام، ساخت جدید از همون بخش برای همه کاربران بلافاصله (بعد از «ذخیره تنظیمات») مسدود می‌شود و پیام «موقتاً غیرفعال است» به کاربر نمایش داده می‌شود. محتوای قبلاً ساخته‌شده حذف نمی‌شود.
                 </p>
               )}
+              {section.id === "theme" && <UiThemeSettings />}
               {section.fields.map(f => (
                 <div key={f.key}>
                   <label className="block text-sm mb-1.5" style={{ color: "var(--text-secondary)" }}>{f.label}</label>
