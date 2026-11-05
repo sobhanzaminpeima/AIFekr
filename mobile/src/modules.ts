@@ -9,7 +9,7 @@ export const interests=['general','content','business','student','realestate','f
 export type Interest=typeof interests[number];
 export const categories=['studio','business','marketing','specialized','assistants','account'] as const;
 export type Category=typeof categories[number];
-export type NativeTarget='chat'|'voiceChat'|'studio:image'|'studio:video'|'studio:music'|'studio:voice'|'business'|'student'|'fitness'|'profile';
+export type NativeTarget='chat'|'voiceChat'|'live'|'studio:image'|'studio:video'|'studio:music'|'studio:voice'|'business'|'student'|'fitness'|'profile';
 type Text3={fa:string;en:string;tr:string};
 export type ModuleDef={id:string;category:Category;icon:IconName;web:string;native?:NativeTarget;interests:readonly Interest[];name:Text3;blurb:Text3;keywords?:string};
 
@@ -18,7 +18,7 @@ const m=(id:string,category:Category,icon:IconName,web:string,native:NativeTarge
 export const modules:readonly ModuleDef[]=[
  // AI Studio
  m('chat','studio','chatbubbles-outline','/chat','chat',['general','content','business','student','realestate','fitness','other'],{fa:'چت هوشمند فیکا',en:'FIKA AI Chat',tr:'FIKA Yapay Zekâ Sohbet'},{fa:'بپرس، بنویس، تحلیل کن',en:'Ask, write and analyse',tr:'Sor, yaz, analiz et'},'chat gpt assistant گفتگو فیکا'),
- m('live','studio','radio-outline','/live',undefined,['general','content','business'],{fa:'آی‌فکر لایو',en:'AIFekr Live',tr:'AIFekr Live'},{fa:'گفت‌وگوی صوتی زنده با هوش مصنوعی',en:'Real-time voice conversation',tr:'Gerçek zamanlı sesli sohbet'},'live realtime voice زنده صوتی'),
+ m('live','studio','radio-outline','/live','live',['general','content','business'],{fa:'آی‌فکر لایو',en:'AIFekr Live',tr:'AIFekr Live'},{fa:'گفت‌وگوی صوتی زنده با هوش مصنوعی',en:'Real-time voice conversation',tr:'Gerçek zamanlı sesli sohbet'},'live realtime voice زنده صوتی'),
  m('voice-chat','studio','mic-outline','/chat','voiceChat',['general','student','business'],{fa:'پرسش صوتی',en:'Voice question',tr:'Sesli soru'},{fa:'صحبت کن، فیکا جواب می‌دهد',en:'Speak and FIKA answers',tr:'Konuş, FIKA yanıtlasın'},'voice mic صدا میکروفون'),
  m('voice-studio','studio','megaphone-outline','/voice-studio','studio:voice',['content','business'],{fa:'استودیوی صدا',en:'Voice Studio',tr:'Ses Stüdyosu'},{fa:'تبدیل متن به گفتار حرفه‌ای',en:'Professional text to speech',tr:'Profesyonel metinden sese'},'tts voice studio elevenlabs گوینده'),
  m('image','studio','image-outline','/image/generate','studio:image',['content','business','realestate','general'],{fa:'استودیوی تصویر',en:'Image Studio',tr:'Görsel Stüdyosu'},{fa:'ساخت و ویرایش تصویر',en:'Create and edit images',tr:'Görsel üret ve düzenle'},'image picture photo عکس تصویر'),

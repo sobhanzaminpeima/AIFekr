@@ -8,6 +8,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ChatScreen } from './ChatScreen';
 import { StudioScreen, type StudioTab } from './StudioScreen';
 import { StudioHub } from './StudioHub';
+import { LiveScreen } from './LiveScreen';
 import { ExploreScreen } from './ExploreScreen';
 import { MyWork, type WorkSection } from './MyWork';
 import { effectiveInterests, type Interest, type ModuleDef } from '../modules';
@@ -30,7 +31,7 @@ const tabs:Tab[]=['home','studio','explore','work','profile'];
 const legacyTabs:Record<string,Tab>={fika:'studio',create:'studio',you:'profile'};
 const tabIcons:Record<Tab,[IconName,IconName]>={home:['home-outline','home'],studio:['sparkles-outline','sparkles'],explore:['compass-outline','compass'],work:['folder-open-outline','folder-open'],profile:['person-outline','person']};
 const tabLabels:Record<Locale,Record<Tab,string>>={fa:{home:'خانه',studio:'استودیو',explore:'کاوش',work:'کارهای من',profile:'پروفایل'},en:{home:'Home',studio:'AI Studio',explore:'Explore',work:'My Work',profile:'Profile'},tr:{home:'Ana sayfa',studio:'Stüdyo',explore:'Keşfet',work:'Çalışmalarım',profile:'Profil'}};
-type StudioView={kind:'hub'}|{kind:'chat'}|{kind:'media';tab:StudioTab};
+type StudioView={kind:'hub'}|{kind:'chat'}|{kind:'live'}|{kind:'media';tab:StudioTab};
 type ChatIntent={prompt?:string;conversation?:string;voice?:boolean;nonce:number};
 type Account = {name:string; plan:string; displayCredits:number};
 export default function App() {
@@ -87,7 +88,7 @@ export default function App() {
   const openMedia=(media:StudioTab)=>{setStudio({kind:'media',tab:media});setTab('studio');};
   const openWork=(target:'business'|'student'|'fitness')=>{setSelectedContact(null);setShowFitness(target==='fitness');setShowStudent(target==='student');if(target==='business')setWorkSection('business');setTab('work');};
   const openModule=(def:ModuleDef)=>{switch(def.native){
-   case 'chat':openChat({});break;case 'voiceChat':openChat({voice:true});break;
+   case 'chat':openChat({});break;case 'live':setStudio({kind:'live'});setTab('studio');break;case 'voiceChat':openChat({voice:true});break;
    case 'studio:image':openMedia('image');break;case 'studio:video':openMedia('video');break;case 'studio:music':openMedia('music');break;case 'studio:voice':openMedia('voice');break;
    case 'business':case 'student':case 'fitness':openWork(def.native);break;
    case 'profile':setTab('profile');break;
@@ -106,6 +107,7 @@ export default function App() {
         tab==='studio'&&studio.kind==='chat'?<View style={s.root}><Row style={s.back}><IconButton icon="chevron-back" mirror label={tabLabels[locale].studio} onPress={()=>setStudio({kind:'hub'})}/></Row><ChatScreen key={chat.nonce} locale={locale} onError={handleError} initialPrompt={chat.prompt} initialConversation={chat.conversation} openVoice={chat.voice}/></View>:
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
           {tab==='studio'&&studio.kind==='media'?<><Row><IconButton icon="chevron-back" mirror label={tabLabels[locale].studio} onPress={()=>setStudio({kind:'hub'})}/></Row><StudioScreen key={studio.tab} initialTab={studio.tab} locale={locale} color={c.text} surface={c.surface} onError={handleError}/></>:null}
+          {tab==='studio'&&studio.kind==='live'?<><Row><IconButton icon="chevron-back" mirror label={tabLabels[locale].studio} onPress={()=>setStudio({kind:'hub'})}/></Row><LiveScreen locale={locale} onError={handleError}/></>:null}
           {tab==='studio'&&studio.kind==='hub'?<StudioHub locale={locale} onOpen={openModule} onError={handleError}/>:null}
           {tab==='explore'?<ExploreScreen locale={locale} selected={interests} onInterests={changeInterests} onOpen={openModule} onError={handleError}/>:null}
           {tab==='work'?<MyWork locale={locale} section={workSection} onSection={setWorkSection} onOpenChat={id=>openChat({conversation:id})} onOpenCreation={openMedia} onContact={id=>setSelectedContact(id)} onError={handleError} workspaceRevision={revision} onWorkspaceChange={()=>{setAccount(null);setRevision(v=>v+1);}}/>:null}
