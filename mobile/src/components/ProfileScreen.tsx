@@ -1,3 +1,4 @@
+import {planLabel} from '../plans';
 import {useState} from 'react';
 import {Linking,StyleSheet,View} from 'react-native';
 import type {Locale} from '../i18n';
@@ -30,7 +31,7 @@ export function ProfileScreen({locale,account,mode,onMode,onLocale,onLogout,onCo
  return <View style={{gap:space.xl}}>
   <Row gap={space.md}>
    <View style={[s.avatar,{backgroundColor:c.raised,borderColor:c.accent}]}><AppText variant="title" weight="bold" align="center">{name.slice(0,1).toUpperCase()}</AppText></View>
-   <View style={{flex:1,gap:4}}><AppText variant="title" weight="bold" numberOfLines={1}>{name}</AppText>{account?<Chip label={`${t.plan}: ${account.plan}`} icon="ribbon-outline"/>:null}</View>
+   <View style={{flex:1,gap:4}}><AppText variant="title" weight="bold" numberOfLines={1}>{name}</AppText>{account?<Chip label={`${t.plan}: ${planLabel(account.plan,locale)}`} icon="ribbon-outline"/>:null}</View>
   </Row>
   <GradientCard>
    <AppText variant="caption" tone="muted">{t.credits}</AppText>

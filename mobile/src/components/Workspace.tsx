@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import {ActivityIndicator,AppState,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,useColorScheme,View,Image,type ImageSourcePropType} from 'react-native';
+import {Text} from '../ui/Text';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ApiError, hasSession, logout, profile, request } from '../api';
@@ -24,6 +25,7 @@ import {StudentScreen} from './StudentScreen';
 import {ProfileScreen} from './ProfileScreen';
 import {GlobalSearch} from './GlobalSearch';
 import {OfflineSync} from './OfflineSync';
+const logoMark=require('../../assets/logo-mark.png') as ImageSourcePropType;
 
 type Tab = 'home' | 'studio' | 'explore' | 'work' | 'profile';
 const tabs:Tab[]=['home','studio','explore','work','profile'];
@@ -98,7 +100,7 @@ export default function App() {
   return <ThemeProvider value={{c,dark,locale,rtl}}><SafeAreaProvider><SafeAreaView style={[s.root,{backgroundColor:c.bg}]}>
     <StatusBar style={dark?'light':'dark'} />
     <KeyboardAvoidingView style={s.root} behavior={Platform.OS==='ios'?'padding':undefined}>
-      {signed&&!(tab==='studio'&&studio.kind==='chat')?<View style={[s.header,{flexDirection:rtl?'row-reverse':'row'}]}><Text accessibilityRole="header" style={[s.brand,{color:c.text}]}>AI<Text style={{color:c.accent}}>Fekr</Text></Text></View>:null}
+      {signed&&!(tab==='studio'&&studio.kind==='chat')?<View style={[s.header,{flexDirection:rtl?'row-reverse':'row'}]}><View accessible accessibilityRole="header" accessibilityLabel="AIFekr" style={s.brandRow}><Image source={logoMark} style={s.logo} accessibilityIgnoresInvertColors/><Text style={[s.brand,{color:c.text}]}>AI<Text style={{color:c.accent}}>Fekr</Text></Text></View></View>:null}
       
       {error&&signed ? <View style={s.notice}><Text accessibilityRole="alert" style={{color:dark?'#FFB89C':'#9C2700'}}>{error}</Text>{signed && button(t.retry,()=>setRevision(v=>v+1))}</View>:null}
       {!ready || !prefsReady || (busy&&signed) ? <ActivityIndicator accessibilityLabel={t.loading} color="#FF6B00" style={{margin:16}}/>:null}
@@ -111,7 +113,7 @@ export default function App() {
           {tab==='studio'&&studio.kind==='hub'?<StudioHub locale={locale} onOpen={openModule} onError={handleError}/>:null}
           {tab==='explore'?<ExploreScreen locale={locale} selected={interests} onInterests={changeInterests} onOpen={openModule} onError={handleError}/>:null}
           {tab==='work'?<MyWork locale={locale} section={workSection} onSection={setWorkSection} onOpenChat={id=>openChat({conversation:id})} onOpenCreation={openMedia} onContact={id=>setSelectedContact(id)} onError={handleError} workspaceRevision={revision} onWorkspaceChange={()=>{setAccount(null);setRevision(v=>v+1);}}/>:null}
-          {tab==='home'?<HomeScreen locale={locale} account={account} purpose={purpose} interests={interests} fitnessOnly={accountType==='FITNESS'} onAsk={prompt=>openChat(prompt?{prompt}:{voice:true})} onOpenChat={id=>openChat({conversation:id})} onModule={openModule} onExplore={()=>setTab('explore')} onError={handleError} onOpen={target=>{if(target==='fika')openChat({});else if(target==='create')openMedia('image');else if(target==='you')setTab('profile');else openWork(target==='work'?'business':target);}}/>:null}{tab==='home'&&accountType!=='FITNESS'?<GlobalSearch key={locale+revision} locale={locale} color={c.text} surface={c.surface} onError={handleError} onContact={id=>{setSelectedContact(id);setShowStudent(false);setShowFitness(false);setTab('work');}}/>:null}
+          {tab==='home'?<HomeScreen locale={locale} account={account} purpose={purpose} interests={interests} fitnessOnly={accountType==='FITNESS'} onAsk={prompt=>openChat(prompt?{prompt}:{voice:true})} onOpenChat={id=>openChat({conversation:id})} onModule={openModule} onExplore={()=>setTab('explore')} onError={handleError} onOpen={target=>{if(target==='fika')openChat({});else if(target==='create')openMedia('image');else if(target==='you')setTab('profile');else openWork(target==='work'?'business':target);}}/>:null}{tab==='home'&&accountType!=='FITNESS'?<GlobalSearch key={locale+revision} locale={locale} onError={handleError} onContact={id=>{setSelectedContact(id);setShowStudent(false);setShowFitness(false);setTab('work');}}/>:null}
           {tab==='profile'?<ProfileScreen locale={locale} account={account} mode={mode} onMode={m=>{setMode(m);void updatePreferences({mode:m}).catch(handleError);}} onLocale={changeLocale} onLogout={()=>void leave()} onCourse={id=>{setShowStudent(true);setShowFitness(false);router.setParams({tab:'work',courseId:id});}} onError={handleError}/>:null}
         </ScrollView>}
         <View accessibilityRole="tablist" style={[s.nav,{backgroundColor:c.surface,borderColor:c.border,flexDirection:rtl?'row-reverse':'row'}]}>{tabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityLabel={tabLabels[locale][item]} accessibilityState={{selected:tab===item}} onPress={()=>{tap();if(item==='studio'&&tab==='studio')setStudio({kind:'hub'});setTab(item);}} style={s.tab}><Icon name={tabIcons[item][tab===item?1:0]} size={24} color={tab===item?c.accent:c.faint}/><Text style={{color:tab===item?c.accent:c.faint,fontSize:11,fontFamily:fonts.medium,marginTop:2}} numberOfLines={1}>{tabLabels[locale][item]}</Text></Pressable>)}</View>
@@ -119,4 +121,4 @@ export default function App() {
     </KeyboardAvoidingView>
   </SafeAreaView></SafeAreaProvider></ThemeProvider>;
 }
-const s = StyleSheet.create({root:{flex:1},header:{paddingHorizontal:24,paddingTop:12,paddingBottom:4,alignItems:'center',justifyContent:'space-between'},brand:{fontSize:22,fontFamily:fonts.bold},languages:{flexDirection:'row',paddingHorizontal:16,gap:8},content:{padding:24,gap:16},title:{fontSize:30,fontWeight:'700',marginBottom:8},subtitle:{fontSize:20,fontWeight:'600'},caption:{fontSize:15,lineHeight:24},input:{minHeight:52,borderWidth:1,borderRadius:16,padding:16},button:{minHeight:48,borderWidth:1,borderRadius:16,paddingHorizontal:16,paddingVertical:12,alignItems:'center',justifyContent:'center'},card:{borderWidth:1,borderRadius:24,padding:24,gap:12,marginBottom:12},balance:{fontSize:42,fontWeight:'700'},notice:{padding:16,gap:8},nav:{borderTopWidth:1,paddingVertical:6,paddingHorizontal:8},tab:{flex:1,minHeight:52,alignItems:'center',justifyContent:'center'},back:{paddingHorizontal:8}});
+const s = StyleSheet.create({root:{flex:1},header:{paddingHorizontal:24,paddingTop:12,paddingBottom:4,alignItems:'center',justifyContent:'space-between'},brand:{fontSize:22,lineHeight:30,fontFamily:fonts.bold},brandRow:{flexDirection:'row',alignItems:'center',gap:6},logo:{width:34,height:34},languages:{flexDirection:'row',paddingHorizontal:16,gap:8},content:{padding:24,gap:16},title:{fontSize:30,fontWeight:'700',marginBottom:8},subtitle:{fontSize:20,fontWeight:'600'},caption:{fontSize:15,lineHeight:24},input:{minHeight:52,borderWidth:1,borderRadius:16,padding:16},button:{minHeight:48,borderWidth:1,borderRadius:16,paddingHorizontal:16,paddingVertical:12,alignItems:'center',justifyContent:'center'},card:{borderWidth:1,borderRadius:24,padding:24,gap:12,marginBottom:12},balance:{fontSize:42,fontWeight:'700'},notice:{padding:16,gap:8},nav:{borderTopWidth:1,paddingVertical:6,paddingHorizontal:8},tab:{flex:1,minHeight:52,alignItems:'center',justifyContent:'center'},back:{paddingHorizontal:8}});

@@ -1,5 +1,6 @@
 import {Fragment,type ReactNode} from 'react';
-import {ScrollView,Text,View} from 'react-native';
+import {ScrollView,View} from 'react-native';
+import {Text} from './Text';
 import {fonts,radius,space,type} from '../design';
 import {useTheme} from './theme';
 

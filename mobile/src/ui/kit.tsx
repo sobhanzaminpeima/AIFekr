@@ -1,5 +1,6 @@
 import type {ComponentProps,ReactNode} from 'react';
-import {ActivityIndicator,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,type StyleProp,type TextStyle,type ViewStyle} from 'react-native';
+import {ActivityIndicator,Modal,Platform,Pressable,ScrollView,StyleSheet,TextInput,View,type StyleProp,type TextStyle,type ViewStyle} from 'react-native';
+import {Text} from './Text';
 import {Ionicons} from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import {fonts,radius,space,type} from '../design';
@@ -13,7 +14,7 @@ export const success=()=>{if(Platform.OS!=='web')void Haptics.notificationAsync(
 type Variant=keyof typeof type;
 export function AppText({children,variant='body',weight='regular',tone='text',align,style,selectable,numberOfLines,accessibilityRole}:{children:ReactNode;variant?:Variant;weight?:keyof typeof fonts;tone?:'text'|'muted'|'faint'|'accent'|'softText'|'danger'|'onAccent';align?:'auto'|'left'|'right'|'center';style?:StyleProp<TextStyle>;selectable?:boolean;numberOfLines?:number;accessibilityRole?:'header'|'alert'|'text'}){
  const {c,rtl}=useTheme();
- return <Text selectable={selectable} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole} style={[type[variant],{fontFamily:fonts[weight],color:c[tone],textAlign:align??(rtl?'right':'left'),writingDirection:rtl?'rtl':'ltr'},style]}>{children}</Text>;
+ return <Text selectable={selectable} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole} style={[type[variant],{fontFamily:fonts[weight],color:c[tone],textAlign:align??(rtl?'right':'left'),writingDirection:rtl?'rtl':'ltr'},style]}>{rtl&&typeof children==='string'?'‏'+children:children}</Text>;
 }
 
 /** Icons that point "forward/back" follow reading direction. */
@@ -89,6 +90,7 @@ export function Banner({text,tone='danger',action}:{text:string;tone?:'danger'|'
 const s=StyleSheet.create({
  button:{minHeight:50,borderRadius:radius.md,paddingHorizontal:space.lg,alignItems:'center',justifyContent:'center',gap:space.sm},
  card:{borderRadius:radius.lg,padding:space.lg,gap:space.sm,borderWidth:1},
+ action:{minHeight:48,paddingHorizontal:space.lg,paddingVertical:space.sm+2,borderRadius:radius.md,borderWidth:1,alignItems:'center',justifyContent:'center'},
  chip:{borderRadius:radius.pill,paddingHorizontal:space.md,paddingVertical:6,alignItems:'center',gap:6,alignSelf:'flex-start'},
  field:{minHeight:52,borderRadius:radius.md,paddingHorizontal:space.lg,paddingVertical:space.md},
  scrim:{flex:1,backgroundColor:'rgba(0,0,0,.45)'},
@@ -96,3 +98,12 @@ const s=StyleSheet.create({
  grabber:{width:40,height:4,borderRadius:2,alignSelf:'center',marginBottom:space.sm},
  banner:{borderRadius:radius.md,borderWidth:1,padding:space.md,gap:6},
 });
+
+/**
+ * Standard secondary button for the older panels, which used a bare Pressable with
+ * only text inside (it looked like a plain label). Same props as Pressable.
+ */
+export function ActionButton({style,disabled,children,...rest}:ComponentProps<typeof Pressable>&{style?:StyleProp<ViewStyle>}){
+ const {c}=useTheme();
+ return <Pressable disabled={disabled} {...rest} style={({pressed})=>[s.action,{backgroundColor:c.raised,borderColor:c.border,opacity:disabled?.45:pressed?.8:1},style]}>{children}</Pressable>;
+}

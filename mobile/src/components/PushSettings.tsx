@@ -1,5 +1,7 @@
 import {useState} from 'react';
-import {Alert,Platform,Pressable,Text,View} from 'react-native';
+import {Alert,Platform,View} from 'react-native';
+import {Text} from '../ui/Text';
+import {ActionButton} from '../ui/kit';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import {request} from '../api';
@@ -8,5 +10,5 @@ const copy={fa:{enable:'فعال‌کردن Push این دستگاه',disable:'�
 export function PushSettings({locale,color,onError}:{locale:Locale;color:string;onError:(e:unknown)=>void}){
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');const t=copy[locale];
  async function change(enable:boolean){if(busy)return;setBusy(true);try{let token:string|null=null;if(enable){if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('aifekr',{name:'AIFekr',importance:Notifications.AndroidImportance.DEFAULT});let permission=await Notifications.getPermissionsAsync();if(!permission.granted)permission=await Notifications.requestPermissionsAsync();if(!permission.granted){setNotice(t.denied);return;}const projectId=Constants.expoConfig?.extra?.eas?.projectId??Constants.easConfig?.projectId;if(!projectId)throw Error('EAS project not configured');token=(await Notifications.getExpoPushTokenAsync({projectId})).data;}const result=await request('/api/mobile/v1/session/push',locale,{method:'PUT',body:JSON.stringify({token})}) as {deliveryConfigured:boolean};setNotice(enable?(result.deliveryConfigured?t.enabled:t.pending):t.disabled);}catch(e){onError(e);}finally{setBusy(false);}}
- return <View style={{gap:8}}><Pressable disabled={busy} accessibilityRole="button" onPress={()=>Alert.alert(t.enable,t.consent,[{text:t.cancel,style:'cancel'},{text:t.enable,onPress:()=>void change(true)}])} style={{minHeight:48,justifyContent:'center'}}><Text style={{color}}>{t.enable}</Text></Pressable><Pressable disabled={busy} accessibilityRole="button" onPress={()=>void change(false)} style={{minHeight:48,justifyContent:'center'}}><Text style={{color}}>{t.disable}</Text></Pressable>{notice?<Text accessibilityRole="alert" style={{color}}>{notice}</Text>:null}</View>;
+ return <View style={{gap:8}}><ActionButton disabled={busy} accessibilityRole="button" onPress={()=>Alert.alert(t.enable,t.consent,[{text:t.cancel,style:'cancel'},{text:t.enable,onPress:()=>void change(true)}])}><Text style={{color}}>{t.enable}</Text></ActionButton><ActionButton disabled={busy} accessibilityRole="button" onPress={()=>void change(false)}><Text style={{color}}>{t.disable}</Text></ActionButton>{notice?<Text accessibilityRole="alert" style={{color}}>{notice}</Text>:null}</View>;
 }

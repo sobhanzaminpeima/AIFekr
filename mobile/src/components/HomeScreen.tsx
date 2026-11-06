@@ -1,3 +1,4 @@
+import {planLabel} from '../plans';
 import {useEffect,useState} from 'react';
 import {Pressable,StyleSheet,TextInput,View} from 'react-native';
 import {z} from 'zod';
@@ -71,7 +72,7 @@ export function HomeScreen({locale,account,purpose,interests=[],onAsk,onOpen,onO
    <AppText variant="caption" weight="bold" tone="muted">{t.today}</AppText>
    <View style={{flexDirection:rtl?'row-reverse':'row',gap:space.sm,flexWrap:'wrap'}}>
     <StatTile icon="flash-outline" value={account?numberFormat(locale,account.displayCredits):'…'} label={t.credits} onPress={()=>onOpen('you')}/>
-    {account?.plan?<StatTile icon="ribbon-outline" value={account.plan} label={t.plan} onPress={()=>onOpen('you')}/>:null}
+    {account?.plan?<StatTile icon="ribbon-outline" value={planLabel(account.plan,locale)} label={t.plan} onPress={()=>onOpen('you')}/>:null}
     {leads!==null?<StatTile icon="person-add-outline" value={numberFormat(locale,leads)} label={t.leads} onPress={()=>onOpen('work')}/>:null}
     {tasks!==null?<StatTile icon="alarm-outline" value={numberFormat(locale,tasks)} label={t.tasks} onPress={()=>onOpen('work')}/>:null}
     {leads===null&&chatCount!==null?<StatTile icon="chatbubbles-outline" value={numberFormat(locale,chatCount)} label={t.chats} onPress={()=>onOpen('fika')}/>:null}

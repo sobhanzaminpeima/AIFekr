@@ -1,7 +1,8 @@
 import type {ReactNode} from 'react';
 import {Image,Pressable,StyleSheet,View,type ImageSourcePropType,type StyleProp,type ViewStyle} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
-import {fonts,radius,space} from '../design';
+import {fonts,radius,space,type} from '../design';
+import {Text} from './Text';
 import {AppText,Icon,tap,type IconName} from './kit';
 import {useTheme} from './theme';
 
@@ -36,10 +37,10 @@ export function FikaAvatar({size=40,mood='neutral',ring=true}:{size?:number;mood
 }
 
 export function StatTile({icon,value,label,onPress}:{icon:IconName;value:string;label:string;onPress?:()=>void}){
- const {c}=useTheme();
+ const {c,rtl}=useTheme();
  return <Pressable accessibilityRole={onPress?'button':undefined} accessibilityLabel={`${value} ${label}`} disabled={!onPress} onPress={()=>{tap();onPress?.();}} style={({pressed})=>[s.stat,{backgroundColor:c.surface,opacity:pressed?.85:1}]}>
   <View style={[s.statIcon,{backgroundColor:c.soft}]}><Icon name={icon} size={16} color={c.accent}/></View>
-  <AppText variant="title" weight="bold">{value}</AppText>
+  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.55} style={[type.title,{fontFamily:fonts.bold,color:c.text,textAlign:rtl?'right':'left'}]}>{value}</Text>
   <AppText variant="tiny" tone="muted" numberOfLines={1}>{label}</AppText>
  </Pressable>;
 }

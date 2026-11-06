@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
-import {Alert,Pressable,Text,TextInput,View} from 'react-native';
+import {Alert,Pressable,TextInput,View} from 'react-native';
+import {Text} from '../ui/Text';
 import {randomUUID} from 'expo-crypto';
 import {ApiError,request} from '../api';
 import {plannerSchema,type PlannerSnapshot} from '../planner';

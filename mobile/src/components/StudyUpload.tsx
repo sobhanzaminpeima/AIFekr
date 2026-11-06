@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Pressable,Text,View} from 'react-native';
+import {ActivityIndicator,Alert,Pressable,View} from 'react-native';
+import {Text} from '../ui/Text';
 import * as DocumentPicker from 'expo-document-picker';
 import {File} from 'expo-file-system';
 import {randomUUID} from 'expo-crypto';

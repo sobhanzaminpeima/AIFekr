@@ -1,5 +1,7 @@
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,Pressable,Text,View} from 'react-native';
+import {ActivityIndicator,AppState,View} from 'react-native';
+import {Text} from '../ui/Text';
+import {ActionButton} from '../ui/kit';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import {hasSession,logout} from '../api';
@@ -14,7 +16,7 @@ export function DeviceLock({children}:{children:React.ReactNode}){const [enabled
  async function toggle(language:Locale){setLocale(language);setBusy(true);setError('');try{const level=await LocalAuthentication.getEnrolledLevelAsync();if(level===LocalAuthentication.SecurityLevel.NONE){setError(copy[language].missing);return;}const result=await authenticate(language);if(!result.success){setError(copy[language].error);return;}await SecureStore.setItemAsync('aifekr.device-lock',String(!enabled));setEnabled(!enabled);}catch{setError(copy[language].error);}finally{setBusy(false);}}
  async function leave(){setBusy(true);try{await logout(locale);await SecureStore.deleteItemAsync('aifekr.device-lock');setEnabled(false);setLocked(false);}catch{setError(t.error);}finally{setBusy(false);}}
  if(!ready)return <View style={{flex:1,backgroundColor:'#101012',justifyContent:'center'}}><ActivityIndicator color="#FF6B00"/></View>;
- if(locked)return <View style={{flex:1,backgroundColor:'#101012',justifyContent:'center',padding:24,gap:20}}><Text accessibilityRole="header" style={{color:'#FAF8F5',fontSize:28,fontWeight:'700'}}>AIFekr</Text>{error?<Text accessibilityRole="alert" style={{color:'#FAF8F5'}}>{error}</Text>:null}{busy?<ActivityIndicator color="#FF6B00"/>:null}<Pressable accessibilityRole="button" disabled={busy} onPress={()=>void unlock()} style={{minHeight:48,justifyContent:'center'}}><Text style={{color:'#FF6B00'}}>{t.unlock}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leave()} style={{minHeight:48,justifyContent:'center'}}><Text style={{color:'#FAF8F5'}}>{t.logout}</Text></Pressable></View>;
+ if(locked)return <View style={{flex:1,backgroundColor:'#101012',justifyContent:'center',padding:24,gap:20}}><Text accessibilityRole="header" style={{color:'#FAF8F5',fontSize:28,fontWeight:'700'}}>AIFekr</Text>{error?<Text accessibilityRole="alert" style={{color:'#FAF8F5'}}>{error}</Text>:null}{busy?<ActivityIndicator color="#FF6B00"/>:null}<ActionButton accessibilityRole="button" disabled={busy} onPress={()=>void unlock()}><Text style={{color:'#FF6B00'}}>{t.unlock}</Text></ActionButton><ActionButton accessibilityRole="button" disabled={busy} onPress={()=>void leave()}><Text style={{color:'#FAF8F5'}}>{t.logout}</Text></ActionButton></View>;
  return <context.Provider value={{enabled,toggle}}>{error?<Text accessibilityRole="alert" style={{color:'#FF6B00',padding:16}}>{error}</Text>:null}{children}</context.Provider>;
 }
-export function DeviceLockSettings({locale,color}:{locale:Locale;color:string}){const state=useContext(context);return <Pressable accessibilityRole="button" onPress={()=>void state.toggle(locale)} style={{minHeight:48,justifyContent:'center'}}><Text style={{color}}>{state.enabled?copy[locale].disable:copy[locale].enable}</Text></Pressable>;}
+export function DeviceLockSettings({locale,color}:{locale:Locale;color:string}){const state=useContext(context);return <ActionButton accessibilityRole="button" onPress={()=>void state.toggle(locale)}><Text style={{color}}>{state.enabled?copy[locale].disable:copy[locale].enable}</Text></ActionButton>;}

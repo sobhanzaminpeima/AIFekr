@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
-import {Alert,Image,Pressable,Text,View} from 'react-native';
+import {Alert,Image,View} from 'react-native';
+import {Text} from '../ui/Text';
+import {ActionButton} from '../ui/kit';
 import * as ImagePicker from 'expo-image-picker';
 import {File,Paths} from 'expo-file-system';
 import {randomUUID} from 'expo-crypto';
@@ -17,5 +19,5 @@ export function PhotoReference({locale,color,onReady,onError}:{locale:Locale;col
  async function check(){if(!photo||busy)return;setBusy(true);try{const result=z.object({status:z.string()}).parse(await request(`/api/mobile/v1/requests/${encodeURIComponent(photo.key)}`,locale));if(result.status==='COMPLETED'){onReady(photo.key);setNotice(t.ready);}else setNotice(result.status);}catch(e){onError(e);}finally{setBusy(false);}}
  return <View style={{gap:8}}><PhotoButton label={t.camera} color={color} busy={busy} onPress={()=>void pick(true)}/><PhotoButton label={t.library} color={color} busy={busy} onPress={()=>void pick(false)}/>{photo?<><Image source={{uri:photo.uri}} accessibilityLabel={photo.name} style={{width:'100%',height:220,borderRadius:16}}/><PhotoButton label={t.upload} color={color} busy={busy} onPress={()=>Alert.alert(t.upload,t.consent,[{text:t.cancel,style:'cancel'},{text:t.upload,onPress:()=>void upload()}])}/><PhotoButton label={t.check} color={color} busy={busy} onPress={()=>void check()}/><PhotoButton label={t.discard} color={color} busy={busy} onPress={()=>{remove();setPhoto(null);setNotice('');onReady(undefined);}}/></>:null}{notice?<Text accessibilityRole="alert" style={{color}}>{notice}</Text>:null}</View>;
 }
-function PhotoButton({label,color,busy,onPress}:{label:string;color:string;busy:boolean;onPress:()=>void}){return <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={{minHeight:48,padding:12}}><Text style={{color}}>{label}</Text></Pressable>;}
+function PhotoButton({label,color,busy,onPress}:{label:string;color:string;busy:boolean;onPress:()=>void}){return <ActionButton accessibilityRole="button" disabled={busy} onPress={onPress}><Text style={{color}}>{label}</Text></ActionButton>;}
 
