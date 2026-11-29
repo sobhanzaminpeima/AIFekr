@@ -5063,6 +5063,16 @@ model GrowthProfile {
 
 /// Behavioural events that no authoritative table records (views, onboarding steps,
 /// first-value markers). Money and credit events are read from Payment/UsageLog instead.
+/// One row per verified business event already handed to Google Analytics
+/// (key "evt:<GrowthEvent.id>" or "pay:<Payment.id>"), so it is sent once.
+model AnalyticsDelivery {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  userId    String
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+}
+
 model GrowthEvent {
   id             String   @id @default(cuid())
   userId         String?
