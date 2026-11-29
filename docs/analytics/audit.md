@@ -2,7 +2,7 @@
 
 | # | Observation | Evidence | Root cause | Sev | Fix | Status |
 |---|---|---|---|---|---|---|
-| 1 | GA shows 0 key events and no purchase data | No `gtag('event')`, `dataLayer.push({event})` or Measurement Protocol call exists in either app (grep of main `src/` and AIFekr_UI). Business events live only in first-party `GrowthEvent` / `Payment` | Verified events were never sent to GA | P0 | Server outbox (`/api/analytics/ga-pending`, `/api/analytics/ga-ack`, table `AnalyticsDelivery`) + `GaBridge` in the signed-in shell forwards `sign_up`, `first_value_achieved`, `purchase` once each | Implemented, unit-tested; not deployed |
+| 1 | GA shows 0 key events and no purchase data | No `gtag('event')`, `dataLayer.push({event})` or Measurement Protocol call exists in either app (grep of main `src/` and AIFekr_UI). Business events live only in first-party `GrowthEvent` / `Payment` | Verified events were never sent to GA | P0 | Server outbox (`/api/analytics/ga-pending`, `/api/analytics/ga-ack`, table `AnalyticsDelivery`) + `GaBridge` in the signed-in shell forwards `sign_up`, `first_value_achieved`, `purchase` once each | Deployed 2026-11-29 (backend 129f81ad, UI f3c3695); not yet seen in GA DebugView |
 | 2 | Possible duplicate page_view | Both GTM `GTM-5KPJ94DJ` and direct gtag `G-PEZ7X47VRX` load on every page (main `src/app/layout.tsx`, UI `app/layout.tsx`) | If the GTM container also fires a GA4 config tag for the same ID, page views count twice | P1 | Owner must check the GTM container (no access) | Hypothesis, pending GTM check |
 | 3 | No Consent Mode defaults | No `gtag('consent','default',…)` before config | Not implemented | P1 | Needs owner/legal decision (EU visitors present: DE, CY) | Pending decision |
 | 4 | Toman vs ISO currency | `Payment.amount` stores toman (199000 for a 199,000-toman plan) | GA has no toman | P0 | Purchases sent as IRR (×10); TRY/EUR/USD transfers use transferred minor units | Implemented + tests |
@@ -30,3 +30,10 @@ Browser → `GET /api/analytics/ga-pending` → `gtag('event', …, {event_callb
 
 ## Rollback
 Remove `<GaBridge />` from `components/shell.tsx` (UI) or return `[]` from `/api/analytics/ga-pending`. The `AnalyticsDelivery` table is additive and harmless to older builds.
+
+## Release 2026-11-29
+- Backend `129f81ad` (`.next-rel-129f81ad`), UI `f3c3695` (`/var/www/aifekr-ui-v2-f3c3695`).
+- DB backup: `/root/ga4-release-129f81ad/before.db` (quick_check ok). Migration `20261129100000_analytics_delivery` applied via sqlite3 (prisma migrate hits "database is locked" on WAL prod) and recorded in `_prisma_migrations`.
+- Smoke test: `/`, `/login`, `/pricing`, `/api/packages`, `/api/health`, campaign URL = 200; `/api/analytics/ga-pending` and `ga-ack` = 401 anonymous. GA tags still load (G-PEZ7X47VRX, GTM-5KPJ94DJ).
+- Rollback: `NEXT_DIST_DIR=.next-rel-036ddec6 pm2 restart ai-platform --update-env` and start `/var/www/aifekr-ui-v2-8134029/server.js` as `aifekr-ui-v2` on 3048. The new table is harmless to the old build.
+- Not verified yet: a real sign-up or purchase appearing in GA DebugView/Realtime (needs a GA-authorized test run).
