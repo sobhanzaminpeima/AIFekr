@@ -13,3 +13,4 @@
 - 2026-12-02 16:20 | scheduled run: concurrent interactive session active (P2 agent site commits 11a26562/0193cf33 at 16:04–16:09, roadmap not yet updated for P2) — no new item started to avoid a race on roadmap.md | autopilot-log.md only | independent check: vitest src/lib/realEstate 48 passed/13 integration skipped | next: record P2 agent site/share links status, then Smart Import (deterministic parsers; Drive blocked)
 - 2026-12-02 17:40 | (interactive) P2 agent site, share links, consent leads | backend 11a26562..cfe7e3d2, UI 3bf6790 | 61/61 tests; browser-verified | next: outbox worker + inbox
 - 2026-12-02 18:40 | (interactive) outbox worker, inbox, draft-and-approve | backend aadb3b8e, UI 24b08d0 | 65/65 tests; browser-verified | next: P3 or AI drafts (needs pricing)
+- 2026-12-02 19:10 | (interactive) P3 Business Doctor briefing | backend 01bba949, UI 4f9b6f5 | 3 new tests pass; browser-verified | next: automation templates / commission ledger
