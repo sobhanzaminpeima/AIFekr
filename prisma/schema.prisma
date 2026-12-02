@@ -5677,6 +5677,23 @@ model RealEstateAutomationRun {
   @@index([businessId, createdAt])
 }
 
+/// Real Estate OS P3 — a user's own dismiss/snooze of one Business Doctor briefing insight (per business).
+/// dismiss: hidden until the insight's count rises above countAtAction or `until` passes.
+/// snooze: hidden until `until`. Personal only; never hides anything from other team members.
+model RealEstateBriefingDismissal {
+  id            String   @id @default(cuid())
+  businessId    String
+  userId        String
+  code          String
+  mode          String   // dismiss | snooze
+  countAtAction Int
+  until         DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([businessId, userId, code])
+}
+
 /// Real Estate OS P3 — commission milestones per deal (e.g. deposit, completion). Amounts are the agreed
 /// figures; state moves expected → invoiced → received, or cancelled. Agent splits stay in AccountingCommissionSplit.
 model DealCommissionMilestone {
