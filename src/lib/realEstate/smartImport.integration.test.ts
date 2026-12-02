@@ -6,6 +6,7 @@ import { signToken } from "@/lib/auth/jwt";
 import { GET as listSmart, POST as pasteSmart } from "@/app/api/real-estate/imports/smart/route";
 import { GET as getSmart, PATCH as decideSmart } from "@/app/api/real-estate/imports/smart/[id]/route";
 import { GET as status } from "@/app/api/real-estate/status/route";
+import { POST as applySmart } from "@/app/api/real-estate/imports/smart/[id]/apply/route";
 
 // Synthetic tenants and text only. RUN_BANK_INTEGRATION=1 DATABASE_URL=file:./vitest.db npx vitest run src/lib/realEstate
 describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("Real Estate Smart Import (paste) API", () => {
@@ -46,6 +47,7 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("Real Estate Smart Impo
   });
   afterAll(async () => {
     await prisma.importBatch.deleteMany({ where: { userId: { in: users } } });
+    await prisma.property.deleteMany({ where: { userId: { in: users } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgs } } });
     await prisma.user.deleteMany({ where: { id: { in: users } } });
   });
@@ -129,6 +131,66 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("Real Estate Smart Impo
 
     // Decisions only: nothing written to the catalog or properties.
     expect({ units: await prisma.catalogUnit.count(), revisions: await prisma.catalogUnitRevision.count(), props: await prisma.property.count() }).toEqual(before);
+  });
+
+  it("applies approved rows once as private draft properties, skips unknowns, and closes the batch", async () => {
+    const t = ["Unit P-1 apartment 2+1 95 m2 €150,000 available", "", "Unit P-2 villa 4 bedrooms 240 m2 €600k reserved", "", "Unit P-3 apartment 1+1 60 m2 €90,000", "", "Unit P-4 apartment 1+1 55 m2 €80,000 available"].join("\n");
+    const apply = (uid: string, id: string) => applySmart(new NextRequest(`https://aifekr.test/api/real-estate/imports/smart/${id}/apply`, { method: "POST", headers: headers(uid) }), { params: Promise.resolve({ id }) });
+    const batchId = (await (await paste(A.u.id, { text: t })).json()).batchId as string;
+    const rows = (await (await detail(A.u.id, batchId)).json()).batch.candidates as { rowId: string }[];
+    expect(rows).toHaveLength(4);
+    const [p1, p2, p3, p4] = rows.map((r) => r.rowId);
+
+    expect((await apply(A.u.id, batchId)).status).toBe(409); // nothing approved yet
+    for (const rowId of [p1, p2, p3]) expect((await decide(A.u.id, batchId, { rowId, decision: "approve" })).status).toBe(200);
+    expect((await apply(B.u.id, batchId)).status).toBe(404); // other business
+    expect((await apply(Off.u.id, batchId)).status).toBe(404); // flag off
+
+    const catalogBefore = { units: await prisma.catalogUnit.count(), revisions: await prisma.catalogUnitRevision.count() };
+    // Two concurrent applies: each approved row is created exactly once.
+    const both = await Promise.all([apply(A.u.id, batchId), apply(A.u.id, batchId)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    const bodies = await Promise.all(both.map((r) => r.json()));
+    expect(bodies.flatMap((b) => b.applied)).toHaveLength(2);
+    for (const b of bodies) expect(b.skipped).toEqual([{ rowId: p3, code: "status_unknown" }]);
+
+    const props = await prisma.property.findMany({ where: { businessId: A.biz.id, title: { in: ["Unit P-1", "Unit P-2", "Unit P-3"] } }, orderBy: { title: "asc" }, include: { priceRevisions: true } });
+    expect(props.map((p) => [p.title, p.lifecycle, p.status, p.price, p.currency, p.address])).toEqual([
+      ["Unit P-1", "draft", "available", BigInt(150000), "EUR", ""],
+      ["Unit P-2", "draft", "pending", BigInt(600000), "EUR", ""],
+    ]);
+    expect(props.every((p) => p.userId === A.u.id && p.priceRevisions.length === 1 && p.priceRevisions[0].source === "import")).toBe(true);
+    expect(props[1].priceRevisions[0].availability).toBe("reserved");
+    // Platform catalog untouched; nothing created for B.
+    expect({ units: await prisma.catalogUnit.count(), revisions: await prisma.catalogUnitRevision.count() }).toEqual(catalogBefore);
+    expect(await prisma.property.count({ where: { businessId: B.biz.id } })).toBe(0);
+
+    const d = (await (await detail(A.u.id, batchId)).json()).batch;
+    expect(d.status).toBe("review"); // P-3 still approved-but-unapplicable, P-4 pending
+    expect(d.candidates.map((c: { decision: string }) => c.decision)).toEqual(["applied", "applied", "approved", "pending"]);
+    const linked = await prisma.importBatchRow.findUnique({ where: { id: p1 } });
+    expect(linked?.targetType).toBe("property");
+    expect(props.map((p) => p.id)).toContain(linked?.targetId);
+
+    // Re-apply is idempotent; a duplicate title from another batch is skipped, not created twice.
+    const again = await (await apply(A.u.id, batchId)).json();
+    expect(again).toMatchObject({ applied: [], alreadyApplied: 2 });
+    const dupBatch = (await (await paste(A.u.id, { text: "Unit P-1 apartment 2+1 95 m2 €151,000 available" })).json()).batchId as string;
+    const dupRow = (await (await detail(A.u.id, dupBatch)).json()).batch.candidates[0].rowId as string;
+    await decide(A.u.id, dupBatch, { rowId: dupRow, decision: "approve" });
+    expect((await (await apply(A.u.id, dupBatch)).json()).skipped).toEqual([{ rowId: dupRow, code: "possible_duplicate" }]);
+    expect(await prisma.property.count({ where: { businessId: A.biz.id, title: "Unit P-1" } })).toBe(1);
+
+    // A batch with no pending and no unapplied approved rows closes as committed and then refuses further applies.
+    const closeBatch = (await (await paste(A.u.id, { text: "Unit Q-9 apartment 3+1 120 m2 €200,000 available" })).json()).batchId as string;
+    const q9 = (await (await detail(A.u.id, closeBatch)).json()).batch.candidates[0].rowId as string;
+    await decide(A.u.id, closeBatch, { rowId: q9, decision: "approve" });
+    expect(await (await apply(A.u.id, closeBatch)).json()).toMatchObject({ status: "committed" });
+    const closed = await prisma.importBatch.findUnique({ where: { id: closeBatch } });
+    expect([closed?.status, closed?.createdCount]).toEqual(["committed", 1]);
+    expect((await apply(A.u.id, closeBatch)).status).toBe(409);
+    // Drafts never reach the public listing projection or matching (lifecycle ≠ published).
+    expect(await prisma.property.count({ where: { businessId: A.biz.id, lifecycle: "published" } })).toBe(0);
   });
 
   it("refuses decisions on a closed batch", async () => {

@@ -6,7 +6,8 @@
  * same business returns the existing batch (idempotency key = parser version + source hash).
  */
 import { prisma } from "@/lib/db/prisma";
-import { extractFromText, MAX_TEXT_CHARS, type CandidateUnit } from "./smartImport";
+import { extractFromText, candidateToRawRow, MAX_TEXT_CHARS, type CandidateUnit } from "./smartImport";
+import { normalizeUnit, type RawUnitRow } from "./catalog";
 
 export const SMART_TEXT_KIND = "smart_text";
 
@@ -154,4 +155,115 @@ export async function decideTextImportRow(input: {
   if (res.count !== 1) return { ok: false, code: "RE_ALREADY_DECIDED" };
   const pending = await prisma.importBatchRow.count({ where: { batchId: batch.id, action: "pending" } });
   return { ok: true, rowId: row.id, decision: action, pending };
+}
+
+// ---------------- Apply approved rows → tenant draft properties ----------------
+// Approved candidates become the business's own Property rows in lifecycle "draft" (not on the public site, not in
+// matching) — nothing is written to the platform catalog. Fail-closed: Property.price is non-null, so a row without
+// a known price, a supported currency or an explicit status is skipped with a code instead of guessing (unknown ≠ 0,
+// never "available" by default). Each row is applied at most once: compare-and-set approved → applied, with the
+// created property recorded in targetType/targetId; a failure inside the transaction leaves the row approved.
+
+export const PROPERTY_CURRENCIES = ["IRT", "IRR", "USD", "GBP", "EUR"] as const;
+const STATUS_TO_PROPERTY: Record<string, string | undefined> = { available: "available", reserved: "pending", sold: "sold" };
+export type ApplySkipCode = "unreadable_candidate" | "unit_key_missing" | "price_unknown" | "currency_unsupported" | "status_unknown" | "possible_duplicate";
+
+/** Decimal string → whole units (half-up). null for anything that is not a positive decimal. */
+export function decimalToWhole(s: string | null | undefined): bigint | null {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(String(s ?? "").trim());
+  if (!m) return null;
+  const whole = BigInt(m[1]) + (m[2] && Number(m[2][0]) >= 5 ? BigInt(1) : BigInt(0));
+  return whole > BigInt(0) ? whole : null;
+}
+
+export type DraftPropertyPlan = {
+  title: string; listingType: "sell"; propertyType: string; price: bigint; currency: string; status: string;
+  bedrooms: number | null; areaSqm: number | null; sourceStatus: string;
+};
+
+/** Pure: reviewed candidate → draft property fields via the catalog's canonical normalizeUnit, or a skip code. */
+export function planDraftProperty(candidate: CandidateUnit | null, observedAt = new Date()): { ok: true; plan: DraftPropertyPlan } | { ok: false; code: ApplySkipCode } {
+  if (!candidate) return { ok: false, code: "unreadable_candidate" };
+  const { unit } = normalizeUnit(candidateToRawRow(candidate) as RawUnitRow, observedAt);
+  if (!unit) return { ok: false, code: "unit_key_missing" };
+  const price = decimalToWhole(unit.priceAmount);
+  if (price === null) return { ok: false, code: "price_unknown" };
+  if (!unit.currency || !(PROPERTY_CURRENCIES as readonly string[]).includes(unit.currency)) return { ok: false, code: "currency_unsupported" };
+  const status = STATUS_TO_PROPERTY[unit.status];
+  if (!status) return { ok: false, code: "status_unknown" };
+  const areaSqm = unit.area && unit.areaUnit === "sqm" ? Math.round(unit.area) : null;
+  return {
+    ok: true,
+    plan: {
+      title: `Unit ${unit.sourceUnitKey}`.slice(0, 200), listingType: "sell", propertyType: unit.category ?? "apartment",
+      price, currency: unit.currency, status, bedrooms: unit.bedrooms, areaSqm, sourceStatus: unit.status,
+    },
+  };
+}
+
+export type ApplyTextImportResult =
+  | { ok: true; applied: { rowId: string; propertyId: string }[]; skipped: { rowId: string; code: ApplySkipCode }[]; alreadyApplied: number; pending: number; status: string }
+  | { ok: false; code: "RE_NOT_FOUND" | "RE_BATCH_CLOSED" | "RE_NOTHING_APPROVED" };
+
+/**
+ * Applies the approved rows of one smart-import batch of the caller's business as draft properties owned by the
+ * acting user. Idempotent: re-running applies only rows still in "approved"; concurrent runs cannot double-create.
+ * When no row is pending or approved any more, the batch is closed as "committed".
+ */
+export async function applyTextImport(input: { businessId: string; userId: string; batchId: string; now?: Date }): Promise<ApplyTextImportResult> {
+  const now = input.now ?? new Date();
+  const batch = await prisma.importBatch.findFirst({ where: { id: input.batchId, businessId: input.businessId, kind: SMART_TEXT_KIND }, select: { id: true, status: true } });
+  if (!batch) return { ok: false, code: "RE_NOT_FOUND" };
+  if (batch.status !== "review") return { ok: false, code: "RE_BATCH_CLOSED" };
+  const rows = await prisma.importBatchRow.findMany({ where: { batchId: batch.id, action: "approved" }, orderBy: { rowNumber: "asc" }, select: { id: true, rowNumber: true, raw: true } });
+  const alreadyApplied = await prisma.importBatchRow.count({ where: { batchId: batch.id, action: "applied" } });
+  if (!rows.length && !alreadyApplied) return { ok: false, code: "RE_NOTHING_APPROVED" };
+
+  const applied: { rowId: string; propertyId: string }[] = [];
+  const skipped: { rowId: string; code: ApplySkipCode }[] = [];
+  for (const row of rows) {
+    const p = planDraftProperty(parseCandidate(row.raw), now);
+    if (!p.ok) { skipped.push({ rowId: row.id, code: p.code }); continue; }
+    const plan = p.plan;
+    const outcome = await prisma.$transaction(async (tx) => {
+      // Claim first: only one run can move this row out of "approved".
+      const claim = await tx.importBatchRow.updateMany({ where: { id: row.id, batchId: batch.id, action: "approved" }, data: { action: "applied", targetType: "property" } });
+      if (claim.count !== 1) return { raced: true as const };
+      // Same title already in this business (e.g. pasted again in another batch): release the claim, create nothing.
+      const dup = await tx.property.findFirst({ where: { businessId: input.businessId, title: plan.title }, select: { id: true } });
+      if (dup) {
+        await tx.importBatchRow.update({ where: { id: row.id }, data: { action: "approved", targetType: null } });
+        return { duplicate: true as const };
+      }
+      const prop = await tx.property.create({
+        data: {
+          userId: input.userId, businessId: input.businessId, title: plan.title, listingType: plan.listingType, propertyType: plan.propertyType,
+          price: plan.price, currency: plan.currency, status: plan.status, lifecycle: "draft", bedrooms: plan.bedrooms, areaSqm: plan.areaSqm,
+          address: "", description: `Smart Import ${batch.id} #${row.rowNumber} — review before publishing`,
+        },
+        select: { id: true },
+      });
+      await tx.propertyPriceRevision.create({
+        data: { propertyId: prop.id, businessId: input.businessId, price: plan.price, currency: plan.currency, availability: plan.sourceStatus, source: "import", sourceRef: `${batch.id}:${row.id}`, actorId: input.userId, observedAt: now },
+      });
+      await tx.importBatchRow.update({ where: { id: row.id }, data: { targetId: prop.id } });
+      return { propertyId: prop.id };
+    });
+    if (outcome.propertyId) applied.push({ rowId: row.id, propertyId: outcome.propertyId });
+    else if (outcome.duplicate) skipped.push({ rowId: row.id, code: "possible_duplicate" });
+  }
+
+  const [pending, approvedLeft, appliedTotal] = await Promise.all([
+    prisma.importBatchRow.count({ where: { batchId: batch.id, action: "pending" } }),
+    prisma.importBatchRow.count({ where: { batchId: batch.id, action: "approved" } }),
+    prisma.importBatchRow.count({ where: { batchId: batch.id, action: "applied" } }),
+  ]);
+  let status = batch.status;
+  if (pending === 0 && approvedLeft === 0) {
+    const closed = await prisma.importBatch.updateMany({ where: { id: batch.id, status: "review" }, data: { status: "committed", completedAt: now, createdCount: appliedTotal } });
+    if (closed.count === 1) status = "committed";
+  } else {
+    await prisma.importBatch.update({ where: { id: batch.id }, data: { createdCount: appliedTotal } });
+  }
+  return { ok: true, applied, skipped, alreadyApplied, pending, status };
 }
