@@ -26,7 +26,10 @@ Status values: implemented+tested / implemented-not-verified / externally blocke
 | XLSX import | not implemented (no spreadsheet parser dependency yet; needs approval to add one) |
 | Portal Home + nav (AIFekr_UI) | implemented + tested — UI 44e6d5e + 86dd648, backend 3eb5f379; verified in local browser by the student-audit session (Home KPIs, CSV preview/commit, Persian headers+digits, undo, lead→property matching with sold excluded, 375px no overflow) |
 | Match reasons/mismatches as structured codes `{code, values}` (matching.ts) + localized in `components/live-real-estate.tsx` | implemented + tested — 13 codes (price_within_budget/above_budget/below_range, city/type/bedrooms match+mismatch, currency_mismatch, price/city/bedrooms_unknown); unit tests assert exact codes+values (`npx vitest run src/lib/realEstate` → 27 passed, 4 integration skipped, 2026-12-02); UI `matchText()` fa/en localizer, UI tsc exit 0; not yet browser-verified |
-| Developer catalog, Smart Import, Drive sync | not implemented |
+| Developer catalog — domain rules `src/lib/realEstate/catalog.ts` (unit normalization fa/en/tr, unknown≠0, no invented keys/currency; review state machine with reason + four-eyes; diff + missing-row≠sold; allowlisted tenant projection with freshness, stale→unknown) | implemented + tested — 13 unit tests (`npx vitest run src/lib/realEstate` → 40 passed, 4 integration skipped, 2026-12-02); backend tsc only known uploadRouting.test.ts error |
+| Developer catalog — schema (Developer, CatalogProject, CatalogUnit, UnitRevision, TenantCatalogGrant) + local migration | not implemented (next) |
+| Developer catalog — admin review API + tenant catalog read API + UI | not implemented |
+| Smart Import, Drive sync | not implemented (Drive live: externally blocked) |
 | Legacy properties/contacts with null `businessId` are not visible to the new routes (fail-closed) | known limitation — needs backfill before enabling flag |
 
 Portal Home + nav in v2 theme; lead XLSX/CSV import wizard (preview → commit → rollback batch); Developer/Project/Unit
