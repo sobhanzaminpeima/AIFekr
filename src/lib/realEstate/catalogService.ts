@@ -1,0 +1,114 @@
+/**
+ * Real Estate OS — catalog persistence (admin review + tenant read). Pure rules live in ./catalog.ts.
+ * Unit data only changes when an admin approves a revision (four-eyes); tenants see approved,
+ * explicitly granted projects through the allowlisted projection only.
+ */
+import { prisma } from "@/lib/db/prisma";
+import {
+  normalizeUnit, findDuplicateKeys, diffUnit, missingUnitKeys, reviewTransition, projectUnitForTenant,
+  REVIEW_STATES, type CatalogUnit, type ReviewState, type RawUnitRow, type UnitIssue,
+} from "./catalog";
+
+export const isReviewState = (s: unknown): s is ReviewState => typeof s === "string" && (REVIEW_STATES as readonly string[]).includes(s);
+
+type UnitRow = { sourceUnitKey: string; category: string | null; floor: number | null; bedrooms: number | null; bathrooms: number | null; area: number | null; areaUnit: string | null; priceAmount: string | null; currency: string | null; status: string; observedAt: Date; confirmedAt: Date | null };
+
+export function rowToUnit(r: UnitRow): CatalogUnit {
+  return {
+    sourceUnitKey: r.sourceUnitKey, category: r.category as CatalogUnit["category"], floor: r.floor, bedrooms: r.bedrooms,
+    bathrooms: r.bathrooms, area: r.area, areaUnit: r.areaUnit as CatalogUnit["areaUnit"], priceAmount: r.priceAmount,
+    currency: r.currency, status: r.status as CatalogUnit["status"], observedAt: r.observedAt.toISOString(),
+    confirmedAt: r.confirmedAt ? r.confirmedAt.toISOString() : null,
+  };
+}
+
+/**
+ * Submits observed unit rows for a project as pending revisions. Nothing visible to tenants changes here.
+ * Units missing from this scan get `missingSince` (never marked sold).
+ */
+export async function submitUnitRows(projectId: string, rows: RawUnitRow[], actorId: string, source: string, observedAt = new Date()) {
+  const issues: { row: number; issues: UnitIssue[] }[] = [];
+  const units: CatalogUnit[] = [];
+  const unitIssues = new Map<CatalogUnit, UnitIssue[]>();
+  rows.forEach((raw, i) => {
+    const { unit, issues: iss } = normalizeUnit(raw, observedAt);
+    if (iss.length) issues.push({ row: i + 1, issues: iss });
+    if (unit) { units.push(unit); if (iss.length) unitIssues.set(unit, iss); }
+  });
+  const duplicates = findDuplicateKeys(units);
+  if (duplicates.length) return { ok: false as const, code: "duplicate_unit_keys", duplicates, issues };
+
+  const existing = await prisma.catalogUnit.findMany({ where: { projectId } });
+  const byKey = new Map(existing.map((u) => [u.sourceUnitKey, u]));
+  let created = 0, changed = 0, unchanged = 0;
+  for (const u of units) {
+    const rowIssues = unitIssues.get(u);
+    let row = byKey.get(u.sourceUnitKey);
+    const changes = row ? diffUnit(rowToUnit(row), u) : null;
+    if (row && changes && changes.length === 0) {
+      unchanged++;
+      if (row.missingSince) await prisma.catalogUnit.update({ where: { id: row.id }, data: { missingSince: null } });
+      continue;
+    }
+    if (!row) { row = await prisma.catalogUnit.create({ data: { projectId, sourceUnitKey: u.sourceUnitKey } }); created++; }
+    else changed++;
+    await prisma.catalogUnitRevision.create({
+      data: { unitId: row.id, snapshot: JSON.stringify(u), changes: changes ? JSON.stringify(changes) : null, issues: rowIssues ? JSON.stringify(rowIssues) : null, source, submittedBy: actorId },
+    });
+  }
+  const missing = missingUnitKeys(existing.map(rowToUnit), units);
+  if (missing.length) await prisma.catalogUnit.updateMany({ where: { projectId, sourceUnitKey: { in: missing }, missingSince: null }, data: { missingSince: observedAt } });
+  await prisma.catalogProject.update({ where: { id: projectId }, data: { lastSyncedAt: observedAt } });
+  return { ok: true as const, created, changed, unchanged, missing, issues };
+}
+
+export type ReviewKind = "developer" | "project" | "revision";
+
+/** Applies a review transition; approving a unit revision copies its snapshot onto the unit. */
+export async function reviewItem(kind: ReviewKind, id: string, to: ReviewState, actorId: string, reason?: string) {
+  const note = reason?.trim() || null;
+  if (kind === "revision") {
+    const rev = await prisma.catalogUnitRevision.findUnique({ where: { id } });
+    if (!rev) return { ok: false as const, code: "not_found" };
+    const t = reviewTransition(rev.reviewState as ReviewState, to, { actorId, submittedBy: rev.submittedBy, reason });
+    if (!t.ok) return t;
+    return prisma.$transaction(async (tx) => {
+      // Re-check state inside the transaction so two reviewers cannot both apply.
+      const upd = await tx.catalogUnitRevision.updateMany({ where: { id, reviewState: rev.reviewState }, data: { reviewState: to, reviewedBy: actorId, reviewNote: note, reviewedAt: new Date() } });
+      if (upd.count !== 1) return { ok: false as const, code: "conflict" };
+      if (to === "approved") {
+        const s = JSON.parse(rev.snapshot) as CatalogUnit;
+        await tx.catalogUnit.update({
+          where: { id: rev.unitId },
+          data: {
+            category: s.category, floor: s.floor, bedrooms: s.bedrooms, bathrooms: s.bathrooms, area: s.area, areaUnit: s.areaUnit,
+            priceAmount: s.priceAmount, currency: s.currency, status: s.status, observedAt: new Date(s.observedAt),
+            confirmedAt: s.confirmedAt ? new Date(s.confirmedAt) : null, missingSince: null,
+          },
+        });
+      }
+      return { ok: true as const };
+    });
+  }
+  const model = kind === "developer" ? prisma.catalogDeveloper : prisma.catalogProject;
+  const item = await (model as typeof prisma.catalogDeveloper).findUnique({ where: { id } });
+  if (!item) return { ok: false as const, code: "not_found" };
+  const t = reviewTransition(item.reviewState as ReviewState, to, { actorId, submittedBy: item.submittedBy, reason });
+  if (!t.ok) return t;
+  const upd = await (model as typeof prisma.catalogDeveloper).updateMany({ where: { id, reviewState: item.reviewState }, data: { reviewState: to, reviewedBy: actorId, reviewNote: note } });
+  return upd.count === 1 ? { ok: true as const } : { ok: false as const, code: "conflict" };
+}
+
+/** Tenant view: approved projects of approved developers, explicitly granted to this business and not revoked. */
+export async function tenantCatalog(businessId: string, now = new Date()) {
+  const grants = await prisma.tenantCatalogGrant.findMany({
+    where: { businessId, revokedAt: null, project: { reviewState: "approved", developer: { reviewState: "approved" } } },
+    include: { project: { include: { developer: { select: { name: true } }, units: { orderBy: { sourceUnitKey: "asc" } } } } },
+  });
+  return grants.map(({ project: p }) => ({
+    id: p.id, name: p.name, developer: p.developer.name, city: p.city, district: p.district, country: p.country,
+    constructionStatus: p.constructionStatus, deliveryDate: p.deliveryDate ? p.deliveryDate.toISOString() : null,
+    lastSyncedAt: p.lastSyncedAt ? p.lastSyncedAt.toISOString() : null,
+    units: p.units.map((u) => projectUnitForTenant({ ...rowToUnit(u), status: u.missingSince ? "unknown" : (u.status as CatalogUnit["status"]) }, now)),
+  }));
+}
