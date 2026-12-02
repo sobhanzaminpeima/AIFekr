@@ -5651,3 +5651,38 @@ model InboxMessage {
 
   @@index([conversationId, createdAt])
 }
+
+/// Real Estate OS P3 — idempotency ledger for automation templates: one row per (rule, subject) so a
+/// template never creates a second task for the same viewing/lead/listing.
+model RealEstateAutomationRun {
+  id        String   @id @default(cuid())
+  ruleId    String
+  businessId String
+  subjectId String
+  taskId    String?
+  createdAt DateTime @default(now())
+
+  @@unique([ruleId, subjectId])
+  @@index([businessId, createdAt])
+}
+
+/// Real Estate OS P3 — commission milestones per deal (e.g. deposit, completion). Amounts are the agreed
+/// figures; state moves expected → invoiced → received, or cancelled. Agent splits stay in AccountingCommissionSplit.
+model DealCommissionMilestone {
+  id          String    @id @default(cuid())
+  businessId  String
+  workspaceUserId String
+  dealId      String
+  label       String
+  amount      Float
+  currency    String    @default("EUR")
+  dueDate     DateTime?
+  status      String    @default("expected") // expected | invoiced | received | cancelled
+  receivedAt  DateTime?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([businessId, dealId])
+  @@index([businessId, status])
+}
