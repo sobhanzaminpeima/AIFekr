@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
-import { requireRealEstate } from "@/lib/realEstate/context";
+import { requireRealEstate, contactScope } from "@/lib/realEstate/context";
 import { validateSlug } from "@/lib/realEstate/publicSite";
 import { normalizeEmail } from "@/lib/realEstate/leadImport";
 
@@ -12,8 +12,15 @@ const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.
 export async function GET(req: NextRequest) {
   const ctx = await requireRealEstate(req, "realestate.site");
   if (ctx instanceof NextResponse) return ctx;
-  const site = await prisma.agentSite.findUnique({ where: { businessId: ctx.org.businessId } });
-  return NextResponse.json({ site });
+  const [site, listings] = await Promise.all([
+    prisma.agentSite.findUnique({ where: { businessId: ctx.org.businessId } }),
+    // Listings that may be shared publicly (published + available), for the share-link picker.
+    prisma.property.findMany({
+      where: { ...contactScope(ctx), lifecycle: "published", status: "available" },
+      select: { id: true, title: true, city: true }, orderBy: { updatedAt: "desc" }, take: 200,
+    }),
+  ]);
+  return NextResponse.json({ site, listings });
 }
 
 /** Create/update the site. Owner of incoming leads is the server-derived CRM workspace; publishing is explicit. */
