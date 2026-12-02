@@ -92,7 +92,7 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("Real Estate catalog AP
     body = await (await read(T.u.id)).json();
     const a1 = body.projects[0].units.find((u: { sourceUnitKey: string }) => u.sourceUnitKey === "A-1");
     expect(a1).toMatchObject({ status: "available", priceAmount: "150000", currency: "EUR", freshness: "fresh" });
-    expect(Object.keys(a1).sort()).toEqual(["area", "areaUnit", "bathrooms", "bedrooms", "category", "confirmedAt", "currency", "floor", "freshness", "priceAmount", "sourceUnitKey", "status"]);
+    expect(Object.keys(a1).sort()).toEqual(["area", "areaUnit", "bathrooms", "bedrooms", "category", "confirmedAt", "currency", "floor", "freshness", "listedStatus", "priceAmount", "sourceUnitKey", "status"]);
     // A-2 had no confirmation: sold stays sold (not advertised), available-but-unconfirmed would be unknown.
     expect(body.projects[0].units.find((u: { sourceUnitKey: string }) => u.sourceUnitKey === "A-2").status).toBe("sold");
 

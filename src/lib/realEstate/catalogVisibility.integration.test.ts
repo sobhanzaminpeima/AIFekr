@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
-import { tenantCatalog } from "./catalogService";
+import { adoptCatalogProject, tenantCatalog } from "./catalogService";
 
 // Synthetic data only. RUN_BANK_INTEGRATION=1 DATABASE_URL=file:./vitest.db npx vitest run src/lib/realEstate
 describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("catalog visibility and filters", () => {
@@ -15,7 +15,10 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("catalog visibility and
     return pr;
   }
   beforeAll(() => { if (process.env.DATABASE_URL !== "file:./vitest.db") throw Error("Isolated DB required"); });
+  const users: string[] = [];
   afterAll(async () => {
+    await prisma.property.deleteMany({ where: { userId: { in: users } } });
+    await prisma.user.deleteMany({ where: { id: { in: users } } });
     await prisma.catalogProject.deleteMany({ where: { developerId: { in: devIds } } });
     await prisma.catalogDeveloper.deleteMany({ where: { id: { in: devIds } } });
   });
@@ -34,5 +37,27 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("catalog visibility and
     const theirs = (await tenantCatalog(other)).filter((p) => [A, B, P].includes(p.developer));
     expect(theirs.map((p) => p.developer)).toEqual([A, A]);
     expect((await tenantCatalog(biz, new Date(), { developer: A, category: "resale" })).map((p) => p.marketCategory)).toEqual(["resale"]);
+  });
+
+  it("copies a visible project into the business's properties once, and refuses one it cannot see", async () => {
+    const u = await prisma.user.create({ data: { name: "RE", email: `re-${randomUUID()}@test.invalid` } });
+    users.push(u.id);
+    const D = `Gamma ${randomUUID()}`;
+    const open = await project(D, "approved", { state: "approved", visibility: "all", category: "off_plan" });
+    await prisma.catalogUnit.createMany({ data: [
+      { projectId: open.id, sourceUnitKey: "A1", bedrooms: 2, area: 90, priceAmount: "250000", currency: "GBP", status: "available", confirmedAt: new Date() },
+      { projectId: open.id, sourceUnitKey: "A2", bedrooms: 1, area: 60, priceAmount: "150000", currency: "GBP", status: "sold", confirmedAt: new Date() },
+    ] });
+    const hidden = await project(D, "approved", { state: "approved", visibility: "granted", category: "resale", grant: other });
+    const scope = { workspaceUserId: u.id, businessId: biz };
+    const r = await adoptCatalogProject(scope, open.id);
+    expect(r.ok && !r.existed).toBe(true);
+    const prop = await prisma.property.findFirstOrThrow({ where: { id: r.ok ? r.propertyId : "" } });
+    expect(prop).toMatchObject({ businessId: biz, listingType: "sell", marketCategory: "off_plan", currency: "GBP", price: 250000n, bedrooms: 2, areaSqm: 90, status: "available" });
+    expect(JSON.parse(prop.images!)).toEqual(["https://cdn.test/a.jpg"]);
+    const again = await adoptCatalogProject(scope, open.id);
+    expect(again.ok && again.existed && again.propertyId === prop.id).toBe(true);
+    expect(await adoptCatalogProject(scope, hidden.id)).toEqual({ ok: false, code: "not_found" });
+    await prisma.catalogUnit.deleteMany({ where: { projectId: open.id } });
   });
 });

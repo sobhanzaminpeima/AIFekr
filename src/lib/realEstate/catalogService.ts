@@ -134,3 +134,43 @@ export async function tenantCatalog(businessId: string, now = new Date(), filter
     units: p.units.map((u) => projectUnitForTenant({ ...rowToUnit(u), status: u.missingSince ? "unknown" : (u.status as CatalogUnit["status"]) }, now)),
   }));
 }
+
+const PROPERTY_CURRENCIES = ["IRT", "IRR", "USD", "GBP", "EUR", "TRY"];
+
+/**
+ * Copies an approved catalog project the business can see into its own Properties, so the agent can publish it on
+ * their public page or share it. Only tenant-visible fields are copied (same projection as the catalog view).
+ * Price = lowest available unit price when the price list states a currency; otherwise 0 (on request), never guessed.
+ * Idempotent per business: a second call returns the existing copy.
+ */
+export async function adoptCatalogProject(scope: { workspaceUserId: string; businessId: string }, projectId: string, now = new Date()) {
+  const p = (await tenantCatalog(scope.businessId, now)).find((x) => x.id === projectId);
+  if (!p) return { ok: false as const, code: "not_found" };
+  const title = `${p.name} — ${p.developer}`.slice(0, 200);
+  const existing = await prisma.property.findFirst({ where: { userId: scope.workspaceUserId, businessId: scope.businessId, title } });
+  if (existing) return { ok: true as const, propertyId: existing.id, existed: true };
+  const priced = p.units
+    .filter((u) => (u.status === "available" || u.listedStatus === "available") && u.priceAmount && u.currency && PROPERTY_CURRENCIES.includes(u.currency))
+    .sort((a, b) => Number(a.priceAmount) - Number(b.priceAmount));
+  const cheapest = priced[0];
+  const villas = p.units.filter((u) => u.category === "villa").length;
+  const beds = p.units.map((u) => u.bedrooms).filter((b): b is number => b !== null);
+  const sold = p.units.length > 0 && p.units.every((u) => u.status === "sold");
+  const property = await prisma.property.create({
+    data: {
+      userId: scope.workspaceUserId, businessId: scope.businessId, title,
+      listingType: p.marketCategory === "rental" ? "rent" : "sell",
+      marketCategory: p.marketCategory, propertyType: villas > p.units.length / 2 ? "villa" : "apartment",
+      price: cheapest ? BigInt(Math.round(Number(cheapest.priceAmount))) : BigInt(0),
+      currency: cheapest?.currency ?? "EUR",
+      address: [p.district, p.city, p.country].filter(Boolean).join(", ") || p.name,
+      city: p.city ?? p.district ?? undefined,
+      bedrooms: cheapest?.bedrooms ?? (beds.length ? Math.min(...beds) : undefined),
+      areaSqm: cheapest?.area ? Math.round(cheapest.area) : undefined,
+      description: [p.description, `سازنده: ${p.developer}`].filter(Boolean).join("\n\n").slice(0, 8000),
+      images: JSON.stringify(p.images),
+      status: sold ? "sold" : "available",
+    },
+  });
+  return { ok: true as const, propertyId: property.id, existed: false };
+}
