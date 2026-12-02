@@ -30,6 +30,7 @@ const CONSTRUCTION = ["planned", "under_construction", "ready", "completed"];
 const UNIT_CAT = ["apartment", "villa", "land", "commercial"];
 const STATUS = ["available", "reserved", "sold", "unavailable", "unknown"];
 const IMG = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+const DOCS = { ".pdf": "application/pdf" };
 const MAX_IMG = 8 * 1024 * 1024;
 
 const slugify = (s) => s.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 80) || crypto.randomUUID().slice(0, 8);
@@ -54,6 +55,13 @@ function validate(bundle) {
         else if (!fs.existsSync(f)) errors.push(`${at} image missing: ${img}`);
         else if (!IMG[path.extname(f).toLowerCase()]) errors.push(`${at} image type not allowed: ${img}`);
         else if (fs.statSync(f).size > MAX_IMG) errors.push(`${at} image over 8MB: ${img}`);
+      }
+      for (const doc of p.documents || []) {
+        const f = path.join(dir, doc.file || "");
+        if (!str(doc.name)) errors.push(`${at} document name missing`);
+        else if (!path.resolve(f).startsWith(path.resolve(dir)) || !fs.existsSync(f)) errors.push(`${at} document missing: ${doc.file}`);
+        else if (!DOCS[path.extname(f).toLowerCase()]) errors.push(`${at} document must be PDF: ${doc.file}`);
+        else if (fs.statSync(f).size > 15 * 1024 * 1024) errors.push(`${at} document over 15MB: ${doc.file}`);
       }
       const keys = new Set();
       for (const [ui, u] of (p.units || []).entries()) {
@@ -93,7 +101,7 @@ async function main() {
     const buf = fs.readFileSync(path.join(dir, file));
     const hash = crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16);
     const key = `catalog/${devSlug}/${hash}${path.extname(file).toLowerCase()}`;
-    await s3.send(new PutObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, Body: buf, ContentType: IMG[path.extname(file).toLowerCase()] }));
+    await s3.send(new PutObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, Body: buf, ContentType: IMG[path.extname(file).toLowerCase()] || DOCS[path.extname(file).toLowerCase()] }));
     return `${process.env.R2_PUBLIC_URL.replace(/\/$/, "")}/${key}`;
   }
 
@@ -108,12 +116,14 @@ async function main() {
       for (const p of d.projects || []) {
         const images = [];
         for (const img of p.images || []) images.push(await upload(img, devSlug));
+        const documents = [];
+        for (const doc of p.documents || []) documents.push({ name: str(doc.name, 120), url: await upload(doc.file, devSlug) });
         const projSlug = `${devSlug}--${slugify(p.name)}`;
         const data = {
           name: str(p.name), country: str(p.country, 60), city: str(p.city, 80), district: str(p.district, 80),
           marketCategory: p.marketCategory, constructionStatus: p.constructionStatus || null,
           deliveryDate: p.deliveryDate ? new Date(p.deliveryDate) : null, description: str(p.description, 8000),
-          images: JSON.stringify(images), visibility: p.visibility === "granted" ? "granted" : "all",
+          images: JSON.stringify(images), documents: JSON.stringify(documents), visibility: p.visibility === "granted" ? "granted" : "all",
           sourceKind: "drive", sourceRef: "claude-import", lastSyncedAt: now,
         };
         const proj = await prisma.catalogProject.upsert({

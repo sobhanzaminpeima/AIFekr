@@ -108,6 +108,13 @@ function parseImages(v: string | null): string[] {
   try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string" && /^https:\/\//.test(x)).slice(0, 30) : []; } catch { return []; }
 }
 
+function parseDocs(v: string | null): { name: string; url: string }[] {
+  try {
+    const a = JSON.parse(v || "[]");
+    return Array.isArray(a) ? a.filter((d) => d && typeof d.name === "string" && typeof d.url === "string" && /^https:\/\//.test(d.url)).slice(0, 20).map((d) => ({ name: String(d.name).slice(0, 120), url: d.url })) : [];
+  } catch { return []; }
+}
+
 /** Approved projects this business may see: explicitly granted ones plus those an admin opened to every business. */
 export async function tenantCatalog(businessId: string, now = new Date(), filter: { developer?: string; category?: MarketCategory } = {}) {
   const projects = await prisma.catalogProject.findMany({
@@ -121,7 +128,7 @@ export async function tenantCatalog(businessId: string, now = new Date(), filter
   });
   return projects.map((p) => ({
     id: p.id, name: p.name, developer: p.developer.name, city: p.city, district: p.district, country: p.country,
-    marketCategory: p.marketCategory, description: p.description, images: parseImages(p.images),
+    marketCategory: p.marketCategory, description: p.description, images: parseImages(p.images), documents: parseDocs(p.documents),
     constructionStatus: p.constructionStatus, deliveryDate: p.deliveryDate ? p.deliveryDate.toISOString() : null,
     lastSyncedAt: p.lastSyncedAt ? p.lastSyncedAt.toISOString() : null,
     units: p.units.map((u) => projectUnitForTenant({ ...rowToUnit(u), status: u.missingSince ? "unknown" : (u.status as CatalogUnit["status"]) }, now)),

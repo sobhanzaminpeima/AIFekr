@@ -5507,6 +5507,8 @@ model CatalogProject {
   images             String?
   /// granted = only businesses with a TenantCatalogGrant; all = every business with realestate.catalog on.
   visibility         String    @default("granted")
+  /// JSON array of {name,url} public documents (price list, payment plan, brochure).
+  documents          String?
   deliveryDate       DateTime?
   reviewState        String    @default("draft")
   submittedBy        String?
