@@ -42,6 +42,18 @@ Drive sync: adapter + fixtures only until a Google OAuth app is approved (**exte
 `/agent/{slug}` site with allowlisted projection; share links with opaque tokens; consent-aware lead form;
 canonical message model; Sales Agent draft/approval modes. WhatsApp **externally blocked** (Meta verification/BSP).
 
+| Item | Status |
+|---|---|
+| Agent site `/agent/{slug}` (AgentSite, flag realestate.site, publish toggle, allowlisted listing projection without street address, reserved slugs) | implemented + tested — integration + browser-verified locally (UI 3bf6790, backend cfe7e3d2) |
+| Opaque share links `/s/{token}` (PropertyShareLink stores SHA-256 only, expiry, revoke, view count, only published+available) | implemented + tested — integration (raw token never stored, other tenant 404, revoke → 404) + browser-verified |
+| Consent-aware public lead form (explicit inquiry consent, separate marketing, policy version, honeypot, rate limit, hashed-IP evidence, ConsentRecord, OutboxEvent `realestate.lead.public`, contact dedupe per business) | implemented + tested — `site.integration.test.ts`; 61/61 real-estate tests 2026-12-02; browser-verified submit |
+| Outbox worker (notify agent of public lead) | not implemented |
+| Canonical message model / inbox | not implemented |
+| Sales Agent draft/approval | not implemented |
+| WhatsApp channel | externally blocked (Meta verification) |
+| Google Drive sync | OAuth client created by owner 2026-12-02 (stored as GOOGLE_DRIVE_CLIENT_ID/SECRET in local .env.local only); connector not implemented |
+| Known: legacy `/p/{id}` page exposes street address, accepts guessable ids, has no consent | pre-existing; not changed — recommend retiring once share links are live |
+
 ## P3 — marketing, Business Doctor, automation, team, commission
 ## P4 — broker network, custom domains (separate flags, off)
 ## P5 — regression, security, load, migration rehearsal, staged rollout

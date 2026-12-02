@@ -11,3 +11,4 @@
 - 2026-12-02 16:10 | (interactive) catalog tenant UI | UI 11f97ff | UI tsc 0; browser-verified | next: catalog admin UI
 - 2026-12-02 16:50 | (interactive) catalog admin UI | UI 70be20a, backend 8eef2d85 | tsc 0; browser-verified | next: Smart Import (Drive blocked) / P2
 - 2026-12-02 16:20 | scheduled run: concurrent interactive session active (P2 agent site commits 11a26562/0193cf33 at 16:04–16:09, roadmap not yet updated for P2) — no new item started to avoid a race on roadmap.md | autopilot-log.md only | independent check: vitest src/lib/realEstate 48 passed/13 integration skipped | next: record P2 agent site/share links status, then Smart Import (deterministic parsers; Drive blocked)
+- 2026-12-02 17:40 | (interactive) P2 agent site, share links, consent leads | backend 11a26562..cfe7e3d2, UI 3bf6790 | 61/61 tests; browser-verified | next: outbox worker + inbox
