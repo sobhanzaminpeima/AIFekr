@@ -22,8 +22,9 @@ Status values: implemented+tested / implemented-not-verified / externally blocke
 | Lead CSV import: header aliases (fa/en/tr), Persian digits, phone normalization with country, preview, skip/update duplicates, idempotent commit, no consent created — `POST /api/real-estate/leads/import` | implemented + tested (unit + integration) |
 | Safe rollback — `POST /api/real-estate/imports/{id}/rollback` (keeps contacts with later activity/edits) | implemented + tested |
 | Matching with reasons/mismatches/uncertainty, excludes sold/draft — `GET /api/real-estate/match?contactId=` / `?propertyId=` | implemented + tested |
+| Portal status endpoint `GET /api/real-estate/status` (flags, workspace type, Today counts scoped to caller's business; null = not computable) | implemented + tested — integration test: 404 when portal flag off, counts scoped per tenant, fresh tenant sees zeros (`RUN_BANK_INTEGRATION=1 DATABASE_URL=file:./vitest.db npx vitest run src/lib/realEstate` → 30/30 passed, 2026-12-02) |
 | XLSX import | not implemented (no spreadsheet parser dependency yet; needs approval to add one) |
-| Portal Home + nav (AIFekr_UI) | not implemented |
+| Portal Home + nav (AIFekr_UI) | in progress — uncommitted work in UI worktree (`components/live-real-estate.tsx` and others); autopilot leaves it untouched until committed by its author |
 | Developer catalog, Smart Import, Drive sync | not implemented |
 | Legacy properties/contacts with null `businessId` are not visible to the new routes (fail-closed) | known limitation — needs backfill before enabling flag |
 

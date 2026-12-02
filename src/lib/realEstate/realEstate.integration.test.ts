@@ -6,6 +6,7 @@ import { signToken } from "@/lib/auth/jwt";
 import { POST as importLeads } from "@/app/api/real-estate/leads/import/route";
 import { POST as rollback } from "@/app/api/real-estate/imports/[id]/rollback/route";
 import { GET as match } from "@/app/api/real-estate/match/route";
+import { GET as status } from "@/app/api/real-estate/status/route";
 
 // Synthetic tenants only. Run with: RUN_BANK_INTEGRATION=1 DATABASE_URL=file:./vitest.db npx vitest run src/lib/realEstate
 describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("Real Estate OS P1 routes", () => {
@@ -82,5 +83,21 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("Real Estate OS P1 rout
     const rb = await (await rollback(rbReq(A.u.id), { params: Promise.resolve({ id: first.batchId }) })).json();
     expect(rb.removed).toBe(1);
     expect(await prisma.crmContact.count({ where: { userId: A.u.id } })).toBe(0);
+  });
+  it("status endpoint: 404 when portal flag off, counts scoped to the caller's own business", async () => {
+    const req = (uid: string) => new NextRequest("https://aifekr.test/api/real-estate/status", { headers: auth(uid) });
+    expect((await status(req(Off.u.id))).status).toBe(404);
+    await prisma.crmContact.create({ data: { userId: B.u.id, businessId: B.biz.id, name: "Synthetic B lead", phone: "+905330000201" } });
+    await prisma.property.create({ data: { userId: B.u.id, businessId: B.biz.id, title: "B published", listingType: "sell", price: 100000n, currency: "EUR", address: "x", city: "Kyrenia", lifecycle: "published" } });
+    await prisma.property.create({ data: { userId: B.u.id, businessId: B.biz.id, title: "B draft", listingType: "sell", price: 100000n, currency: "EUR", address: "x", city: "Kyrenia", lifecycle: "draft" } });
+    const b = await (await status(req(B.u.id))).json();
+    expect(b.business).toEqual({ name: "RE Biz", realEstateType: "INDEPENDENT_AGENT" });
+    expect(b.flags["realestate.portal"]).toBe(true);
+    expect(b.today).toMatchObject({ leads: 1, newLeads7d: 1, properties: 2, available: 1 });
+    // A tenant with no data of its own sees zero, never B's rows.
+    const fresh = await tenant(["realestate.portal"]);
+    const f = await (await status(req(fresh.u.id))).json();
+    expect(f.today).toMatchObject({ leads: 0, newLeads7d: 0, properties: 0, available: 0 });
+    expect(f.lastImport).toBeNull();
   });
 });
