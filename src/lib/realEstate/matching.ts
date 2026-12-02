@@ -11,8 +11,15 @@ export interface MatchableProperty {
   id: string; title: string; city: string | null; propertyType: string; listingType: string;
   price: bigint | number; currency: string; bedrooms: number | null; status: string; lifecycle: string; updatedAt: Date;
 }
+/**
+ * A machine-readable explanation; the UI localizes it from `code` + `values` (no English prose in the API).
+ * Codes: price_within_budget, price_above_budget, price_below_range, city_match, city_mismatch,
+ * type_match, type_mismatch, bedrooms_match, bedrooms_mismatch, currency_mismatch, price_unknown,
+ * city_unknown, bedrooms_unknown.
+ */
+export interface MatchReason { code: string; values?: Record<string, string | number> }
 export interface MatchResult {
-  propertyId: string; score: number; reasons: string[]; mismatches: string[]; uncertain: string[]; updatedAt: string;
+  propertyId: string; score: number; reasons: MatchReason[]; mismatches: MatchReason[]; uncertain: MatchReason[]; updatedAt: string;
 }
 
 const SELLABLE = new Set(["available"]);
@@ -25,38 +32,38 @@ export function parsePreferences(customFields: string | null | undefined): LeadP
 /** Returns null when a hard constraint fails (unavailable, unpublished, currency/budget conflict). */
 export function scoreMatch(lead: LeadPreferences, p: MatchableProperty): MatchResult | null {
   if (!SELLABLE.has(p.status) || p.lifecycle !== "published") return null;
-  const reasons: string[] = [], mismatches: string[] = [], uncertain: string[] = [];
+  const reasons: MatchReason[] = [], mismatches: MatchReason[] = [], uncertain: MatchReason[] = [];
   let score = 0, weight = 0;
   const price = Number(p.price);
 
   if (lead.budgetMax !== undefined || lead.budgetMin !== undefined) {
     weight += 40;
-    if (!lead.currency || lead.currency !== p.currency) uncertain.push(`currency:${lead.currency ?? "?"}≠${p.currency}`);
-    else if (!(price > 0)) uncertain.push("price_unknown");
+    if (!lead.currency || lead.currency !== p.currency) uncertain.push({ code: "currency_mismatch", values: { wanted: lead.currency ?? "", currency: p.currency } });
+    else if (!(price > 0)) uncertain.push({ code: "price_unknown" });
     else {
       if (lead.budgetMax !== undefined && price > lead.budgetMax * 1.1) return null; // hard: >10% over budget
-      if (lead.budgetMax !== undefined && price > lead.budgetMax) { score += 20; mismatches.push(`price ${price} ${p.currency} slightly above budget ${lead.budgetMax}`); }
-      else if (lead.budgetMin !== undefined && price < lead.budgetMin * 0.7) { score += 15; mismatches.push(`price well below stated range`); }
-      else { score += 40; reasons.push(`price ${price} ${p.currency} within budget`); }
+      if (lead.budgetMax !== undefined && price > lead.budgetMax) { score += 20; mismatches.push({ code: "price_above_budget", values: { price, currency: p.currency, budgetMax: lead.budgetMax } }); }
+      else if (lead.budgetMin !== undefined && price < lead.budgetMin * 0.7) { score += 15; mismatches.push({ code: "price_below_range", values: { price, currency: p.currency, budgetMin: lead.budgetMin! } }); }
+      else { score += 40; reasons.push({ code: "price_within_budget", values: { price, currency: p.currency } }); }
     }
   }
   if (lead.city) {
     weight += 25;
-    if (!p.city) uncertain.push("city_unknown");
-    else if (norm(p.city) === norm(lead.city)) { score += 25; reasons.push(`city ${p.city}`); }
-    else mismatches.push(`city ${p.city} (wanted ${lead.city})`);
+    if (!p.city) uncertain.push({ code: "city_unknown" });
+    else if (norm(p.city) === norm(lead.city)) { score += 25; reasons.push({ code: "city_match", values: { city: p.city } }); }
+    else mismatches.push({ code: "city_mismatch", values: { city: p.city, wanted: lead.city } });
   }
   if (lead.propertyType) {
     weight += 20;
-    if (norm(p.propertyType) === norm(lead.propertyType)) { score += 20; reasons.push(`type ${p.propertyType}`); }
-    else mismatches.push(`type ${p.propertyType} (wanted ${lead.propertyType})`);
+    if (norm(p.propertyType) === norm(lead.propertyType)) { score += 20; reasons.push({ code: "type_match", values: { type: p.propertyType } }); }
+    else mismatches.push({ code: "type_mismatch", values: { type: p.propertyType, wanted: lead.propertyType } });
   }
   if (lead.bedrooms !== undefined) {
     weight += 15;
-    if (p.bedrooms === null) uncertain.push("bedrooms_unknown");
-    else if (p.bedrooms === lead.bedrooms) { score += 15; reasons.push(`${p.bedrooms} bedrooms`); }
-    else if (Math.abs(p.bedrooms - lead.bedrooms) === 1) { score += 7; mismatches.push(`${p.bedrooms} bedrooms (wanted ${lead.bedrooms})`); }
-    else mismatches.push(`${p.bedrooms} bedrooms (wanted ${lead.bedrooms})`);
+    if (p.bedrooms === null) uncertain.push({ code: "bedrooms_unknown" });
+    else if (p.bedrooms === lead.bedrooms) { score += 15; reasons.push({ code: "bedrooms_match", values: { bedrooms: p.bedrooms } }); }
+    else if (Math.abs(p.bedrooms - lead.bedrooms) === 1) { score += 7; mismatches.push({ code: "bedrooms_mismatch", values: { bedrooms: p.bedrooms, wanted: lead.bedrooms } }); }
+    else mismatches.push({ code: "bedrooms_mismatch", values: { bedrooms: p.bedrooms, wanted: lead.bedrooms } });
   }
   if (weight === 0) return null; // no stated preferences → no claim of a match
   return { propertyId: p.id, score: Math.round((score / weight) * 100), reasons, mismatches, uncertain, updatedAt: p.updatedAt.toISOString() };
