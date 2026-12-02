@@ -10,6 +10,7 @@ import { tri } from "@/lib/i18n/tri";
 
 const LISTING_TYPES = ["buy", "sell", "rent", "short_term_rent"];
 const CURRENCIES = ["IRT", "IRR", "USD", "GBP", "EUR", "TRY"];
+const MARKET_CATEGORIES = ["off_plan", "new_build", "resale", "rental"];
 
 function serialize(p: { price: bigint; nightlyPrice: bigint | null; [k: string]: unknown }) {
   return { ...p, price: Number(p.price), nightlyPrice: p.nightlyPrice != null ? Number(p.nightlyPrice) : null };
@@ -37,6 +38,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status");
   const listingType = searchParams.get("listingType");
+  const marketCategory = searchParams.get("marketCategory");
 
   const properties = await prisma.property.findMany({
     where: {
@@ -44,6 +46,7 @@ export async function GET(req: NextRequest) {
       ...businessFilter(ws),
       ...(status ? { status } : {}),
       ...(listingType ? { listingType } : {}),
+      ...(marketCategory && MARKET_CATEGORIES.includes(marketCategory) ? { marketCategory } : {}),
       ...(ws.isAgentRestricted ? { crmContact: { assignedToId: ws.actingUserId } } : {}),
     },
     include: {
@@ -89,7 +92,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { title, listingType, propertyType, price, nightlyPrice, currency, bookingLink, address, city, bedrooms, bathrooms, areaSqm, description, images, crmContactId, crmDealId, ownerContactId } = body;
+  const { title, listingType, propertyType, price, nightlyPrice, currency, bookingLink, address, city, bedrooms, bathrooms, areaSqm, description, images, crmContactId, crmDealId, ownerContactId, marketCategory } = body;
 
   if (!title?.trim()) return NextResponse.json({ error: tri(lang, "عنوان ملک الزامی است", "Property title is required", "Immobilientitel ist erforderlich") }, { status: 400 });
   if (!LISTING_TYPES.includes(listingType)) return NextResponse.json({ error: tri(lang, "نوع معامله نامعتبر است", "Invalid listing type", "Ungültiger Angebotstyp") }, { status: 400 });
@@ -125,6 +128,7 @@ export async function POST(req: NextRequest) {
       ...businessFilter(ws),
       title: title.trim(),
       listingType,
+      marketCategory: MARKET_CATEGORIES.includes(marketCategory) ? marketCategory : null,
       propertyType: propertyType || "apartment",
       price: listingType === "short_term_rent" ? BigInt(0) : BigInt(Math.round(Number(price) || 0)),
       nightlyPrice: listingType === "short_term_rent" && nightlyPrice ? BigInt(Math.round(Number(nightlyPrice))) : undefined,

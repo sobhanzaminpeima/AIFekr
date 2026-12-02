@@ -2931,6 +2931,8 @@ model Property {
   currency                String    @default("IRT")
   status                  String    @default("available") // available | pending | sold | rented
   lifecycle               String    @default("published") // draft | review | published | archived (separate from availability)
+  /// off_plan | new_build | resale | rental. Null = not set (legacy rows).
+  marketCategory          String?
   priceRevisions          PropertyPriceRevision[]
   /// Owner-representation terms (Section 1, item 2) — deliberately kept on
   /// Property rather than on CrmContact, since a single owner contact can
@@ -5498,6 +5500,13 @@ model CatalogProject {
   city               String?
   district           String?
   constructionStatus String? // planned | under_construction | ready | completed
+  /// off_plan | new_build | resale | rental — the market category shown to customers.
+  marketCategory     String?
+  description        String?
+  /// JSON array of public image URLs (same R2 storage as Property.images).
+  images             String?
+  /// granted = only businesses with a TenantCatalogGrant; all = every business with realestate.catalog on.
+  visibility         String    @default("granted")
   deliveryDate       DateTime?
   reviewState        String    @default("draft")
   submittedBy        String?

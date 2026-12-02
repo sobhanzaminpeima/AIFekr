@@ -8,6 +8,8 @@ import { isModuleEnabled } from "@/lib/industry/moduleAccess";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
 
+const MARKET_CATEGORIES = ["off_plan", "new_build", "resale", "rental"];
+
 function serialize(p: { price: bigint; nightlyPrice: bigint | null; [k: string]: unknown }) {
   return { ...p, price: Number(p.price), nightlyPrice: p.nightlyPrice != null ? Number(p.nightlyPrice) : null };
 }
@@ -32,7 +34,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   if (!existing) return NextResponse.json({ error: tri(lang, "ملک یافت نشد", "Property not found", "Immobilie nicht gefunden") }, { status: 404 });
 
   const body = await req.json();
-  const { title, propertyType, price, nightlyPrice, currency, bookingLink, address, city, bedrooms, bathrooms, areaSqm, description, images, status, crmContactId, crmDealId, ownerContactId, representationStartDate, representationEndDate, agreedCommissionRate } = body;
+  const { title, propertyType, price, nightlyPrice, currency, bookingLink, address, city, bedrooms, bathrooms, areaSqm, description, images, status, crmContactId, crmDealId, ownerContactId, representationStartDate, representationEndDate, agreedCommissionRate, marketCategory } = body;
 
   if (ownerContactId) {
     const owner = await prisma.crmContact.findFirst({ where: { id: ownerContactId, userId: ws.workspaceUserId, ...businessFilter(ws) } });
@@ -72,6 +74,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       bathrooms: bathrooms !== undefined ? Number(bathrooms) : undefined,
       areaSqm: areaSqm !== undefined ? Number(areaSqm) : undefined,
       description: description !== undefined ? description : undefined,
+      marketCategory: marketCategory === undefined ? undefined : MARKET_CATEGORIES.includes(marketCategory) ? marketCategory : null,
       images: images !== undefined ? (Array.isArray(images) ? JSON.stringify(images) : null) : undefined,
       status: status || undefined,
       crmContactId: crmContactId !== undefined ? (crmContactId || null) : undefined,
