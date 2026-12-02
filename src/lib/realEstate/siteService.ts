@@ -67,10 +67,17 @@ export async function recordPublicLead(
     for (const c of consents) {
       await tx.consentRecord.create({ data: { businessId: site.businessId, crmContactId: contact.id, channel, purpose: c.purpose, status: "granted", policyVersion: form.policyVersion, source: "public_form", evidence } });
     }
+    // Canonical inbox: one web_form conversation per contact; the enquiry is an inbound message.
+    const conv = await tx.inboxConversation.upsert({
+      where: { businessId_crmContactId_channel: { businessId: site.businessId, crmContactId: contact.id, channel: "web_form" } },
+      create: { businessId: site.businessId, ownerUserId: site.ownerUserId, crmContactId: contact.id, channel: "web_form", unread: 1 },
+      update: { unread: { increment: 1 }, status: "open", lastMessageAt: new Date() },
+    });
+    await tx.inboxMessage.create({ data: { conversationId: conv.id, direction: "in", status: "received", body: form.message ?? "" } });
     const event = await tx.outboxEvent.create({
       data: {
         businessId: site.businessId, topic: "realestate.lead.public",
-        payload: JSON.stringify({ contactId: contact.id, existing: !!existing, propertyId: origin.propertyId ?? null, message: form.message }),
+        payload: JSON.stringify({ contactId: contact.id, conversationId: conv.id, ownerUserId: site.ownerUserId, existing: !!existing, propertyId: origin.propertyId ?? null }),
         idempotencyKey: `public-lead:${contact.id}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
       },
     });
