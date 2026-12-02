@@ -59,9 +59,9 @@ canonical message model; Sales Agent draft/approval modes. WhatsApp **externally
 |---|---|
 | Business Doctor daily briefing `GET /api/real-estate/briefing` + portal home panel (unanswered conversations, overdue follow-ups, new public leads 7d, unassigned leads, strong matches ≥80%, visits next 48h, stale listings 30d; each with count, range, source, link; uncomputable → omitted; empty business → setup actions; restricted agents don't see team-wide counts) | implemented + tested — `briefing.integration.test.ts` + unit; browser-verified locally (UI 4f9b6f5) |
 | Briefing dismiss/snooze, weekly report, AI Sales Coach | not implemented |
-| Commission ledger | partly exists (CrmDeal commission fields, crm.contractCommission); milestone/state ledger not implemented |
+| Commission ledger: `DealCommissionMilestone` (expected → invoiced → received / cancelled, compare-and-set), agreed = deal amount or rate × value, keeps `CrmDeal.commissionPaymentStatus` in step; `GET/POST /api/real-estate/commission`, `PATCH [id]`; restricted agents read own deals only; agent splits stay in AccountingCommissionSplit | implemented + tested (backend b5d1e8f2, UI 517f3df) |
+| Automation templates (post-viewing follow-up with static draft, first contact with new lead, stale listing, deal with no activity): `CrmAutomationRule` with `re.*` triggers, internal tasks only, one task per (rule, subject) via `RealEstateAutomationRun`, skipped when the business's portal flag is off; `api/real-estate/automations`, cron `api/cron/realestate-automation` | implemented + tested — needs a crontab entry on the server; price-change alert not done (no price history yet) |
 | Marketing Studio (property-context posts/carousel/brochure via existing engines) | not implemented — uses paid engines; needs credit pricing decision |
-| Automation templates (new lead welcome, post-viewing, dormant review, price-change alert) | not implemented — reuse existing crm-automation engine |
 
 ## P4 — broker network, custom domains (separate flags, off)
 ## P5 — regression, security, load, migration rehearsal, staged rollout
