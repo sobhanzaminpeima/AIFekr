@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { signToken } from "@/lib/auth/jwt";
 import { GET as listSmart, POST as pasteSmart } from "@/app/api/real-estate/imports/smart/route";
-import { GET as getSmart } from "@/app/api/real-estate/imports/smart/[id]/route";
+import { GET as getSmart, PATCH as decideSmart } from "@/app/api/real-estate/imports/smart/[id]/route";
 import { GET as status } from "@/app/api/real-estate/status/route";
 
 // Synthetic tenants and text only. RUN_BANK_INTEGRATION=1 DATABASE_URL=file:./vitest.db npx vitest run src/lib/realEstate
@@ -34,6 +34,8 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("Real Estate Smart Impo
   const headers = (id: string) => ({ cookie: `token=${signToken({ userId: id, role: "USER", plan: "FREE" })}`, "content-type": "application/json" });
   const paste = (uid: string, body: unknown) => pasteSmart(new NextRequest("https://aifekr.test/api/real-estate/imports/smart", { method: "POST", headers: headers(uid), body: JSON.stringify(body) }));
   const detail = (uid: string, id: string) => getSmart(new NextRequest(`https://aifekr.test/api/real-estate/imports/smart/${id}`, { headers: headers(uid) }), { params: Promise.resolve({ id }) });
+
+  const decide = (uid: string, id: string, body: unknown) => decideSmart(new NextRequest(`https://aifekr.test/api/real-estate/imports/smart/${id}`, { method: "PATCH", headers: headers(uid), body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
 
   let A: Awaited<ReturnType<typeof tenant>>, B: Awaited<ReturnType<typeof tenant>>, Off: Awaited<ReturnType<typeof tenant>>;
   beforeAll(async () => {
@@ -93,5 +95,46 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("Real Estate Smart Impo
 
     const list = await (await listSmart(new NextRequest("https://aifekr.test/api/real-estate/imports/smart", { headers: headers(B.u.id) }))).json();
     expect(list.batches.map((b: { id: string }) => b.id)).toEqual([otherBody.batchId]);
+  });
+
+  it("records each row decision once, needs a reason to reject, stays tenant-private and applies nothing", async () => {
+    const batchId = (await (await paste(A.u.id, { text })).json()).batchId as string;
+    const rows = (await (await detail(A.u.id, batchId)).json()).batch.candidates as { rowId: string }[];
+    const [r1, r2] = rows.map((r) => r.rowId);
+    const before = { units: await prisma.catalogUnit.count(), revisions: await prisma.catalogUnitRevision.count(), props: await prisma.property.count() };
+
+    // Another business cannot decide A's rows (404), even with the right row id.
+    expect((await decide(B.u.id, batchId, { rowId: r1, decision: "approve" })).status).toBe(404);
+    // Input validation.
+    expect((await decide(A.u.id, batchId, { decision: "approve" })).status).toBe(400);
+    expect((await decide(A.u.id, batchId, { rowId: r2, decision: "reject" })).status).toBe(400);
+    expect((await decide(A.u.id, batchId, { rowId: "nope", decision: "approve" })).status).toBe(404);
+
+    // Concurrent approvals of the same row: exactly one wins.
+    const results = await Promise.all([decide(A.u.id, batchId, { rowId: r1, decision: "approve", reason: "matches price list" }), decide(A.u.id, batchId, { rowId: r1, decision: "reject", reason: "dup" })]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const won = await (results.find((r) => r.status === 200)!).json();
+    expect(won).toMatchObject({ ok: true, rowId: r1, pending: 1 });
+
+    const rej = await decide(A.u.id, batchId, { rowId: r2, decision: "reject", reason: "  قیمت قدیمی  " });
+    expect(rej.status).toBe(200);
+    expect(await rej.json()).toMatchObject({ decision: "rejected", pending: 0 });
+    expect((await decide(A.u.id, batchId, { rowId: r2, decision: "approve" })).status).toBe(409);
+
+    const d = (await (await detail(A.u.id, batchId)).json()).batch;
+    const second = d.candidates.find((c: { rowId: string }) => c.rowId === r2);
+    expect(second.decision).toBe("rejected");
+    expect(second.decisionNote).toMatchObject({ decidedBy: A.u.id, reason: "قیمت قدیمی" });
+    expect(d.status).toBe("review");
+
+    // Decisions only: nothing written to the catalog or properties.
+    expect({ units: await prisma.catalogUnit.count(), revisions: await prisma.catalogUnitRevision.count(), props: await prisma.property.count() }).toEqual(before);
+  });
+
+  it("refuses decisions on a closed batch", async () => {
+    const batchId = (await (await paste(A.u.id, { text: text + "\n\nUnit C-7 apartment 1+1 60 m2 €90,000 available" })).json()).batchId as string;
+    const rowId = (await (await detail(A.u.id, batchId)).json()).batch.candidates[0].rowId as string;
+    await prisma.importBatch.update({ where: { id: batchId }, data: { status: "cancelled" } });
+    expect((await decide(A.u.id, batchId, { rowId, decision: "approve" })).status).toBe(409);
   });
 });

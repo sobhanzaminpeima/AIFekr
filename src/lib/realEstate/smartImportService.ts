@@ -83,13 +83,75 @@ export async function listTextImports(businessId: string, take = 20) {
 export async function getTextImport(businessId: string, id: string) {
   const b = await prisma.importBatch.findFirst({
     where: { id, businessId, kind: SMART_TEXT_KIND },
-    include: { rows: { orderBy: { rowNumber: "asc" }, select: { id: true, rowNumber: true, action: true, raw: true } } },
+    include: { rows: { orderBy: { rowNumber: "asc" }, select: { id: true, rowNumber: true, action: true, raw: true, error: true } } },
   });
   if (!b) return null;
   const summary = parseSummary(b.summary);
   return {
     id: b.id, status: b.status, fileName: b.fileName, sourceHash: b.fileHash, createdAt: b.createdAt.toISOString(),
     parserVersion: summary.parserVersion, warnings: summary.warnings, blocks: summary.blocks,
-    candidates: b.rows.map((r) => ({ rowId: r.id, rowNumber: r.rowNumber, decision: r.action, candidate: parseCandidate(r.raw) })),
+    candidates: b.rows.map((r) => ({ rowId: r.id, rowNumber: r.rowNumber, decision: r.action, decisionNote: parseDecisionNote(r.error), candidate: parseCandidate(r.raw) })),
   };
+}
+
+// ---------------- Row decisions (human review; nothing is applied here) ----------------
+// A candidate row moves pending → approved | rejected exactly once (compare-and-set on action "pending").
+// The decision note {decidedBy, decidedAt, reason} is kept in ImportBatchRow.error (free-text column, no schema
+// change); approved rows are applied to the catalog/properties in a later, separate step.
+
+export const MAX_REASON_CHARS = 500;
+export type RowDecision = "approve" | "reject";
+export type DecisionNote = { decidedBy: string; decidedAt: string; reason: string | null };
+export type RowDecisionCode = "RE_BAD_DECISION" | "RE_REASON_REQUIRED" | "RE_REASON_TOO_LONG";
+
+/** Pure validation of a reviewer's decision input. Rejecting needs a non-empty reason; approving may carry a note. */
+export function validateRowDecision(input: { decision?: unknown; reason?: unknown }):
+  | { ok: true; decision: RowDecision; reason: string | null }
+  | { ok: false; code: RowDecisionCode } {
+  if (input.decision !== "approve" && input.decision !== "reject") return { ok: false, code: "RE_BAD_DECISION" };
+  if (input.reason != null && typeof input.reason !== "string") return { ok: false, code: "RE_BAD_DECISION" };
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (reason.length > MAX_REASON_CHARS) return { ok: false, code: "RE_REASON_TOO_LONG" };
+  if (input.decision === "reject" && !reason) return { ok: false, code: "RE_REASON_REQUIRED" };
+  return { ok: true, decision: input.decision, reason: reason || null };
+}
+
+function parseDecisionNote(s: string | null): DecisionNote | null {
+  try {
+    const v = s ? JSON.parse(s) : null;
+    if (!v || typeof v.decidedBy !== "string" || typeof v.decidedAt !== "string") return null;
+    return { decidedBy: v.decidedBy, decidedAt: v.decidedAt, reason: typeof v.reason === "string" ? v.reason : null };
+  } catch {
+    return null;
+  }
+}
+
+export type DecideRowResult =
+  | { ok: true; rowId: string; decision: "approved" | "rejected"; pending: number }
+  | { ok: false; code: RowDecisionCode | "RE_NOT_FOUND" | "RE_BATCH_CLOSED" | "RE_ALREADY_DECIDED" | "RE_UNREADABLE_CANDIDATE" };
+
+/**
+ * Records one reviewer decision on a candidate row of the caller's business. Batch must be a smart_text batch in
+ * status "review"; other businesses / unknown rows → RE_NOT_FOUND. Concurrent or repeated decisions on the same row:
+ * only the first wins, the rest get RE_ALREADY_DECIDED. Writes nothing outside ImportBatchRow.
+ */
+export async function decideTextImportRow(input: {
+  businessId: string; userId: string; batchId: string; rowId: string; decision?: unknown; reason?: unknown; now?: Date;
+}): Promise<DecideRowResult> {
+  const v = validateRowDecision(input);
+  if (!v.ok) return v;
+  const batch = await prisma.importBatch.findFirst({ where: { id: input.batchId, businessId: input.businessId, kind: SMART_TEXT_KIND }, select: { id: true, status: true } });
+  if (!batch) return { ok: false, code: "RE_NOT_FOUND" };
+  if (batch.status !== "review") return { ok: false, code: "RE_BATCH_CLOSED" };
+  const row = await prisma.importBatchRow.findFirst({ where: { id: input.rowId, batchId: batch.id }, select: { id: true, action: true, raw: true } });
+  if (!row) return { ok: false, code: "RE_NOT_FOUND" };
+  if (row.action !== "pending") return { ok: false, code: "RE_ALREADY_DECIDED" };
+  if (v.decision === "approve" && !parseCandidate(row.raw)) return { ok: false, code: "RE_UNREADABLE_CANDIDATE" };
+
+  const action = v.decision === "approve" ? "approved" : "rejected";
+  const note: DecisionNote = { decidedBy: input.userId, decidedAt: (input.now ?? new Date()).toISOString(), reason: v.reason };
+  const res = await prisma.importBatchRow.updateMany({ where: { id: row.id, batchId: batch.id, action: "pending" }, data: { action, error: JSON.stringify(note) } });
+  if (res.count !== 1) return { ok: false, code: "RE_ALREADY_DECIDED" };
+  const pending = await prisma.importBatchRow.count({ where: { batchId: batch.id, action: "pending" } });
+  return { ok: true, rowId: row.id, decision: action, pending };
 }
