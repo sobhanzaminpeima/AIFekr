@@ -5464,3 +5464,121 @@ model OutboxEvent {
   @@index([status, nextAttemptAt])
   @@index([businessId, createdAt])
 }
+
+// ---------------- Real Estate OS P1 developer catalog (expand-only) ----------------
+// Platform-curated catalog of developer projects/units. Tenants never write here; they read an allowlisted
+// projection (src/lib/realEstate/catalog.ts projectUnitForTenant) only through an active TenantCatalogGrant.
+// Statuses mirror catalog.ts: review = draft|pending_review|approved|rejected|archived,
+// unit status = available|reserved|sold|unavailable|unknown. Unknown values are NULL, never 0.
+
+model CatalogDeveloper {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  country     String?
+  website     String?
+  reviewState String   @default("draft")
+  submittedBy String?
+  reviewedBy  String?
+  reviewNote  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projects CatalogProject[]
+
+  @@index([reviewState])
+}
+
+model CatalogProject {
+  id                 String    @id @default(cuid())
+  developerId        String
+  name               String
+  slug               String    @unique
+  country            String?
+  city               String?
+  district           String?
+  constructionStatus String? // planned | under_construction | ready | completed
+  deliveryDate       DateTime?
+  reviewState        String    @default("draft")
+  submittedBy        String?
+  reviewedBy         String?
+  reviewNote         String?
+  sourceKind         String? // manual | csv | drive (drive live: externally blocked)
+  sourceRef          String? // opaque reference, never a raw private path or credential
+  lastSyncedAt       DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  developer CatalogDeveloper     @relation(fields: [developerId], references: [id], onDelete: Restrict)
+  units     CatalogUnit[]
+  grants    TenantCatalogGrant[]
+
+  @@index([developerId, reviewState])
+  @@index([city, reviewState])
+}
+
+/// Current published state of a unit. Every observed change is recorded in CatalogUnitRevision first.
+model CatalogUnit {
+  id            String    @id @default(cuid())
+  projectId     String
+  sourceUnitKey String
+  category      String? // apartment | villa | land | commercial
+  floor         Int?
+  bedrooms      Int?
+  bathrooms     Int?
+  area          Float?
+  areaUnit      String? // sqm | sqft
+  priceAmount   String? // exact decimal string; NULL = unknown
+  currency      String?
+  status        String    @default("unknown")
+  /// Missing from the latest source scan — shown as stale/unknown, never auto-marked sold.
+  missingSince  DateTime?
+  observedAt    DateTime  @default(now())
+  confirmedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  project   CatalogProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisions CatalogUnitRevision[]
+
+  @@unique([projectId, sourceUnitKey])
+  @@index([projectId, status])
+}
+
+/// Append-only observed revision awaiting / after admin review. Never updated except its review fields.
+model CatalogUnitRevision {
+  id            String    @id @default(cuid())
+  unitId        String
+  snapshot      String // JSON of normalized CatalogUnit (catalog.ts)
+  changes       String? // JSON UnitChange[] vs. the published unit
+  issues        String? // JSON UnitIssue[]
+  source        String // manual | csv | drive
+  sourceRef     String?
+  importBatchId String?
+  reviewState   String    @default("pending_review")
+  submittedBy   String?
+  reviewedBy    String?
+  reviewNote    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  unit CatalogUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([unitId, createdAt])
+  @@index([reviewState, createdAt])
+}
+
+/// Which business may read which approved project. Revocation keeps the row (revokedAt) for audit.
+model TenantCatalogGrant {
+  id         String    @id @default(cuid())
+  businessId String
+  projectId  String
+  grantedBy  String
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  project CatalogProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, projectId])
+  @@index([projectId])
+}
