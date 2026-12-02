@@ -188,6 +188,8 @@ export interface TenantUnitView {
   sourceUnitKey: string; category: UnitCategory | null; floor: number | null; bedrooms: number | null; bathrooms: number | null;
   area: number | null; areaUnit: AreaUnit | null; priceAmount: string | null; currency: string | null;
   status: UnitStatus; confirmedAt: string | null; freshness: Freshness;
+  /** The status as written in the source (e.g. developer price list), shown with confirmedAt as "per list of <date>". */
+  listedStatus: UnitStatus;
 }
 
 /**
@@ -210,5 +212,6 @@ export function projectUnitForTenant(unit: CatalogUnit & Record<string, unknown>
     status: unit.status === "available" && freshness !== "fresh" ? "unknown" : unit.status,
     confirmedAt: unit.confirmedAt,
     freshness,
+    listedStatus: unit.status,
   };
 }

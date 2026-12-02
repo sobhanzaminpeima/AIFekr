@@ -7,7 +7,8 @@
  *
  * Everything lands as reviewState "pending_review", submittedBy "import:claude", so an admin must approve
  * developer and project in /admin/real-estate-catalog before any customer sees it (four-eyes kept).
- * Unit availability is stored unconfirmed (confirmedAt null), so customers see "confirm before offering".
+ * Unit status is confirmed as of the price list date (project.listedAt, else import time): "available" shows live for 72h,
+ * then as "available per list of <date>"; sold/reserved always show.
  * Re-running is idempotent: developers/projects match by slug, units by (project, unit key).
  *
  * bundle.json:
@@ -132,11 +133,12 @@ async function main() {
           // An already-approved project goes back to review when its content changes.
           update: { ...data, reviewState: "pending_review", submittedBy: ACTOR },
         });
+        const listedAt = p.listedAt && !Number.isNaN(new Date(p.listedAt).getTime()) ? new Date(p.listedAt) : now;
         for (const u of p.units || []) {
           const ud = { category: u.category || null, floor: int(u.floor), bedrooms: int(u.bedrooms), bathrooms: int(u.bathrooms),
             area: num(u.area), areaUnit: u.areaUnit === "sqft" ? "sqft" : u.area != null ? "sqm" : null,
             priceAmount: u.price != null && u.price !== "" ? String(u.price) : null, currency: str(u.currency, 3),
-            status: u.status || "unknown", observedAt: now, confirmedAt: null, missingSince: null };
+            status: u.status || "unknown", observedAt: now, confirmedAt: listedAt, missingSince: null };
           await prisma.catalogUnit.upsert({ where: { projectId_sourceUnitKey: { projectId: proj.id, sourceUnitKey: u.key } }, create: { ...ud, projectId: proj.id, sourceUnitKey: u.key }, update: ud });
         }
         console.log(`IMPORTED ${d.name} / ${p.name} images=${images.length} units=${(p.units || []).length}`);
