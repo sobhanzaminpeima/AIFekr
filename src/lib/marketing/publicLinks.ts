@@ -51,6 +51,8 @@ export async function publicLink(lang: Lang, path: string): Promise<LinkPage | n
   if (section === "share") return shared(id);
   if (section === "f") return leadForm(lang, id);
   if (section === "p" || section === "o") return { metadata: hidden("AIFekr") };
+  // Real Estate OS: agent site and opaque share links (content and availability checks live in /api/public/real-estate/*).
+  if (section === "agent" || section === "s") return { metadata: hidden("AIFekr") };
   if (section === "student" && id !== "chat") {
     const user = await prisma.user.findFirst({ where: { studentPublicSlug: id.toLowerCase(), studentProfilePublic: true }, select: { name: true, avatar: true, studentPublicSlug: true } });
     return user?.studentPublicSlug ? { metadata: hidden(user.name || "AIFekr"), studentProfile: { name: user.name, avatar: user.avatar, slug: user.studentPublicSlug } } : null;
