@@ -24,7 +24,8 @@ Status values: implemented+tested / implemented-not-verified / externally blocke
 | Matching with reasons/mismatches/uncertainty, excludes sold/draft — `GET /api/real-estate/match?contactId=` / `?propertyId=` | implemented + tested |
 | Portal status endpoint `GET /api/real-estate/status` (flags, workspace type, Today counts scoped to caller's business; null = not computable) | implemented + tested — integration test: 404 when portal flag off, counts scoped per tenant, fresh tenant sees zeros (`RUN_BANK_INTEGRATION=1 DATABASE_URL=file:./vitest.db npx vitest run src/lib/realEstate` → 30/30 passed, 2026-12-02) |
 | XLSX import | not implemented (no spreadsheet parser dependency yet; needs approval to add one) |
-| Portal Home + nav (AIFekr_UI) | implemented-not-verified — UI commit 44e6d5e on feat/real-estate-portal (`components/live-real-estate.tsx`: EstateHomeView + LeadImportView, CRM tabs `estate` / `lead-import`); typecheck passes; browser verification pending |
+| Portal Home + nav (AIFekr_UI) | implemented + tested — UI 44e6d5e + 86dd648, backend 3eb5f379; verified in local browser by the student-audit session (Home KPIs, CSV preview/commit, Persian headers+digits, undo, lead→property matching with sold excluded, 375px no overflow) |
+| Match reasons/mismatches as structured codes `{code, values}` (matching.ts) + localized in `components/live-real-estate.tsx` | not implemented |
 | Developer catalog, Smart Import, Drive sync | not implemented |
 | Legacy properties/contacts with null `businessId` are not visible to the new routes (fail-closed) | known limitation — needs backfill before enabling flag |
 
