@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     // Tasks have no per-agent assignee field, so restricted agents get null rather than the whole team's count.
     ctx.crm.isAgentRestricted ? Promise.resolve(null) : prisma.crmTask.count({ where: { userId: scope.userId, status: { not: "done" }, dueDate: { lte: dayEnd } } }).catch(() => null),
     prisma.propertyViewing.count({ where: { property: scope, scheduledAt: { gte: now, lte: new Date(now.getTime() + 7 * 86_400_000) } } }).catch(() => null),
-    prisma.importBatch.findFirst({ where: { businessId: ctx.org.businessId }, orderBy: { createdAt: "desc" }, select: { id: true, status: true, createdCount: true, createdAt: true } }),
+    prisma.importBatch.findFirst({ where: { businessId: ctx.org.businessId, kind: "leads" }, orderBy: { createdAt: "desc" }, select: { id: true, status: true, createdCount: true, createdAt: true } }),
   ]);
   return NextResponse.json({
     business: { name: business?.name ?? "", realEstateType: business?.realEstateType ?? null },
