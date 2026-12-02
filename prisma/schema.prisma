@@ -575,6 +575,7 @@ model BusinessWorkspace {
   mediaCreditLimit  Float?
   voiceMinuteLimit  Float?
   limitMode         String   @default("NONE") // NONE | SOFT | HARD
+  realEstateType    String?  // INDEPENDENT_AGENT | AGENCY | DEVELOPER (Real Estate OS)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -2929,6 +2930,8 @@ model Property {
   /// existed.
   currency                String    @default("IRT")
   status                  String    @default("available") // available | pending | sold | rented
+  lifecycle               String    @default("published") // draft | review | published | archived (separate from availability)
+  priceRevisions          PropertyPriceRevision[]
   /// Owner-representation terms (Section 1, item 2) — deliberately kept on
   /// Property rather than on CrmContact, since a single owner contact can
   /// have different representation dates/commission per listing. "Owner"
@@ -5365,4 +5368,99 @@ model LlmUsageCounter {
   key       String   @id
   count     Int      @default(0)
   updatedAt DateTime @updatedAt
+}
+
+
+// ---------------- Real Estate OS P0 foundations (expand-only) ----------------
+
+/// Versioned price/availability history for a private listing. Never updated in place.
+model PropertyPriceRevision {
+  id           String   @id @default(cuid())
+  propertyId   String
+  businessId   String?
+  price        BigInt?
+  currency     String?
+  availability String?  // available | reserved | sold | unavailable | unknown
+  source       String   // manual | import | catalog_sync
+  sourceRef    String?
+  actorId      String?
+  observedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, observedAt])
+}
+
+/// Evidence of a contact's consent for a purpose/channel. Imports never create these.
+model ConsentRecord {
+  id            String    @id @default(cuid())
+  businessId    String
+  crmContactId  String?
+  channel       String    // email | whatsapp | telegram | instagram | sms | phone
+  purpose       String    // inquiry | marketing
+  status        String    // granted | withdrawn
+  policyVersion String?
+  source        String    // public_form | manual | channel_optin | stop_keyword
+  evidence      String?   // JSON, no secrets
+  createdAt     DateTime  @default(now())
+
+  @@index([businessId, crmContactId, channel, purpose, createdAt])
+}
+
+/// A tenant-scoped import run (leads, properties). Rows keep provenance for safe rollback.
+model ImportBatch {
+  id             String    @id @default(cuid())
+  businessId     String
+  userId         String
+  kind           String    // leads | properties
+  status         String    @default("preview") // preview | committing | committed | failed | cancelled | rolled_back
+  idempotencyKey String
+  fileName       String?
+  fileHash       String?
+  totalRows      Int       @default(0)
+  createdCount   Int       @default(0)
+  updatedCount   Int       @default(0)
+  skippedCount   Int       @default(0)
+  errorCount     Int       @default(0)
+  summary        String?
+  createdAt      DateTime  @default(now())
+  completedAt    DateTime?
+  rows           ImportBatchRow[]
+
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, createdAt])
+}
+
+model ImportBatchRow {
+  id         String  @id @default(cuid())
+  batchId    String
+  rowNumber  Int
+  action     String  // create | update | skip | merge | error
+  targetType String?
+  targetId   String?
+  error      String?
+  raw        String? // JSON of the original row (tenant-owned)
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, rowNumber])
+}
+
+/// Transactional outbox for durable side effects (sync, notifications, projections).
+model OutboxEvent {
+  id             String    @id @default(cuid())
+  businessId     String?
+  topic          String
+  payload        String
+  idempotencyKey String    @unique
+  status         String    @default("pending") // pending | processing | done | dead
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  processedAt    DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([businessId, createdAt])
 }

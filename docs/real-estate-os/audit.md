@@ -56,4 +56,8 @@ Legend: **E** exists and usable · **X** extend · **N** new · **B** blocked by
 6. Production migrations must be applied via sqlite3 with busy timeout (Prisma migrate hits `database is locked`).
 
 ## 4. Baseline
-Baseline build/lint/test numbers to be recorded on this branch before the first code change (P0 step 2).
+Recorded 2026-12-02 on origin/main bcbe16db, before P0 code:
+- `npx tsc --noEmit`: 1 pre-existing error (`src/lib/video-factory/uploadRouting.test.ts` imports `next/experimental/testing/server`).
+- `npx vitest run`: 1835 passed, 1 failed, 102 skipped; failing pre-existing: `uploadRouting.test.ts` (same import), `video-factory/projects/[id]/media/route.test.ts` › "downloads the prompt list for bulk tools".
+- `eslint`: cannot run in this worktree (`eslint-config-next/core-web-vitals` ESM resolve error) — pre-existing tooling issue.
+- Migration `20261202100000_real_estate_os_p0` is expand-only (ADD COLUMN / CREATE TABLE, no DROP); `prisma migrate diff` after it shows zero drift; applied cleanly to a blank SQLite DB.

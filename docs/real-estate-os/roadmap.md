@@ -7,12 +7,13 @@ Status values: implemented+tested / implemented-not-verified / externally blocke
 |---|---|
 | Repository audit + matrix (`audit.md`) | implemented |
 | Architecture, acceptance, operations docs | implemented (draft) |
-| Baseline build/lint/test record | not implemented |
-| Feature flags `realestate.portal`, `.catalog`, `.site`, `.inbox`, `.agent_auto` (default off) + server guard | not implemented |
-| Workspace type on `BusinessWorkspace` (expand-only migration) | not implemented |
-| `OutboxEvent` + `ImportBatch` tables with idempotency keys | not implemented |
-| `ConsentRecord` table | not implemented |
-| Property lifecycle/availability split + `PriceRevision` | not implemented |
+| Baseline build/lint/test record | implemented — see audit.md §4 |
+| Feature flags `realestate.*` (default off, kill switch `REAL_ESTATE_KILL_SWITCH`) + server guard `src/lib/realEstate/flags.ts` | implemented + tested (6 unit tests) |
+| Workspace type `BusinessWorkspace.realEstateType` | implemented (migration 20261202100000) |
+| `OutboxEvent`, `ImportBatch`, `ImportBatchRow` with idempotency keys | schema implemented; worker not yet |
+| `ConsentRecord` table | schema implemented; not yet written by forms |
+| `VoiceProperty.lifecycle` + `PropertyPriceRevision` | schema implemented; not yet written by APIs |
+| Migration applied to production | not done (needs owner approval) |
 
 ## P1 — workspace, CRM import, catalog, matching
 Portal Home + nav in v2 theme; lead XLSX/CSV import wizard (preview → commit → rollback batch); Developer/Project/Unit
