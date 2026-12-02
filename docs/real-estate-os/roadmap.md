@@ -16,6 +16,17 @@ Status values: implemented+tested / implemented-not-verified / externally blocke
 | Migration applied to production | not done (needs owner approval) |
 
 ## P1 — workspace, CRM import, catalog, matching
+| Item | Status |
+|---|---|
+| Tenant context guard `src/lib/realEstate/context.ts` (server-derived business, flag, permission, CRM/business mismatch → 409) | implemented + tested |
+| Lead CSV import: header aliases (fa/en/tr), Persian digits, phone normalization with country, preview, skip/update duplicates, idempotent commit, no consent created — `POST /api/real-estate/leads/import` | implemented + tested (unit + integration) |
+| Safe rollback — `POST /api/real-estate/imports/{id}/rollback` (keeps contacts with later activity/edits) | implemented + tested |
+| Matching with reasons/mismatches/uncertainty, excludes sold/draft — `GET /api/real-estate/match?contactId=` / `?propertyId=` | implemented + tested |
+| XLSX import | not implemented (no spreadsheet parser dependency yet; needs approval to add one) |
+| Portal Home + nav (AIFekr_UI) | not implemented |
+| Developer catalog, Smart Import, Drive sync | not implemented |
+| Legacy properties/contacts with null `businessId` are not visible to the new routes (fail-closed) | known limitation — needs backfill before enabling flag |
+
 Portal Home + nav in v2 theme; lead XLSX/CSV import wizard (preview → commit → rollback batch); Developer/Project/Unit
 catalog with admin review; Smart Import (deterministic parsers first); matching with reasons.
 Drive sync: adapter + fixtures only until a Google OAuth app is approved (**externally blocked** for live).
