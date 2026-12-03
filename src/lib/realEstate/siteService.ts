@@ -4,12 +4,22 @@
  */
 import { prisma } from "@/lib/db/prisma";
 import { isRealEstateFlagEnabled } from "./flags";
-import { hashToken, isPublicListing, isTokenShape, projectPublicProperty, shareLinkState, type LeadForm } from "./publicSite";
+import { hashToken, isPublicListing, isTokenShape, projectPublicProperty, publicCatalogExtras, shareLinkState, type LeadForm } from "./publicSite";
+import { tenantCatalog } from "./catalogService";
 
 const PROPERTY_SELECT = {
   id: true, title: true, listingType: true, propertyType: true, price: true, currency: true, city: true, bedrooms: true,
   bathrooms: true, areaSqm: true, description: true, images: true, status: true, lifecycle: true, updatedAt: true, userId: true, businessId: true,
+  marketCategory: true, catalogProjectId: true,
 } as const;
+
+type SelectedProperty = Parameters<typeof projectPublicProperty>[0] & { marketCategory: string | null; catalogProjectId: string | null; businessId: string | null };
+/** Public projection plus, for catalog copies, that project's price list while it is still approved and visible to the business. */
+async function withCatalog(businessId: string, props: SelectedProperty[]) {
+  const ids = new Set(props.map((p) => p.catalogProjectId).filter(Boolean));
+  const catalog = ids.size ? new Map((await tenantCatalog(businessId)).filter((c) => ids.has(c.id)).map((c) => [c.id, publicCatalogExtras(c)])) : new Map();
+  return props.map((p) => ({ ...projectPublicProperty(p), marketCategory: p.marketCategory, catalog: (p.catalogProjectId && catalog.get(p.catalogProjectId)) || null }));
+}
 
 async function siteFlagOn(businessId: string) {
   const biz = await prisma.businessWorkspace.findUnique({ where: { id: businessId }, select: { organizationId: true } });
@@ -27,7 +37,7 @@ export async function loadPublicSite(slug: string) {
     where: { businessId: site.businessId, userId: site.ownerUserId, lifecycle: "published", status: "available" },
     select: PROPERTY_SELECT, orderBy: { updatedAt: "desc" }, take: 100,
   });
-  return { site, agent: publicAgentCard(site), properties: props.map(projectPublicProperty) };
+  return { site, agent: publicAgentCard(site), properties: await withCatalog(site.businessId, props) };
 }
 
 /** Resolves an opaque share token to a public listing. Counts the view only when served. */
@@ -40,7 +50,7 @@ export async function loadSharedProperty(token: string, countView = true) {
   const p = await prisma.property.findFirst({ where: { id: link.propertyId, businessId: link.businessId }, select: PROPERTY_SELECT });
   if (!p || !isPublicListing(p)) return null;
   if (countView) await prisma.propertyShareLink.update({ where: { id: link.id }, data: { viewCount: { increment: 1 }, lastViewedAt: new Date() } });
-  return { link, site, agent: publicAgentCard(site), property: projectPublicProperty(p) };
+  return { link, site, agent: publicAgentCard(site), property: (await withCatalog(link.businessId, [p]))[0] };
 }
 
 /**

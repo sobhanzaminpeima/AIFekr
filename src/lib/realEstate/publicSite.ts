@@ -39,7 +39,7 @@ export interface PublicPropertySource {
 export interface PublicProperty {
   id: string; title: string; listingType: string; propertyType: string; price: string | null; currency: string;
   city: string | null; bedrooms: number | null; bathrooms: number | null; areaSqm: number | null; description: string | null;
-  images: string[]; updatedAt: string;
+  images: string[]; updatedAt: string; marketCategory?: string | null; catalog?: PublicCatalogExtras | null;
 }
 /** Only published, available listings are public. */
 export const isPublicListing = (p: Pick<PublicPropertySource, "status" | "lifecycle">) => p.lifecycle === "published" && p.status === "available";
@@ -60,6 +60,33 @@ export function projectPublicProperty(p: PublicPropertySource): PublicProperty {
     id: p.id, title: p.title, listingType: p.listingType, propertyType: p.propertyType,
     price: price > 0 ? String(p.price) : null, currency: p.currency, city: p.city, bedrooms: p.bedrooms, bathrooms: p.bathrooms,
     areaSqm: p.areaSqm, description: p.description ? p.description.slice(0, 4000) : null, images: safeImages(p.images), updatedAt: p.updatedAt.toISOString(),
+  };
+}
+
+// ── Catalog extras (price list, files) for listings copied from the developer catalog ──
+export interface PublicCatalogUnit { key: string; category: string | null; floor: number | null; bedrooms: number | null; area: number | null; price: string | null; currency: string | null; status: string }
+export interface PublicCatalogExtras {
+  developer: string; marketCategory: string | null; constructionStatus: string | null; deliveryDate: string | null;
+  listedAt: string | null; documents: { name: string; url: string }[]; units: PublicCatalogUnit[];
+}
+type TenantProject = {
+  developer: string; marketCategory: string | null; constructionStatus: string | null; deliveryDate: string | null; documents: { name: string; url: string }[];
+  units: { sourceUnitKey: string; category: string | null; floor: number | null; bedrooms: number | null; area: number | null; priceAmount: string | null; currency: string | null; status: string; listedStatus: string; confirmedAt: string | null }[];
+};
+/**
+ * Public view of a catalog project's price list: availability as stated in the developer's list (with its date),
+ * prices hidden for sold units. Built from the tenant projection, so internal unit fields never reach it.
+ */
+export function publicCatalogExtras(p: TenantProject): PublicCatalogExtras {
+  const listedAt = p.units.map((u) => u.confirmedAt).filter((d): d is string => !!d).sort().pop() ?? null;
+  return {
+    developer: p.developer, marketCategory: p.marketCategory, constructionStatus: p.constructionStatus, deliveryDate: p.deliveryDate,
+    listedAt, documents: p.documents.slice(0, 20),
+    units: p.units.slice(0, 400).map((u) => {
+      const status = u.status !== "unknown" ? u.status : u.listedStatus;
+      return { key: u.sourceUnitKey, category: u.category, floor: u.floor, bedrooms: u.bedrooms, area: u.area,
+        price: status === "sold" ? null : u.priceAmount, currency: u.currency, status };
+    }),
   };
 }
 

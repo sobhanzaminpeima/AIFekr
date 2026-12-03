@@ -147,8 +147,12 @@ export async function adoptCatalogProject(scope: { workspaceUserId: string; busi
   const p = (await tenantCatalog(scope.businessId, now)).find((x) => x.id === projectId);
   if (!p) return { ok: false as const, code: "not_found" };
   const title = `${p.name} — ${p.developer}`.slice(0, 200);
-  const existing = await prisma.property.findFirst({ where: { userId: scope.workspaceUserId, businessId: scope.businessId, title } });
-  if (existing) return { ok: true as const, propertyId: existing.id, existed: true };
+  const existing = await prisma.property.findFirst({ where: { userId: scope.workspaceUserId, businessId: scope.businessId, OR: [{ catalogProjectId: p.id }, { title }] } });
+  if (existing) {
+    // Copies made before the link existed get it now, so their public page can show the price list.
+    if (!existing.catalogProjectId) await prisma.property.update({ where: { id: existing.id }, data: { catalogProjectId: p.id } });
+    return { ok: true as const, propertyId: existing.id, existed: true };
+  }
   const priced = p.units
     .filter((u) => (u.status === "available" || u.listedStatus === "available") && u.priceAmount && u.currency && PROPERTY_CURRENCIES.includes(u.currency))
     .sort((a, b) => Number(a.priceAmount) - Number(b.priceAmount));
@@ -158,7 +162,7 @@ export async function adoptCatalogProject(scope: { workspaceUserId: string; busi
   const sold = p.units.length > 0 && p.units.every((u) => u.status === "sold");
   const property = await prisma.property.create({
     data: {
-      userId: scope.workspaceUserId, businessId: scope.businessId, title,
+      userId: scope.workspaceUserId, businessId: scope.businessId, title, catalogProjectId: p.id,
       listingType: p.marketCategory === "rental" ? "rent" : "sell",
       marketCategory: p.marketCategory, propertyType: villas > p.units.length / 2 ? "villa" : "apartment",
       price: cheapest ? BigInt(Math.round(Number(cheapest.priceAmount))) : BigInt(0),

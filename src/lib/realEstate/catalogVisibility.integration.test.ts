@@ -53,7 +53,7 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("catalog visibility and
     const r = await adoptCatalogProject(scope, open.id);
     expect(r.ok && !r.existed).toBe(true);
     const prop = await prisma.property.findFirstOrThrow({ where: { id: r.ok ? r.propertyId : "" } });
-    expect(prop).toMatchObject({ businessId: biz, listingType: "sell", marketCategory: "off_plan", currency: "GBP", price: 250000n, bedrooms: 2, areaSqm: 90, status: "available" });
+    expect(prop).toMatchObject({ catalogProjectId: open.id, businessId: biz, listingType: "sell", marketCategory: "off_plan", currency: "GBP", price: 250000n, bedrooms: 2, areaSqm: 90, status: "available" });
     expect(JSON.parse(prop.images!)).toEqual(["https://cdn.test/a.jpg"]);
     const again = await adoptCatalogProject(scope, open.id);
     expect(again.ok && again.existed && again.propertyId === prop.id).toBe(true);

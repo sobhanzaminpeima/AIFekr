@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashToken, isPublicListing, isTokenShape, newShareToken, projectPublicProperty, shareLinkState, validateLeadForm, validateSlug } from "./publicSite";
+import { hashToken, isPublicListing, isTokenShape, newShareToken, projectPublicProperty, shareLinkState, validateLeadForm, validateSlug, publicCatalogExtras } from "./publicSite";
 
 const prop = { id: "p1", title: "Synthetic flat", listingType: "sell", propertyType: "apartment", price: 150000n, currency: "EUR", city: "Kyrenia", bedrooms: 2, bathrooms: 1, areaSqm: 90, description: "Nice", images: '["https://cdn.test/a.jpg","javascript:alert(1)","http://insecure/x.jpg"]', status: "available", lifecycle: "published", updatedAt: new Date("2026-12-01T00:00:00Z") };
 
@@ -56,5 +56,17 @@ describe("lead form", () => {
     expect(validateLeadForm({ ...ok, phone: "" }, "v1")).toEqual({ ok: false, code: "contact_required" });
     expect(validateLeadForm({ ...ok, phone: "abc" }, "v1")).toEqual({ ok: false, code: "invalid_phone" });
     expect(validateLeadForm({ ...ok, name: "x" }, "v1")).toEqual({ ok: false, code: "name_required" });
+  });
+});
+
+describe("publicCatalogExtras", () => {
+  const unit = (k: string, status: string, listedStatus: string, price: string | null, confirmedAt: string | null) =>
+    ({ sourceUnitKey: k, category: "apartment", floor: 1, bedrooms: 2, area: 90, priceAmount: price, currency: "GBP", status, listedStatus, confirmedAt, secret: "x" });
+  it("shows the price-list status with its date, hides sold prices and internal fields", () => {
+    const x = publicCatalogExtras({ developer: "Dev", marketCategory: "off_plan", constructionStatus: null, deliveryDate: null, documents: [{ name: "Price list", url: "https://cdn/p.pdf" }],
+      units: [unit("A1", "unknown", "available", "200000", "2026-12-01T00:00:00.000Z"), unit("A2", "sold", "sold", "150000", "2026-12-02T00:00:00.000Z"), unit("A3", "reserved", "reserved", "180000", null)] });
+    expect(x.listedAt).toBe("2026-12-02T00:00:00.000Z");
+    expect(x.units.map((u) => [u.key, u.status, u.price])).toEqual([["A1", "available", "200000"], ["A2", "sold", null], ["A3", "reserved", "180000"]]);
+    expect(Object.keys(x.units[0]).sort()).toEqual(["area", "bedrooms", "category", "currency", "floor", "key", "price", "status"]);
   });
 });

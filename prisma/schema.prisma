@@ -2933,6 +2933,9 @@ model Property {
   lifecycle               String    @default("published") // draft | review | published | archived (separate from availability)
   /// off_plan | new_build | resale | rental. Null = not set (legacy rows).
   marketCategory          String?
+  /// Developer-catalog project this listing was copied from ("add to my properties"). Plain id, no FK:
+  /// the public page shows that project's price list only while it stays approved and visible to the business.
+  catalogProjectId        String?
   priceRevisions          PropertyPriceRevision[]
   /// Owner-representation terms (Section 1, item 2) — deliberately kept on
   /// Property rather than on CrmContact, since a single owner contact can
