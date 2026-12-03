@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { businessFilter, resolveCrmWorkspace, type CrmWorkspace } from "@/lib/crm/workspace";
 import { PREVIEW_SECONDS, type ConnectScope } from "./config";
 import type { ConnectIdentity } from "./oauth";
+import { INSIGHT_TOOLS } from "./tools-insights";
 
 export class ToolError extends Error {
   constructor(public code: string, message: string, public retryable = false) { super(message); }
@@ -216,7 +217,7 @@ const compare: ToolDef = {
   },
 };
 
-export const TOOLS: ToolDef[] = [getProfile, crmOverview, listLeads, followups, previewTasks, createTasks, searchProps, propertySummary, compare];
+export const TOOLS: ToolDef[] = [getProfile, crmOverview, listLeads, followups, previewTasks, createTasks, searchProps, propertySummary, compare, ...(INSIGHT_TOOLS as ToolDef[])];
 
 function disabledTools(): Set<string> {
   return new Set((process.env.CONNECT_DISABLED_TOOLS || "").split(",").map((s) => s.trim()).filter(Boolean));

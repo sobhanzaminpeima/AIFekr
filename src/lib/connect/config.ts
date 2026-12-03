@@ -6,10 +6,15 @@ export const CONNECT_SCOPES = {
   "crm:read": { fa: "خواندن آمار، سرنخ‌ها و پیگیری‌های CRM", en: "Read CRM metrics, leads and follow-ups" },
   "crm:tasks:write": { fa: "ساخت تسک پیگیری بعد از تأیید شما", en: "Create follow-up tasks after you confirm" },
   "realestate:read": { fa: "خواندن ملک‌های پرتفوی شما", en: "Read the properties in your portfolio" },
+  "accounting:read": { fa: "خواندن خلاصهٔ فاکتورها و هزینه‌ها", en: "Read invoice and expense summaries" },
+  "seo:read": { fa: "خواندن وضعیت سئو و رتبهٔ سایت‌های شما", en: "Read SEO status and rankings of your sites" },
+  "social:read": { fa: "خواندن گزارش شبکه‌های اجتماعی و کمپین‌های کامنت‌به‌دایرکت", en: "Read social and comment-to-DM campaign reports" },
+  "student:read": { fa: "خواندن خلاصهٔ درس، امتحان و تکلیف‌های خودتان", en: "Read your own courses, exams and assignments summary" },
+  "fitness:read": { fa: "خواندن خلاصهٔ تمرین‌های خودتان (بدون اندازه‌گیری بدنی یا یادداشت سلامت)", en: "Read your own training summary (no body measurements or health notes)" },
 } as const;
 export type ConnectScope = keyof typeof CONNECT_SCOPES;
 export const ALL_SCOPES = Object.keys(CONNECT_SCOPES) as ConnectScope[];
-export const DEFAULT_SCOPES: ConnectScope[] = ["account:read", "crm:read", "realestate:read"];
+export const DEFAULT_SCOPES: ConnectScope[] = ["account:read", "crm:read", "realestate:read", "accounting:read", "seo:read", "social:read", "student:read", "fitness:read"];
 
 export const ACCESS_TOKEN_SECONDS = 15 * 60;
 export const REFRESH_TOKEN_DAYS = 60;

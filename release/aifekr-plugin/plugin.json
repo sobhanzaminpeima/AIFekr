@@ -54,7 +54,7 @@
         },
         "demo_recording_url": "OWNER_ACTION_REQUIRED"
       },
-      "publication": { "countries": [], "release_notes": "First release: CRM and property read tools, follow-up task creation with preview and approval." }
+      "publication": { "countries": [], "release_notes": "First release: business health check, CRM, sales funnel, agenda, finance, SEO, social, property matching, student and fitness summaries (read-only), follow-up task creation with preview and approval, and links to credit-based features on the AIFekr website." }
     }
   }
 }

@@ -217,6 +217,50 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION === "1")("AIFekr Connect (OAuth 
     expect((await call(access, "no_such_tool", {})).error.code).toBe("disabled");
   });
 
+  it("insight tools: business health, finance, student and fitness are tenant-scoped and expose no private fields", async () => {
+    const inv = await prisma.crmInvoice.create({ data: { userId: A.u.id, businessId: A.biz.id, contactId: aContact, invoiceNumber: `SYN-${randomUUID()}`, status: "sent", dueDate: new Date(Date.now() - 5 * 86400000), total: 900, currency: "GBP" } });
+    const course = await prisma.studentCourse.create({ data: { userId: A.u.id, name: "Syn Algebra" } });
+    await prisma.studentExam.create({ data: { userId: A.u.id, courseId: course.id, title: "Syn Midterm", examAt: new Date(Date.now() + 3 * 86400000) } });
+    await prisma.fitnessProfile.upsert({ where: { userId: A.u.id }, create: { userId: A.u.id, age: 30, weightKg: 71.5, goal: "STRENGTH", limitations: "SYN-KNEE-INJURY", allergens: "SYN-PEANUT", consentAt: new Date() }, update: {} });
+    const a = await connect(A.u.id, "account:read crm:read accounting:read student:read fitness:read realestate:read");
+    const h = await call(a.access, "get_business_health", { days: 30 });
+    expect(h.score).toBeLessThan(100);
+    expect(h.findings.map((f: { id: string }) => f.id)).toEqual(expect.arrayContaining(["unanswered_leads", "overdue_invoices"]));
+    expect(JSON.stringify(h)).not.toContain("+90000000001");
+    const fin = await call(a.access, "get_financial_summary", {});
+    expect(fin.overdue).toHaveLength(1);
+    expect(fin.overdue[0].total).toBe(900);
+    const st = await call(a.access, "get_student_overview", {});
+    expect(st.upcoming_exams.map((e: { title: string }) => e.title)).toEqual(["Syn Midterm"]);
+    const fit = await call(a.access, "get_fitness_overview", {});
+    expect(fit.profile.goal).toBe("STRENGTH");
+    const fs = JSON.stringify(fit);
+    for (const secret of ["SYN-KNEE-INJURY", "SYN-PEANUT", "71.5"]) expect(fs).not.toContain(secret);
+    const m = await call(a.access, "match_properties_to_client", { max_price: "300000", min_bedrooms: 3, city: "Kyrenia" });
+    expect(m.matches[0].criteria_missed).toEqual([]);
+    const b = await connect(B.u.id, "account:read crm:read accounting:read student:read fitness:read");
+    expect((await call(b.access, "get_financial_summary", {})).overdue).toHaveLength(0);
+    expect((await call(b.access, "get_student_overview", {})).upcoming_exams).toHaveLength(0);
+    expect((await call(b.access, "get_fitness_overview", {})).profile).toBeNull();
+    const narrow = await connect(A.u.id, "account:read crm:read");
+    expect((await call(narrow.access, "get_financial_summary", {})).error.code).toBe("scope_denied");
+    expect((await call(narrow.access, "get_student_overview", {})).error.code).toBe("scope_denied");
+    await prisma.crmInvoice.delete({ where: { id: inv.id } });
+    await prisma.studentExam.deleteMany({ where: { userId: A.u.id } });
+    await prisma.studentCourse.delete({ where: { id: course.id } });
+    await prisma.fitnessProfile.delete({ where: { userId: A.u.id } });
+  });
+
+  it("credit-based features are never run from here: the link tool sends the user to the site", async () => {
+    const { access } = await connect(A.u.id);
+    const r = await call(access, "get_aifekr_feature_link", { feature: "voice_studio" });
+    expect(r.url).toBe(`${ISS}/voice-studio`);
+    expect(r.requires_aifekr_credits).toBe(true);
+    expect(r.runs_from_this_connection).toBe(false);
+    expect(r.tell_the_user.fa).toContain("اعتبار");
+    expect((await call(access, "get_aifekr_feature_link", { feature: "nope" })).error.code).toBe("invalid");
+  });
+
   it("refresh tokens rotate; replaying an old one revokes the whole grant", async () => {
     const c = await connect(A.u.id);
     const r1 = await (await exchange({ grant_type: "refresh_token", refresh_token: c.refresh, client_id: c.clientId })).json();
