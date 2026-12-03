@@ -116,18 +116,64 @@ export type SearchHit = { href: string; label: string; score: number };
  * "از جزوه‌ام آزمون بساز"). Every query word that appears in a destination's
  * name or keywords scores; names weigh more. Returns only real routes.
  */
+/**
+ * Exact tabs inside modules, so a search lands on the page the user means ("فاکتور" -> CRM sales invoices,
+ * "کامنت به دایرکت" -> the Instagram comment-to-DM form), not just on the module. Labels carry the module name.
+ * [href, fa, en, keywords]. de/tr fall back to the English label.
+ */
+const DEEP: [string, string, string, string][] = [
+  ["/crm?tab=contacts", "مشتریان و مخاطبان · CRM", "Customers & contacts · CRM", "مشتری مشتریان مخاطب مخاطبان ثبت مشتری مدیریت مشتری customer customers contact contacts add customer"],
+  ["/crm?tab=invoices", "فاکتورهای فروش · CRM", "Sales invoices · CRM", "فاکتور فاکتورها فاکتور فروش صورتحساب پیش فاکتور invoice invoices bill"],
+  ["/crm?tab=products", "محصولات · CRM", "Products · CRM", "محصول محصولات کالا خدمات product products"],
+  ["/crm?tab=contracts", "قراردادها · CRM", "Contracts · CRM", "قرارداد قراردادها contract contracts"],
+  ["/crm?tab=projects", "پروژه‌ها · CRM", "Projects · CRM", "پروژه پروژه‌ها project projects"],
+  ["/crm?tab=calendar", "تقویم تیم · CRM", "Team calendar · CRM", "تقویم جلسه قرار calendar meeting appointment"],
+  ["/crm?tab=analytics", "تحلیل فروش · CRM", "Sales analytics · CRM", "تحلیل فروش گزارش فروش sales analytics report"],
+  ["/crm?tab=agent", "دستیار فروش AI · CRM", "AI sales assistant · CRM", "دستیار فروش sales assistant ai agent"],
+  ["/crm?tab=automation", "اتوماسیون · CRM", "Automation · CRM", "اتوماسیون خودکار قانون automation rules"],
+  ["/crm?tab=properties", "ملک‌ها · CRM", "Properties · CRM", "ملک ملک‌ها املاک آپارتمان ویلا property properties listing"],
+  ["/crm?tab=smart-import", "ورود هوشمند لیست قیمت · CRM", "Smart price-list import · CRM", "لیست قیمت ورود هوشمند price list import"],
+  ["/accounting?tab=journal", "اسناد و آرتیکل‌ها · حسابداری", "Journal entries · Accounting", "سند سند حسابداری آرتیکل ثبت سند journal entry"],
+  ["/accounting?tab=expenses", "ثبت هزینه و تأمین‌کنندگان · حسابداری", "Expenses & suppliers · Accounting", "هزینه هزینه‌ها خرج تأمین کننده expense expenses supplier"],
+  ["/accounting?tab=bank", "بانک و تطبیق · حسابداری", "Bank & reconciliation · Accounting", "بانک تطبیق bank reconciliation"],
+  ["/accounting?tab=payroll", "حقوق و دستمزد · حسابداری", "Payroll · Accounting", "حقوق دستمزد payroll salary"],
+  ["/accounting?tab=tax", "مالیات و ارزش افزوده · حسابداری", "Tax & VAT · Accounting", "مالیات ارزش افزوده tax vat"],
+  ["/accounting?tab=accounts", "دفتر حساب‌ها · حسابداری", "Chart of accounts · Accounting", "دفتر حساب ledger accounts"],
+  ["/payments", "پرداخت‌های حساب AIFekr", "AIFekr account payments", "پرداخت رسید پرداخت‌های حساب payment receipt"],
+  ["/seo?tab=url", "بررسی سایت · سئو", "Check a website · SEO", "بررسی سایت بررسی نشانی اسکن سایت audit site check website"],
+  ["/seo?tab=keyword", "پژوهش کلیدواژه · سئو", "Keyword research · SEO", "کلیدواژه کلمه کلیدی keyword"],
+  ["/seo?tab=content", "نویسنده محتوا · سئو", "Content writer · SEO", "نوشتن مقاله محتوا article writer"],
+  ["/seo?tab=rankings", "پایش رتبه · سئو", "Rank tracking · SEO", "رتبه پایش rank ranking"],
+  ["/seo?tab=backlinks", "بک‌لینک‌ها · سئو", "Backlinks · SEO", "بک لینک backlink backlinks"],
+  ["/seo?tab=wordpress", "اتصال وردپرس · سئو", "WordPress connection · SEO", "وردپرس wordpress"],
+  ["/social?tab=content", "ساخت محتوا · شبکه‌های اجتماعی", "Content studio · Social", "ساخت پست کپشن محتوا اینستاگرام post caption instagram post"],
+  ["/social?tab=calendar", "تقویم محتوا · شبکه‌های اجتماعی", "Content calendar · Social", "تقویم محتوا برنامه انتشار content calendar schedule"],
+  ["/social?tab=queue", "صف انتشار · شبکه‌های اجتماعی", "Publishing queue · Social", "صف انتشار queue"],
+  ["/social?tab=messages", "صندوق پیام · شبکه‌های اجتماعی", "Inbox · Social", "پیام دایرکت صندوق inbox messages dm"],
+  ["/social?tab=campaigns", "کامنت به دایرکت · شبکه‌های اجتماعی", "Comment to DM · Social", "کامنت به دایرکت کامنت دایرکت کمپین comment to dm comment dm campaign"],
+  ["/social?tab=direct-rules", "پاسخ خودکار دایرکت · شبکه‌های اجتماعی", "DM auto-reply · Social", "پاسخ خودکار دایرکت auto reply dm"],
+  ["/social?tab=connections", "اتصال اینستاگرام · شبکه‌های اجتماعی", "Connect Instagram · Social", "اتصال اینستاگرام وبهوک connect instagram webhook"],
+];
+
 export function searchDestinations(query: string, lang: "fa" | "en" | "de" | "tr", limit = 8): SearchHit[] {
   const words = normalize(query).split(" ").filter(w => w.length > 1);
   if (!words.length) return [];
+  const phrase = normalize(query);
   const col = { fa: 1, en: 2, de: 3, tr: 4 }[lang] as 1 | 2 | 3 | 4;
-  return destinations.map(d => {
-    const name = normalize(d.slice(1).join(" ")).split(" "), keys = normalize(SEARCH_KEYWORDS[d[0]] ?? "").split(" ");
+  const scoreOf = (nameText: string, keyText: string) => {
+    const name = normalize(nameText).split(" "), keys = normalize(keyText).split(" ");
     let score = 0;
     // Whole words score; a prefix ("plan" in "planner") only counts a little, so it cannot outrank an exact goal word.
     for (const w of words) {
       score += name.includes(w) ? 3 : w.length > 3 && name.some(n => n.startsWith(w)) ? 1 : 0;
       score += keys.includes(w) ? 2 : w.length > 3 && keys.some(k => k.startsWith(w)) ? 1 : 0;
     }
-    return { href: d[0] as string, label: d[col] as string, score };
-  }).filter(h => h.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+    // The whole phrase inside a name/keywords ("کامنت به دایرکت") beats scattered word matches.
+    if (words.length > 1 && (` ${normalize(nameText)} `.includes(` ${phrase} `) || ` ${normalize(keyText)} `.includes(` ${phrase} `))) score += 4 * words.length;
+    return score;
+  };
+  const top = destinations.map(d => ({ href: d[0] as string, label: d[col] as string, score: scoreOf(d.slice(1).join(" "), SEARCH_KEYWORDS[d[0]] ?? "") }));
+  // A precise tab gets a small edge over its parent module for the same words.
+  const deep = DEEP.map(([href, fa, en, keys]) => ({ href, label: lang === "fa" ? fa : en, score: ((b) => (b > 0 ? b + 3 : 0))(scoreOf("", `${fa} ${en} ${keys}`)) }));
+  return [...deep, ...top].filter(h => h.score > 1).sort((a, b) => b.score - a.score).slice(0, limit);
 }
