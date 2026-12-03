@@ -71,3 +71,32 @@ export async function recordPriceChange(tx: Tx, input: RecordInput): Promise<num
   });
   return written + 1;
 }
+
+export type RevisionRow = { id: string; propertyId: string; price: bigint | null; currency: string | null; observedAt: Date; createdAt: Date; sourceRef: string | null };
+export type PriceChangeEvent = { revisionId: string; propertyId: string; from: { price: bigint; currency: string }; to: { price: bigint; currency: string }; observedAt: Date };
+
+/**
+ * For each property, the latest revision observed in [from, to) whose price or currency differs from the
+ * revision just before it (availability-only changes and baselines are not price changes). Unknown prices
+ * (null) on either side are never reported. A property whose newest price change is at/after `to` (still
+ * settling) is skipped. Rows may come in any order.
+ */
+export function latestPriceChanges(rows: RevisionRow[], from: Date, to: Date): PriceChangeEvent[] {
+  const byProperty = new Map<string, RevisionRow[]>();
+  for (const r of rows) byProperty.set(r.propertyId, [...(byProperty.get(r.propertyId) ?? []), r]);
+  const out: PriceChangeEvent[] = [];
+  for (const list of byProperty.values()) {
+    list.sort((a, b) => a.observedAt.getTime() - b.observedAt.getTime() || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+    for (let i = list.length - 1; i > 0; i--) {
+      const cur = list[i], prev = list[i - 1];
+      if (cur.sourceRef === "baseline" || cur.price === null || prev.price === null || !cur.currency || !prev.currency) continue;
+      if (cur.price === prev.price && cur.currency === prev.currency) continue;
+      // A newer price change still inside the settle delay: wait and report only the final price later.
+      if (cur.observedAt >= to) break;
+      if (cur.observedAt < from) break;
+      out.push({ revisionId: cur.id, propertyId: cur.propertyId, from: { price: prev.price, currency: prev.currency }, to: { price: cur.price, currency: cur.currency }, observedAt: cur.observedAt });
+      break;
+    }
+  }
+  return out;
+}

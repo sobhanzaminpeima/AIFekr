@@ -6,12 +6,15 @@
  */
 import { prisma } from "@/lib/db/prisma";
 import { isRealEstateFlagEnabled } from "./flags";
+import { latestPriceChanges } from "./priceHistory";
 
 export const RE_TEMPLATES = {
   "re.viewing_followup": { unit: "hours", def: 24, min: 1, max: 720 },
   "re.lead_first_contact": { unit: "hours", def: 4, min: 1, max: 720 },
   "re.stale_listing": { unit: "days", def: 30, min: 7, max: 365 },
   "re.deal_no_activity": { unit: "days", def: 7, min: 1, max: 365 },
+  // Waits `delay` hours after a price edit (time to fix a typo) and only looks back 7 days past that.
+  "re.price_changed": { unit: "hours", def: 2, min: 1, max: 72 },
 } as const;
 export type ReTemplate = keyof typeof RE_TEMPLATES;
 
@@ -32,6 +35,9 @@ export function delayMs(t: ReTemplate, delay: number) {
 }
 
 const FOLLOWUP_DRAFT = "سلام، ممنون که برای بازدید وقت گذاشتید. نظرتان درباره ملک چه بود؟ اگر سؤالی دارید یا ملک مشابه دیگری می‌خواهید ببینید، خوشحال می‌شوم کمک کنم.";
+
+const fmtPrice = (p: bigint, c: string) => `${p.toLocaleString("en-US")} ${c}`;
+const PRICE_DRAFT = (title: string) => `سلام، قیمت ملک «${title}» که به آن علاقه داشتید به‌روز شد. اگر مایلید جزئیات جدید را بفرستم یا بازدید هماهنگ کنیم، خبرم کنید.`;
 
 interface Subject { id: string; contactId: string | null; title: string; draft?: string }
 
@@ -65,6 +71,29 @@ async function subjectsFor(rule: { trigger: string; userId: string; businessId: 
         select: { id: true, title: true, contactId: true }, take: 200,
       });
       return rows.map((r) => ({ id: r.id, contactId: r.contactId, title: `پیگیری معامله «${r.title}»` }));
+    }
+    case "re.price_changed": {
+      // Subject = the price revision, so every later price change gets its own task; only listings still on the market.
+      const from = new Date(cutoff.getTime() - 7 * 86_400_000);
+      const recent = await prisma.propertyPriceRevision.findMany({
+        where: { observedAt: { gte: from, lt: cutoff }, property: { ...scope, lifecycle: "published", status: { in: ["available", "pending"] } } },
+        select: { propertyId: true }, distinct: ["propertyId"], take: 200,
+      });
+      if (!recent.length) return [];
+      const ids = recent.map((r) => r.propertyId);
+      const [rows, props] = await Promise.all([
+        prisma.propertyPriceRevision.findMany({
+          where: { propertyId: { in: ids } },
+          select: { id: true, propertyId: true, price: true, currency: true, observedAt: true, createdAt: true, sourceRef: true },
+        }),
+        prisma.property.findMany({ where: { id: { in: ids }, ...scope }, select: { id: true, title: true } }),
+      ]);
+      const titles = new Map(props.map((p) => [p.id, p.title]));
+      return latestPriceChanges(rows, from, cutoff).filter((e) => titles.has(e.propertyId)).map((e) => {
+        const title = titles.get(e.propertyId)!;
+        const dir = e.from.currency === e.to.currency ? (e.to.price < e.from.price ? "کاهش" : "افزایش") : "تغییر";
+        return { id: e.revisionId, contactId: null, title: `${dir} قیمت «${title}»: ${fmtPrice(e.from.price, e.from.currency)} → ${fmtPrice(e.to.price, e.to.currency)} — به لیدهای علاقه‌مند خبر دهید`, draft: PRICE_DRAFT(title) };
+      });
     }
     default:
       return [];
