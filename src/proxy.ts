@@ -32,6 +32,8 @@ const RULES: Array<{ prefix: string; limit: number; windowMs: number }> = [
   { prefix: "/api/growth", limit: 40, windowMs: 60 * 1000 },
   // AIFekr Live live mode streams the microphone in ~250 ms chunks (lib/live/realtime.ts).
   { prefix: "/api/live/realtime/audio", limit: 600, windowMs: 60 * 1000 },
+  // AIFekr Connect: ChatGPT calls arrive from shared OpenAI egress IPs; per-connection limits are enforced in lib/connect/mcp.ts.
+  { prefix: "/api/connect", limit: 1200, windowMs: 60 * 1000 },
   { prefix: "/api", limit: 120, windowMs: 60 * 1000 },
 ];
 

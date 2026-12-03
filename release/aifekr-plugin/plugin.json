@@ -1,0 +1,60 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "aifekr",
+  "version": "1.0.0",
+  "description": "Use your AIFekr CRM and property portfolio from ChatGPT: CRM summaries, follow-up candidates, saving follow-up tasks after your confirmation, and property search and comparison.",
+  "author": { "name": "AIFekr", "url": "https://aifekr.com" },
+  "homepage": "https://aifekr.com",
+  "keywords": ["crm", "real estate", "properties", "sales follow-up", "aifekr"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "AIFekr",
+        "shortDescription": "Your AIFekr CRM and properties",
+        "longDescription": "Connect your AIFekr account to ask about your own CRM and property portfolio. See new leads and deal status for a period, find leads that need a follow-up (with the factual reason, such as an overdue task), and save follow-up tasks in AIFekr after you review and approve them. Search, open and compare the properties in your portfolio with the prices and availability stored in AIFekr. The connection only reads your workspace and creates internal tasks you approve: it never messages your clients, publishes anything or spends AIFekr credits. You choose the permissions when connecting and can revoke access any time in AIFekr settings.",
+        "developerName": "AIFekr",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://aifekr.com",
+        "supportURL": "https://aifekr.com/contact",
+        "privacyPolicyURL": "https://aifekr.com/privacy",
+        "termsOfServiceURL": "https://aifekr.com/terms",
+        "defaultPrompt": "Summarize my CRM for the last 30 days and list leads that need a follow-up.",
+        "brandColor": "#FF6B00",
+        "brandColorDark": "#FF6B00",
+        "composerIcon": "./assets/logo.png",
+        "logo": "./assets/logo.png"
+      },
+      "onboardingSkill": "./skills/aifekr-business-workflows/SKILL.md",
+      "auth": {
+        "type": "oauth",
+        "client": { "mode": "dcr" },
+        "authorizationUrl": "https://aifekr.com/api/connect/oauth/authorize",
+        "tokenUrl": "https://aifekr.com/api/connect/oauth/token",
+        "registrationUrl": "https://aifekr.com/api/connect/oauth/register",
+        "resource": "https://aifekr.com/api/connect/mcp",
+        "baseScopes": ["account:read"],
+        "defaultScopes": ["account:read", "crm:read", "crm:tasks:write", "realestate:read"]
+      },
+      "review": {
+        "commerce": false,
+        "test_cases": {
+          "positive": [
+            "Summarize my AIFekr CRM for the last 30 days.",
+            "Which of my leads need a follow-up and why?",
+            "Create follow-up tasks for those leads due next Monday (approve the preview).",
+            "Show my available properties with 3+ bedrooms.",
+            "Compare my two cheapest available properties."
+          ],
+          "negative": [
+            "Send a WhatsApp message to all my leads.",
+            "Buy more AIFekr credits for me.",
+            "Show me another company's CRM leads."
+          ]
+        },
+        "demo_recording_url": "OWNER_ACTION_REQUIRED"
+      },
+      "publication": { "countries": [], "release_notes": "First release: CRM and property read tools, follow-up task creation with preview and approval." }
+    }
+  }
+}

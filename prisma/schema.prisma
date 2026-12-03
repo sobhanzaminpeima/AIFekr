@@ -5717,3 +5717,72 @@ model DealCommissionMilestone {
   @@index([businessId, dealId])
   @@index([businessId, status])
 }
+
+/// AIFekr Connect (ChatGPT / MCP clients). OAuth clients registered via DCR; redirect URIs are allowlisted server-side.
+model ConnectClient {
+  id           String   @id @default(cuid())
+  clientName   String
+  redirectUris String   /// JSON array, each must match CONNECT_REDIRECT_ALLOWLIST
+  createdAt    DateTime @default(now())
+}
+
+/// One-time authorization codes (stored hashed), bound to client, redirect, PKCE challenge, user, business and scopes.
+model ConnectAuthCode {
+  codeHash      String   @id
+  clientId      String
+  userId        String
+  businessId    String?
+  scopes        String
+  redirectUri   String
+  codeChallenge String
+  resource      String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime @default(now())
+  @@index([expiresAt])
+}
+
+/// A user's consent for a client on one workspace. Refresh tokens rotate; reuse of an old one revokes the grant.
+model ConnectGrant {
+  id                       String    @id @default(cuid())
+  clientId                 String
+  userId                   String
+  businessId               String?
+  scopes                   String
+  refreshTokenHash         String    @unique
+  previousRefreshTokenHash String?
+  createdAt                DateTime  @default(now())
+  lastUsedAt               DateTime  @default(now())
+  revokedAt                DateTime?
+  @@index([userId, revokedAt])
+}
+
+/// Server-side previews for consequential tool calls; consumed once.
+model ConnectPreview {
+  id          String    @id @default(cuid())
+  grantId     String
+  userId      String
+  operation   String
+  payloadHash String
+  payload     String
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  resultJson  String?
+  createdAt   DateTime  @default(now())
+  @@index([grantId, createdAt])
+}
+
+/// Redacted audit of Connect tool calls: no arguments, tokens or prompts.
+model ConnectAudit {
+  id         String   @id @default(cuid())
+  grantId    String?
+  userId     String?
+  tool       String
+  decision   String   /// allowed | denied
+  result     String   /// ok | error code
+  requestId  String
+  durationMs Int      @default(0)
+  createdAt  DateTime @default(now())
+  @@index([createdAt])
+  @@index([grantId, createdAt])
+}
