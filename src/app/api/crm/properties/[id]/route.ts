@@ -7,6 +7,7 @@ import { resolveCrmWorkspace, hasCrmAccess, businessFilter } from "@/lib/crm/wor
 import { isModuleEnabled } from "@/lib/industry/moduleAccess";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
+import { recordPriceChange } from "@/lib/realEstate/priceHistory";
 
 const MARKET_CATEGORIES = ["off_plan", "new_build", "resale", "rental"];
 
@@ -59,7 +60,9 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     }
   }
 
-  const property = await prisma.property.update({
+  // Price/currency/availability edits append a PropertyPriceRevision in the same transaction.
+  const property = await prisma.$transaction(async (tx) => {
+  const updated = await tx.property.update({
     where: { id: params.id },
     data: {
       title: title !== undefined ? title.trim() : undefined,
@@ -95,6 +98,13 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       representationEndDate: representationEndDate !== undefined ? (representationEndDate ? new Date(representationEndDate) : null) : undefined,
       agreedCommissionRate: agreedCommissionRate !== undefined ? (agreedCommissionRate != null ? Number(agreedCommissionRate) : null) : undefined,
     },
+  });
+  await recordPriceChange(tx, {
+    propertyId: updated.id, businessId: updated.businessId, actorId: user.id, source: "manual",
+    before: { price: existing.price, currency: existing.currency, status: existing.status, updatedAt: existing.updatedAt },
+    after: { price: updated.price, currency: updated.currency, status: updated.status },
+  });
+  return updated;
   });
 
   return NextResponse.json({ property: serialize(property), bookingLinkWarning });
