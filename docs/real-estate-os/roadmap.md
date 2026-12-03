@@ -75,6 +75,9 @@ canonical message model; Sales Agent draft/approval modes. WhatsApp **externally
 
 ## P4 — broker network, custom domains (separate flags, off)
 ## P5 — regression, security, load, migration rehearsal, staged rollout
+| Item | Status |
+|---|---|
+| Regression run of `src/lib/realEstate` (full, sequential, integration on) | implemented-not-verified — 2026-12-03 17:15: `RUN_BANK_INTEGRATION=1 DATABASE_URL=file:./vitest.db npx vitest run src/lib/realEstate --no-file-parallelism` → 122/123; the one failure (`inbox.integration.test.ts` outbox no_handler → dead after 5 attempts) is timing-flaky under the full run (same pre-existing backoff flake logged 2026-12-03 14:40) and passes 2/2 in isolation, twice; backend tsc only known uploadRouting.test.ts error. Load test, security review, migration rehearsal and staged rollout: not done (need owner/server) |
 
 ## Operator steps required (cannot be done by code)
 - Google Cloud OAuth client + Drive scopes + verification.
