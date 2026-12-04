@@ -3045,6 +3045,23 @@ model PropertyBooking {
   /// confirmed | cancelled
   status     String   @default("confirmed")
   notes      String?
+  /// Money for this stay, in `currency` (falls back to the property's currency). All optional:
+  /// without them the owner statement estimates income as nights x the property's nightly price.
+  /// grossAmount = accommodation charged to the guest, excluding cleaning fee and taxes.
+  grossAmount     Float?
+  /// The platform's commission/service fee (Airbnb, Booking.com...), an expense of the stay.
+  platformFee     Float?
+  /// Cleaning fee charged to the guest (income); the cleaning cost itself is an expense record.
+  cleaningFee     Float?
+  /// Occupancy/tourist tax collected for the authorities: passed through, never owner income.
+  taxAmount       Float?
+  /// Security deposit held for the guest: a liability until returned, never income.
+  securityDeposit Float?
+  /// What the platform actually paid out, when known.
+  payoutAmount    Float?
+  currency        String?
+  /// The platform's confirmation code; lets a re-imported payout file update instead of duplicate.
+  externalRef     String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -3057,6 +3074,8 @@ model PropertyBooking {
   @@index([contactId])
   @@index([checkIn])
   @@index([checkOut])
+
+  @@unique([propertyId, externalRef])
 }
 
 /// One row per phone call handled by a VoiceAgent, populated from Vapi's
