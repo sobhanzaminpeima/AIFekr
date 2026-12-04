@@ -29,8 +29,12 @@ export async function POST(req: NextRequest) {
   const { userId } = await req.json().catch(() => ({}));
   if (!userId) return NextResponse.json({ error: "شناسه کاربر الزامی است" }, { status: 400 });
 
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, role: true } });
   if (!user) return NextResponse.json({ error: "کاربر یافت نشد" }, { status: 404 });
+  // Same rule as other account edits: only a super admin may reset a super admin's password.
+  if (user.role === "SUPER_ADMIN" && admin.role !== "SUPER_ADMIN") {
+    return NextResponse.json({ error: "فقط سوپرادمین می‌تواند رمز این حساب را تغییر دهد", code: "SUPER_ADMIN_REQUIRED" }, { status: 403 });
+  }
 
   const tempPassword = generateTempPassword(user.name || "User");
   await prisma.user.update({
