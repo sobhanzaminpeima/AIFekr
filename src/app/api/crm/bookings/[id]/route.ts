@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { readGuestFields } from "@/lib/realEstate/bookingInput";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
@@ -31,6 +32,8 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const body = await req.json();
   const { checkIn, checkOut, status, guestName, notes } = body;
   const money = readBookingMoney(body);
+  const guest = readGuestFields(body);
+  if (!guest.ok) return NextResponse.json({ error: tri(lang, "تعداد مهمان نامعتبر است", "Invalid guest count", "Ungültige Gästeanzahl") }, { status: 400 });
   if (!money.ok) return NextResponse.json({ error: tri(lang, "مبلغ رزرو نامعتبر است", "Invalid booking amount", "Ungültiger Buchungsbetrag"), field: money.field }, { status: 400 });
 
   let checkInDate: Date | undefined;
@@ -49,7 +52,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     const conflict = await prisma.propertyBooking.findFirst({
       where: {
         propertyId: existing.propertyId,
-        status: "confirmed",
+        status: { in: ["confirmed", "blocked"] },
         id: { not: params.id },
         checkIn: { lt: nextCheckOut },
         checkOut: { gt: nextCheckIn },
@@ -73,6 +76,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       guestName: guestName !== undefined ? guestName : undefined,
       notes: notes !== undefined ? notes : undefined,
       ...money.data,
+      ...guest.data,
     },
   }).catch((e: unknown) => e as Error & { code?: string });
   // The same platform confirmation code twice on one property.

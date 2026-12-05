@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { isAllowedIcalUrl } from "@/lib/realEstate/strBookings";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
@@ -71,6 +72,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       nightlyPrice: nightlyPrice !== undefined ? (nightlyPrice != null ? BigInt(Math.round(Number(nightlyPrice))) : null) : undefined,
       currency: currency || undefined,
       bookingLink: bookingLink !== undefined ? resolvedBookingLink : undefined,
+      icalUrl: typeof body.icalUrl === "string" ? (body.icalUrl.trim() && isAllowedIcalUrl(body.icalUrl.trim()) ? body.icalUrl.trim() : null) : undefined,
       address: address !== undefined ? address.trim() : undefined,
       city: city !== undefined ? city : undefined,
       bedrooms: bedrooms !== undefined ? Number(bedrooms) : undefined,

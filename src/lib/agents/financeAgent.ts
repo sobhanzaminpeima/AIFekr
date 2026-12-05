@@ -297,6 +297,11 @@ export interface SuggestedStatementLine {
 /** AccountingAccount.code -> owner-statement category, for expenses already tracked against this property. Unmapped codes fall back to "other" rather than guessing wrong. */
 const EXPENSE_ACCOUNT_CATEGORY: Record<string, SuggestedStatementLine["category"]> = {
   "5300": "utilities",
+  "5310": "utilities",
+  "5320": "utilities",
+  "5400": "consumables",
+  "5410": "maintenance",
+  "5420": "consumables",
 };
 
 function overlapNights(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): number {
