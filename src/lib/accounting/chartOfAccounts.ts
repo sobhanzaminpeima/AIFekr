@@ -26,6 +26,12 @@ const DEFAULT_ACCOUNTS: Array<{ code: string; name: string; nameEn: string; name
   { code: "5100", name: "اجاره دفتر", nameEn: "Office Rent", nameDe: "Büromiete", nameTr: "Ofis Kirası", type: "expense" },
   { code: "5200", name: "تبلیغات و بازاریابی", nameEn: "Advertising & Marketing", nameDe: "Werbung und Marketing", nameTr: "Reklam ve Pazarlama", type: "expense" },
   { code: "5300", name: "قبوض و آب‌وبرق", nameEn: "Utilities", nameDe: "Nebenkosten", nameTr: "Faturalar", type: "expense" },
+  // Short-term rental unit running costs (charged to a property, then to its owner statement)
+  { code: "5310", name: "اینترنت", nameEn: "Internet", nameDe: "Internet", nameTr: "İnternet", type: "expense" },
+  { code: "5320", name: "شارژ ساختمان", nameEn: "Building Service Charge", nameDe: "Hausgeld", nameTr: "Aidat", type: "expense" },
+  { code: "5400", name: "نظافت و لاندری", nameEn: "Cleaning & Laundry", nameDe: "Reinigung & Wäsche", nameTr: "Temizlik ve Çamaşır", type: "expense" },
+  { code: "5410", name: "تعمیرات و نگهداری", nameEn: "Repairs & Maintenance", nameDe: "Reparaturen & Instandhaltung", nameTr: "Onarım ve Bakım", type: "expense" },
+  { code: "5420", name: "اقلام مصرفی مهمان", nameEn: "Guest Consumables", nameDe: "Gästeverbrauchsmaterial", nameTr: "Misafir Sarf Malzemeleri", type: "expense" },
   { code: "5900", name: "سایر هزینه‌های عملیاتی", nameEn: "Other Operating Expenses", nameDe: "Sonstige betriebliche Aufwendungen", nameTr: "Diğer İşletme Giderleri", type: "expense" },
 ];
 

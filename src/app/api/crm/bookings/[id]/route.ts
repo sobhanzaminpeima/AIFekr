@@ -7,6 +7,7 @@ import { resolveCrmWorkspace, hasCrmAccess, businessFilter } from "@/lib/crm/wor
 import { isModuleEnabled } from "@/lib/industry/moduleAccess";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
+import { readBookingMoney } from "@/lib/realestate/bookingInput";
 
 async function checkModuleAccess(userId: string, role: string, workspaceUserId: string) {
   const owner = await prisma.user.findUnique({ where: { id: workspaceUserId }, select: { industryPackId: true } });
@@ -29,6 +30,8 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
 
   const body = await req.json();
   const { checkIn, checkOut, status, guestName, notes } = body;
+  const money = readBookingMoney(body);
+  if ("error" in money) return NextResponse.json({ error: tri(lang, "مبلغ رزرو نامعتبر است", "Invalid booking amount", "Ungültiger Buchungsbetrag") }, { status: 400 });
 
   let checkInDate: Date | undefined;
   let checkOutDate: Date | undefined;
@@ -46,7 +49,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     const conflict = await prisma.propertyBooking.findFirst({
       where: {
         propertyId: existing.propertyId,
-        status: "confirmed",
+        status: { in: ["confirmed", "blocked"] },
         id: { not: params.id },
         checkIn: { lt: nextCheckOut },
         checkOut: { gt: nextCheckIn },
@@ -69,6 +72,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       status: status || undefined,
       guestName: guestName !== undefined ? guestName : undefined,
       notes: notes !== undefined ? notes : undefined,
+      ...money.data,
     },
   });
 

@@ -7,6 +7,7 @@ import { resolveCrmWorkspace, hasCrmAccess, businessFilter } from "@/lib/crm/wor
 import { isModuleEnabled } from "@/lib/industry/moduleAccess";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
+import { readBookingMoney } from "@/lib/realestate/bookingInput";
 
 async function checkModuleAccess(userId: string, role: string, workspaceUserId: string) {
   const owner = await prisma.user.findUnique({ where: { id: workspaceUserId }, select: { industryPackId: true } });
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     orderBy: { checkIn: "asc" },
   });
 
-  return NextResponse.json({ bookings, bookingLink: property.bookingLink });
+  return NextResponse.json({ bookings, bookingLink: property.bookingLink, icalUrl: property.icalUrl, icalLastSyncAt: property.icalLastSyncAt });
 }
 
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
@@ -52,6 +53,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
 
   const body = await req.json();
   const { checkIn, checkOut, guestName, contactId, notes } = body;
+  const money = readBookingMoney(body);
+  if ("error" in money) return NextResponse.json({ error: tri(lang, "مبلغ رزرو نامعتبر است", "Invalid booking amount", "Ungültiger Buchungsbetrag") }, { status: 400 });
 
   const checkInDate = new Date(checkIn);
   const checkOutDate = new Date(checkOut);
@@ -72,7 +75,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   const conflict = await prisma.propertyBooking.findFirst({
     where: {
       propertyId: params.id,
-      status: "confirmed",
+      status: { in: ["confirmed", "blocked"] },
       checkIn: { lt: checkOutDate },
       checkOut: { gt: checkInDate },
     },
@@ -98,6 +101,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
       guestName: guestName || undefined,
       contactId: contactId || undefined,
       notes: notes || undefined,
+      ...money.data,
     },
   });
 

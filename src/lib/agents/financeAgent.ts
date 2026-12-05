@@ -1,3 +1,4 @@
+import { bookingIncomeInPeriod } from "@/lib/realestate/strBookings";
 import { prisma } from "@/lib/db/prisma";
 import { bizScope } from "@/lib/accounting/scope";
 import { routedStreamChat } from "@/lib/ai/router";
@@ -296,14 +297,12 @@ export interface SuggestedStatementLine {
 /** AccountingAccount.code -> owner-statement category, for expenses already tracked against this property. Unmapped codes fall back to "other" rather than guessing wrong. */
 const EXPENSE_ACCOUNT_CATEGORY: Record<string, SuggestedStatementLine["category"]> = {
   "5300": "utilities",
+  "5310": "utilities",
+  "5320": "utilities",
+  "5400": "consumables",
+  "5410": "maintenance",
+  "5420": "consumables",
 };
-
-function overlapNights(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): number {
-  const start = aStart > bStart ? aStart : bStart;
-  const end = aEnd < bEnd ? aEnd : bEnd;
-  const ms = end.getTime() - start.getTime();
-  return ms > 0 ? Math.round(ms / (24 * 60 * 60 * 1000)) : 0;
-}
 
 /**
  * Owner Statement Assistant (spec ۸ item ۵). Never writes anything itself —
@@ -331,13 +330,18 @@ export async function suggestOwnerStatementLines(workspaceUserId: string, proper
     orderBy: { checkIn: "asc" },
   });
 
+  // Real paid amount minus platform fee, pro-rated by nights for stays that
+  // cross months; nights × nightlyPrice only when no amount was entered.
+  const periodEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1);
   const lines: SuggestedStatementLine[] = bookings.map((b) => {
-    const nights = overlapNights(b.checkIn, b.checkOut, monthStart, monthEnd);
+    const inc = bookingIncomeInPeriod(b, monthStart, periodEnd, nightlyPrice);
+    const feeNote = inc.fee > 0 ? ` — کارمزد پلتفرم ${inc.fee.toLocaleString("en-US")} کسر شد` : "";
+    const estNote = inc.estimated ? " — برآورد از قیمت شبانه" : "";
     return {
       date: (b.checkIn > monthStart ? b.checkIn : monthStart).toISOString(),
-      description: `اقامت مهمان${b.guestName ? ` — ${b.guestName}` : ""} (${nights} شب)`,
+      description: `اقامت مهمان${b.guestName ? ` — ${b.guestName}` : ""} (${inc.nights} شب)${feeNote}${estNote}`,
       category: "guest_stay",
-      income: nights * nightlyPrice,
+      income: inc.net,
       source: "booking",
     };
   });

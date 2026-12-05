@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { isAllowedIcalUrl } from "@/lib/realestate/strBookings";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
@@ -130,6 +131,7 @@ export async function POST(req: NextRequest) {
       nightlyPrice: listingType === "short_term_rent" && nightlyPrice ? BigInt(Math.round(Number(nightlyPrice))) : undefined,
       currency: currency || "IRT",
       bookingLink: resolvedBookingLink,
+      icalUrl: typeof body.icalUrl === "string" ? (body.icalUrl.trim() && isAllowedIcalUrl(body.icalUrl.trim()) ? body.icalUrl.trim() : null) : undefined,
       address: address.trim(),
       city: city || undefined,
       bedrooms: bedrooms != null ? Number(bedrooms) : undefined,

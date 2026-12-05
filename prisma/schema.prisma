@@ -2912,6 +2912,9 @@ model Property {
   /// values are a warning in the UI, not a save-blocking error, since an
   /// agent may want to create the project before the listing link exists.
   bookingLink             String?
+  /// Airbnb/Booking.com iCal export URL — one-way import of booked dates.
+  icalUrl                 String?
+  icalLastSyncAt          DateTime?
   address                 String
   city                    String?
   bedrooms                Int?
@@ -3037,6 +3040,17 @@ model PropertyBooking {
   /// confirmed | cancelled
   status     String   @default("confirmed")
   notes      String?
+  /// What the guest actually paid for the whole stay (platform prices vary
+  /// per night, so nights x Property.nightlyPrice is only a fallback).
+  totalAmount Float?
+  /// Platform commission (e.g. Airbnb host fee) deducted from totalAmount.
+  platformFee Float?
+  /// Cleaning fee charged to the guest, included in totalAmount.
+  cleaningFee Float?
+  guestPhone  String?
+  guestCount  Int?
+  /// iCal UID for imported rows, so a re-import updates instead of duplicating.
+  externalUid String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -3049,6 +3063,7 @@ model PropertyBooking {
   @@index([contactId])
   @@index([checkIn])
   @@index([checkOut])
+  @@unique([propertyId, externalUid])
 }
 
 /// One row per phone call handled by a VoiceAgent, populated from Vapi's
