@@ -211,6 +211,7 @@ export const TOOL_FEATURES: Record<string, string> = {
   "crm.agent-run": "CRM — اجرای عامل تحلیل",
   "crm.lead-matcher": "CRM — تطبیق سرنخ",
   "crm.listing-copy": "CRM — متن آگهی ملک",
+  "crm.host-assistant": "CRM — دستیار میزبان (ثبت هزینه و مهمان)",
   "crm.pricing-advice": "CRM — پیشنهاد قیمت ملک",
   "crm.agency-report": "CRM — گزارش آژانس",
   "student.ocr": "دانشجو — OCR تصویر و اسلاید",
@@ -246,7 +247,7 @@ export const TOOL_FEATURES_EN: Record<string, string> = {
   "social.generate": "Social — content generation", "social.competitors": "Social — competitor analysis",
   "social.ig-report": "Instagram — report", "social.ig-image": "Instagram — image analysis", "social.instagram-auto-reply": "Instagram — AI DM reply",
   "startup.generate": "Startup — generate", "website-designer": "Website designer", "image.translate": "Image prompt translation",
-  "crm.agent-run": "CRM — analysis agent", "crm.lead-matcher": "CRM — lead matcher", "crm.listing-copy": "CRM — listing copy",
+  "crm.agent-run": "CRM — analysis agent", "crm.lead-matcher": "CRM — lead matcher", "crm.listing-copy": "CRM — listing copy", "crm.host-assistant": "CRM — host assistant",
   "crm.pricing-advice": "CRM — pricing advice", "crm.agency-report": "CRM — agency report",
   "student.ocr": "Student — image and slide OCR", "student.transcribe": "Student — lecture transcription",
 };
