@@ -32,3 +32,6 @@ CREATE INDEX "CrmInvoicePayment_userId_idx" ON "CrmInvoicePayment"("userId");
 -- Invoice numbers are per account (INV-YYYY-0001 for everyone), so the site-wide unique index blocked every account after the first.
 DROP INDEX "CrmInvoice_invoiceNumber_key";
 CREATE UNIQUE INDEX "CrmInvoice_userId_invoiceNumber_key" ON "CrmInvoice"("userId", "invoiceNumber");
+
+-- Invoices already marked paid before payments were tracked: they were paid in full.
+UPDATE "CrmInvoice" SET "amountPaid" = "total" WHERE "status" = 'paid';
