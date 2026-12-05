@@ -5813,3 +5813,19 @@ model ConnectAudit {
   @@index([createdAt])
   @@index([grantId, createdAt])
 }
+
+/// Which accounting "mode" a workspace uses (Airbnb host, agency, freelancer…): decides which
+/// sections the books show, so a host is not handed payroll and tax screens. One row per
+/// workspace+business; scopeKey = "<workspaceUserId>:<businessId or empty>".
+model AccountingWorkspaceSetting {
+  scopeKey        String   @id
+  workspaceUserId String
+  businessId      String?
+  mode            String
+  baseCurrency    String   @default("IRT")
+  updatedBy       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([workspaceUserId])
+}
