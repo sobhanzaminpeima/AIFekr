@@ -1796,8 +1796,9 @@ model CrmInvoice {
   dealId        String?
   /// Per-user sequential number (e.g. INV-2026-0001), minted atomically —
   /// see mintInvoiceNumber() in src/lib/repositories/crmInvoiceRepository.ts.
-  invoiceNumber String    @unique
-  status        String    @default("draft") // draft | sent | paid | overdue | cancelled
+  /// Unique per workspace owner, not site-wide: every account numbers its own invoices from INV-YYYY-0001.
+  invoiceNumber String
+  status        String    @default("draft") // invoice: draft | sent | partial | paid | overdue | cancelled; quote: draft | sent | accepted | declined | converted
   issueDate     DateTime  @default(now())
   dueDate       DateTime?
   paidAt        DateTime?
@@ -1807,15 +1808,28 @@ model CrmInvoice {
   total         Float     @default(0)
   currency      String    @default("IRT")
   notes         String?
+  /// "invoice" or "quote" (پیش‌فاکتور). A quote never touches the ledger and cannot take payments; convert it first.
+  kind          String    @default("invoice")
+  /// Sum of CrmInvoicePayment rows; status becomes "partial" until it reaches total.
+  amountPaid    Float     @default(0)
+  /// Random token for the customer's public view (/i/<token>); null = not shared or revoked.
+  shareToken    String?   @unique
+  /// How to pay (bank account, IBAN, card…), shown on the public page.
+  paymentInstructions String?
+  /// The quote this invoice was converted from.
+  convertedFromId String?
+  lastReminderAt  DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  payments  CrmInvoicePayment[]
   user      User                 @relation(fields: [userId], references: [id])
   contact   CrmContact           @relation(fields: [contactId], references: [id])
   deal      CrmDeal?             @relation(fields: [dealId], references: [id])
   items     CrmInvoiceItem[]
   revisions CrmInvoiceRevision[]
 
+  @@unique([userId, invoiceNumber])
   @@index([userId])
   @@index([businessId])
   @@index([contactId])
@@ -5828,4 +5842,24 @@ model AccountingWorkspaceSetting {
   updatedAt       DateTime @updatedAt
 
   @@index([workspaceUserId])
+}
+
+/// One received payment against an invoice (part or all of it). Each row posts Dr Cash / Cr Receivables once (sourceRef invoice:payment:<id>).
+model CrmInvoicePayment {
+  id         String   @id @default(cuid())
+  invoiceId  String
+  userId     String
+  businessId String?
+  amount     Float
+  paidAt     DateTime @default(now())
+  method     String   @default("bank") // bank | cash | card | online | other
+  reference  String?
+  note       String?
+  createdBy  String?
+  createdAt  DateTime @default(now())
+
+  invoice CrmInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@index([userId])
 }
