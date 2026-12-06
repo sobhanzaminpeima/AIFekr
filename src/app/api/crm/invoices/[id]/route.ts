@@ -8,6 +8,7 @@ import { resolveCrmWorkspace, hasCrmAccess } from "@/lib/crm/workspace";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
 import { INVOICE_CURRENCIES, INVOICE_STATUSES, QUOTE_STATUSES, cents, liveStatus, remaining } from "@/lib/crm/invoiceMoney";
+import { syncInvoiceStock } from "@/lib/inventory/stock";
 import { postAdjustment, postCancelled, postIssued, postPayment } from "@/lib/crm/invoiceLedger";
 
 const crmGate = (lang: Parameters<typeof tri>[0]) => NextResponse.json({ error: tri(lang, "این قابلیت نیاز به خرید افزونه CRM دارد", "This feature requires the CRM add-on", "Diese Funktion erfordert das CRM-Add-on") }, { status: 402 });
@@ -135,6 +136,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     if (posts.adjust) ok = (await postAdjustment(scope, invoice, posts.adjust.delta, posts.adjust.revisionId)) && ok;
     if (posts.paid) ok = (await postPayment(scope, invoice, posts.paid.paymentId, posts.paid.amount, new Date())) && ok;
     if (posts.cancelled) ok = (await postCancelled(scope, { ...invoice, total: invoice.total })) && ok;
+    // Tracked products leave stock when the invoice is issued and come back if it is cancelled.
+    if (!isQuote) ok = (await syncInvoiceStock(invoice.id, scope, user.id).catch((e) => { console.error("[invoice-stock]", e); return false; })) && ok;
     const ledgerWarning = ok ? null : tri(lang, "فاکتور ذخیره شد ولی ثبت آن در حسابداری با خطا مواجه شد — لطفاً دفترکل را بررسی کنید.", "The invoice was saved, but posting it to Accounting failed — please check the ledger.", "Die Rechnung wurde gespeichert, aber die Buchung in der Buchhaltung ist fehlgeschlagen — bitte prüfen Sie das Hauptbuch.", "Fatura kaydedildi ancak muhasebeye kaydedilirken hata oluştu — lütfen defteri kontrol edin.");
 
     return NextResponse.json({ invoice: { ...invoice, status: liveStatus(invoice) }, ledgerWarning });

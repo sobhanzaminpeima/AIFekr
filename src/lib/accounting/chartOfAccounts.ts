@@ -10,6 +10,7 @@ const DEFAULT_ACCOUNTS: Array<{ code: string; name: string; nameEn: string; name
   // Assets
   { code: "1000", name: "صندوق و بانک", nameEn: "Cash & Bank", nameDe: "Kasse & Bank", nameTr: "Kasa ve Banka", type: "asset" },
   { code: "1200", name: "حساب‌های دریافتنی", nameEn: "Accounts Receivable", nameDe: "Forderungen aus Lieferungen und Leistungen", nameTr: "Alacak Hesapları", type: "asset" },
+  { code: "1300", name: "موجودی کالا", nameEn: "Inventory", nameDe: "Vorräte", nameTr: "Stoklar", type: "asset" },
   // Liabilities
   { code: "2000", name: "حساب‌های پرداختنی", nameEn: "Accounts Payable", nameDe: "Verbindlichkeiten aus Lieferungen und Leistungen", nameTr: "Borç Hesapları", type: "liability" },
   { code: "2100", name: "کمیسیون پرداختنی به ایجنت", nameEn: "Agent Commission Payable", nameDe: "Verbindlichkeiten aus Maklerprovision", nameTr: "Ödenecek Ajan Komisyonu", type: "liability" },
@@ -23,6 +24,7 @@ const DEFAULT_ACCOUNTS: Array<{ code: string; name: string; nameEn: string; name
   { code: "4900", name: "سایر درآمدها", nameEn: "Other Revenue", nameDe: "Sonstige Erträge", nameTr: "Diğer Gelirler", type: "revenue" },
   // Expenses
   { code: "5000", name: "حقوق و کمیسیون ایجنت‌ها", nameEn: "Agent Salaries & Commission", nameDe: "Gehälter und Provisionen der Maklerinnen und Makler", nameTr: "Ajan Maaşları ve Komisyonları", type: "expense" },
+  { code: "5050", name: "بهای تمام‌شده کالای فروش‌رفته", nameEn: "Cost of Goods Sold", nameDe: "Wareneinsatz", nameTr: "Satılan Malın Maliyeti", type: "expense" },
   { code: "5100", name: "اجاره دفتر", nameEn: "Office Rent", nameDe: "Büromiete", nameTr: "Ofis Kirası", type: "expense" },
   { code: "5200", name: "تبلیغات و بازاریابی", nameEn: "Advertising & Marketing", nameDe: "Werbung und Marketing", nameTr: "Reklam ve Pazarlama", type: "expense" },
   { code: "5300", name: "قبوض و آب‌وبرق", nameEn: "Utilities", nameDe: "Nebenkosten", nameTr: "Faturalar", type: "expense" },

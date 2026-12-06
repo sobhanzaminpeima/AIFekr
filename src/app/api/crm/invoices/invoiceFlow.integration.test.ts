@@ -33,6 +33,7 @@ const balance = async (code: string) => {
 beforeAll(async () => {
   await prisma.user.createMany({ data: [{ id: owner }, { id: other }] });
   contactId = (await prisma.crmContact.create({ data: { userId: owner, name: "Guest One" } })).id;
+  await prisma.accountingWorkspaceSetting.create({ data: { scopeKey: `${owner}:`, workspaceUserId: owner, mode: "str_host", baseCurrency: "GBP", updatedBy: owner } });
 });
 afterAll(async () => {
   const ids = (await prisma.crmInvoice.findMany({ where: { userId: { in: [owner, other] } }, select: { id: true } })).map((i) => i.id);
@@ -44,6 +45,7 @@ afterAll(async () => {
   await prisma.accountingJournalEntry.deleteMany({ where: { workspaceUserId: owner } });
   await prisma.accountingAccount.deleteMany({ where: { workspaceUserId: owner } });
   await prisma.crmContact.deleteMany({ where: { userId: { in: [owner, other] } } });
+  await prisma.accountingWorkspaceSetting.deleteMany({ where: { workspaceUserId: owner } });
   await prisma.user.deleteMany({ where: { id: { in: [owner, other] } } });
 });
 
@@ -93,12 +95,12 @@ it("quote → invoice → partial + final payment keeps the books balanced", asy
 it("draft paid directly still books the revenue; amended totals post the difference", async () => {
   auth.user = { id: owner, role: "USER" };
   const before1000 = await balance("1000"), before4000 = await balance("4000");
-  const d = (await (await create(json("/api/crm/invoices", "POST", { contactId, items: [{ description: "fee", quantity: 1, unitPrice: 50 }] }))).json()).invoice;
+  const d = (await (await create(json("/api/crm/invoices", "POST", { contactId, currency: "GBP", items: [{ description: "fee", quantity: 1, unitPrice: 50 }] }))).json()).invoice;
   await pay(json("/x", "POST", { amount: 50 }), p(d.id));
   expect(await balance("4000")).toBe(before4000 - 50);
   expect(await balance("1000")).toBe(before1000 + 50);
 
-  const s = (await (await create(json("/api/crm/invoices", "POST", { contactId, items: [{ description: "fee", quantity: 1, unitPrice: 80 }] }))).json()).invoice;
+  const s = (await (await create(json("/api/crm/invoices", "POST", { contactId, currency: "GBP", items: [{ description: "fee", quantity: 1, unitPrice: 80 }] }))).json()).invoice;
   await update(json("/x", "PUT", { status: "sent" }), p(s.id));
   const r = await update(json("/x", "PUT", { items: [{ description: "fee", quantity: 1, unitPrice: 100 }] }), p(s.id));
   expect(r.status).toBe(200);
@@ -130,7 +132,23 @@ it("customer finance sums open money", async () => {
   auth.user = { id: owner, role: "USER" };
   const f = await (await finance(json("/x", "GET"), p(contactId))).json();
   const gbp = f.balances.find((b: { currency: string }) => b.currency === "GBP");
-  expect(gbp).toMatchObject({ invoiced: 300, paid: 300, outstanding: 0 });
+  expect(gbp).toMatchObject({ invoiced: 350, paid: 350, outstanding: 0 }) // 300 quote-invoice + the 50 paid draft (the cancelled one is excluded);
   auth.user = { id: other, role: "USER" };
   expect((await finance(json("/x", "GET"), p(contactId))).status).toBe(404);
+});
+
+it("an invoice in another currency is converted into the books' currency", async () => {
+  auth.user = { id: owner, role: "USER" };
+  const before = await balance("1200");
+  const inv = (await (await create(json("/api/crm/invoices", "POST", { contactId, currency: "GBP", items: [{ description: "x", quantity: 1, unitPrice: 50 }] }))).json()).invoice;
+  await prisma.accountingWorkspaceSetting.update({ where: { scopeKey: `${owner}:` }, data: { baseCurrency: "IRT" } });
+  try {
+    const r = await (await update(json("/x", "PUT", { status: "sent" }), p(inv.id))).json();
+    const added = Math.round((await balance("1200")) - before);
+    // Either converted at a real rate (much more than 50 Toman) or refused with a warning -- never 50 raw.
+    if (r.ledgerWarning) expect(added).toBe(0);
+    else expect(added).toBeGreaterThan(1000);
+  } finally {
+    await prisma.accountingWorkspaceSetting.update({ where: { scopeKey: `${owner}:` }, data: { baseCurrency: "GBP" } });
+  }
 });
