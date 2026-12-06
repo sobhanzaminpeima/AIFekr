@@ -45,6 +45,8 @@ export function getInvoice(link: string) {
 export async function invoiceAmount(p: { amount: number; transferCurrency: string | null; transferMinor: number | null }, forceUsd = false): Promise<{ currencyAmount: string; currencySymbol: string }> {
   const cur = p.transferCurrency === "IRR" ? "IRT" : p.transferCurrency || "USD";
   const value = cur === "IRT" ? p.amount : (p.transferMinor || 0) / 100;
+  // BluPay prices in USD, EUR and IRT (not TRY): anything else is quoted in dollars.
+  if (!["USD", "EUR", "IRT"].includes(cur)) forceUsd = true;
   if (!forceUsd || cur === "USD") return { currencyAmount: cur === "IRT" ? String(Math.round(value)) : value.toFixed(2), currencySymbol: cur };
   const rates = await getFxRates();
   const perUsd = cur === "IRT" ? rates.usdToToman : cur === "TRY" ? rates.usdToTry : cur === "EUR" ? rates.usdToEur : NaN;
