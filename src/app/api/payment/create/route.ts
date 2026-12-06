@@ -5,6 +5,7 @@ import {publicAppUrl} from "@/lib/utils/publicAppUrl";
 import { createPayment } from "@/lib/payment/zarinpal";
 import { isBusinessBundle } from "@/lib/plans/business";
 import { bankError } from "@/lib/payment/bankErrors";
+import { blupayConfigured, startBlupayCheckout } from "@/lib/payment/blupay";
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { allowedCurrency, paymentOptions, PAYMENT_ROUTE_UNAVAILABLE } from "@/lib/payment/routing";
@@ -36,6 +37,9 @@ export async function POST(req: NextRequest) {
  // The buyer's payment routes are decided on the server (lib/payment/routing): the site language alone never opens one.
  if(body.currency!==undefined){const lang=await routeLang();if(!allowedCurrency((await paymentOptions(user.id,lang)).options,body.currency))return NextResponse.json({error:PAYMENT_ROUTE_UNAVAILABLE[lang],code:"PAYMENT_ROUTE_UNAVAILABLE"},{status:400});}
  const {plan}=body;
+ // USDT through BluPay: same order and price, paid on BluPay's hosted page instead of Zarinpal or a bank transfer.
+ const usdt=body.method==="usdt";
+ if(usdt&&!blupayConfigured())return bankError(req,"Payment gateway unavailable",503);
  const period = body.period ?? "monthly";
  if(typeof plan!=="string")return bankError(req,"Invalid plan",400);
  if(plan.startsWith("STUDENT_")&&user.accountType!=="STUDENT"&&body.selectStudentAccount!==true)return bankError(req,"STUDENT_ACCOUNT_REQUIRED",403);
@@ -66,7 +70,7 @@ export async function POST(req: NextRequest) {
  bank.currency=body.currency==="EUR"?"EUR":"TRY";
  if(body.currency === "EUR") { bank.currency="EUR"; bank.iban=bank.euroIban; }
  if(body.currency === "USD") { bank.currency="USD"; bank.iban=bank.euroIban; }
- if(!rial&&(!validIban(bank.iban)||!["TRY","EUR","USD"].includes(bank.currency)))return bankError(req,"Bank account is unavailable",503);
+ if(!rial&&!usdt&&(!validIban(bank.iban)||!["TRY","EUR","USD"].includes(bank.currency)))return bankError(req,"Bank account is unavailable",503);
  const usd=packageUsdPrice(pkg,rates);
  const promo=tier?{percent:0,code:null}:await referralDiscount(user.id);
  // A credit pack paid in toman has its own toman price: it needs no exchange rate (an expired rate used to block it).
@@ -78,7 +82,7 @@ export async function POST(req: NextRequest) {
  const total=applyPromo(originalTotal,promo.percent);
  let amount=tier&&rial?tier.priceToman:Math.round(total*rates.usdToToman);
  const currency=rial?"IRR":bank.currency;
- const gateway=rial?"zarinpal":"bank_transfer";
+ const gateway=usdt?"blupay":rial?"zarinpal":"bank_transfer";
  // transferMinor is reserved for foreign-currency cents; rial is converted by the gateway adapter.
  let minor=rial?0:Math.round(total*(bank.currency==="TRY"?rates.usdToTry:bank.currency==="EUR"?rates.usdToEur:1)*100);
  let quote=null;let quoteSnapshot:{credits:number;days:number;category?:string;mediaCredits?:number;voiceMinutes?:number;entitlements?:unknown;originalAmountToman?:number;promo?:{percent:number;code:string|null};base:{months:number};teamSeatLimit:number|null;crmSeatLimit:number|null;bonus?:{id:string;days:number;credits:number}|null}|null=null;
@@ -110,6 +114,14 @@ export async function POST(req: NextRequest) {
   if(quoteSnapshot?.bonus){const bonus=quoteSnapshot.bonus;const promotion=await tx.billingPromotion.findUniqueOrThrow({where:{id:bonus.id}});if(await tx.billingPromotionRedemption.findFirst({where:{userId:user.id}}))throw Error("PROMOTION_ORDER_PENDING");if(!promotion.enabled||promotion.endsAt<=new Date()||await tx.payment.findFirst({where:{userId:user.id,status:"SUCCESS"}})||await tx.billingPromotionRedemption.count({where:{promotionId:bonus.id}})>=promotion.maxRedemptions)throw Error("PROMOTION_NO_LONGER_ELIGIBLE");await tx.billingPromotionRedemption.create({data:{promotionId:bonus.id,userId:user.id,paymentId:created.id}});}
   return created;
  });
+ if(usdt){
+  try{return NextResponse.json({paymentId:payment.id,...await startBlupayCheckout(payment.id)});}
+  catch{
+   await prisma.payment.updateMany({where:{id:payment.id,status:"PENDING",authority:null},data:{status:"FAILED"}});
+   if(quoteSnapshot?.bonus)await releaseFailedPromotion(payment.id);
+   return bankError(req,"Payment gateway unavailable",503);
+  }
+ }
  if(rial){
   const callbackUrl=new URL("/api/payment/verify",publicAppUrl());
   callbackUrl.searchParams.set("paymentId",payment.id);

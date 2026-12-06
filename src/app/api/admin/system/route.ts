@@ -27,6 +27,7 @@ const INTEGRATIONS: Integration[] = [
   { key: "email", name: "Email (Resend)", required: true, env: [["RESEND_API_KEY"]], test: "Request a password/owner-portal email to your own address." },
   { key: "sms", name: "SMS login codes (SMS.ir)", required: true, env: [["SMSIR_API_KEY", "SMSIR_LINE_NUMBER"]], test: "Sign in by phone with your own number." },
   { key: "zarinpal", name: "Payments (ZarinPal)", required: true, env: [["ZARINPAL_MERCHANT_ID"]], settings: ["zarinpal_merchant"], test: "Turn on sandbox in Admin → Settings, buy the cheapest package with ZarinPal's sandbox card, confirm credits once, then turn sandbox off." },
+  { key: "blupay", name: "USDT payments (BluPay)", required: false, env: [["BLUPAY_API_KEY", "BLUPAY_WEBHOOK_SECRET"]], test: "Use a BluPay sandbox shop key; the webhook must reach /api/webhooks/blupay on the shop's registered website host." },
   { key: "nowpayments", name: "Crypto payments (NowPayments)", required: false, env: [["NOWPAYMENTS_API_KEY", "NOWPAYMENTS_IPN_SECRET"]], test: "Use the NowPayments sandbox account; the IPN must reach /api/webhooks/nowpayments." },
   { key: "vapi", name: "AI voice receptionist (Vapi)", required: false, env: [["VAPI_API_KEY", "VAPI_WEBHOOK_SECRET"]], settings: ["vapi_private_key"], test: "Admin → Voice agent: create an assistant, call its number from your phone." },
   { key: "telnyx", name: "Telephony (Telnyx)", required: false, env: [["TELNYX_API_KEY", "TELNYX_PUBLIC_KEY"]], settings: ["telnyx_api_key"], test: "Place one test call; events appear in the audit log." },

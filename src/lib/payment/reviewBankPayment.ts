@@ -17,7 +17,7 @@ async function settlePayment(id:string,review:{adminId?:string;approve:boolean;n
  return prisma.$transaction(async tx=>{
  const p=await tx.payment.findUnique({where:{id},include:{user:true}});
  if(!p)throw new Error("NOT_REVIEWABLE");
- if(review.authority){if(p.gateway!=="zarinpal"||p.authority!==review.authority)throw new Error("NOT_REVIEWABLE");}
+ if(review.authority){if(!["zarinpal","blupay"].includes(p.gateway)||p.authority!==review.authority)throw new Error("NOT_REVIEWABLE");}
  else if(p.gateway!=="bank_transfer"||!p.receiptAt)throw new Error("NOT_REVIEWABLE");
  const claimed=await tx.payment.updateMany({where:{id,status:"PENDING"},data:{status:approve?"SUCCESS":"REJECTED",reviewBy:adminId,reviewAt:adminId?new Date():undefined,reviewNote:note,refId:approve?(review.refId||`BANK-${id}`):null}});
  if(!claimed.count){if(review.authority&&p.status==="SUCCESS")return false;throw new Error("ALREADY_REVIEWED");}
