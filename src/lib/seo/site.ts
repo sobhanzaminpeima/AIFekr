@@ -36,7 +36,7 @@ export const PUBLIC_PATHS: { path: string; priority: number; changeFrequency: "d
  */
 export const PRIVATE_PREFIXES = [
   "/voice-studio",
-  "/api/", "/admin", "/owner", "/share/", "/p/", "/f/", "/o/", "/s/", "/welcome",
+  "/api/", "/admin", "/owner", "/share/", "/p/", "/f/", "/o/", "/i/", "/s/", "/welcome",
   "/home", "/chat", "/create", "/image", "/video", "/music", "/gallery", "/agents", "/assistants", "/tools", "/credits", "/plans", "/referral", "/settings", "/organization", "/startup",
   "/student", "/login", "/register", "/checkout", "/accounting", "/business-doctor", "/ceo", "/crm", "/lead-gen", "/meeting", "/sales", "/seo", "/social", "/voice-agent", "/website-designer",
 ];
