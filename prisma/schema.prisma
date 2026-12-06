@@ -6030,3 +6030,66 @@ model CrmInvoicePayment {
   @@index([invoiceId])
   @@index([userId])
 }
+
+/// Cheques (finance phase 4). "received" from a customer or "issued" to a supplier. Each status change
+/// posts to the ledger once (sourceRef "cheque:<id>:<event>"):
+///   received: registered Dr 1150 / Cr 1200 · cleared Dr 1000 / Cr 1150 · bounced Dr 1200 / Cr 1150
+///   issued:   registered Dr 2000 / Cr 2050 · cleared Dr 2050 / Cr 1000 · bounced or cancelled Dr 2050 / Cr 2000
+model AccountingCheque {
+  id              String    @id @default(cuid())
+  workspaceUserId String
+  businessId      String?
+  /// "received" | "issued"
+  direction       String
+  number          String
+  bankName        String?
+  amount          Float
+  currency        String
+  issueDate       DateTime  @default(now())
+  dueDate         DateTime
+  partyName       String
+  contactId       String?
+  vendorId        String?
+  /// "pending" | "cleared" | "bounced" | "cancelled"
+  status          String    @default("pending")
+  statusAt        DateTime?
+  note            String?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([workspaceUserId])
+  @@index([businessId])
+  @@index([dueDate])
+}
+
+/// Fixed assets (finance phase 4): furniture, appliances, vehicles, equipment. Straight-line monthly
+/// depreciation posts Dr 5600 / Cr 1590 once per asset per month (sourceRef "asset:dep:<id>:<YYYY-MM>").
+model AccountingFixedAsset {
+  id               String    @id @default(cuid())
+  workspaceUserId  String
+  businessId       String?
+  name             String
+  /// "furniture" | "appliance" | "vehicle" | "equipment" | "computer" | "building" | "other"
+  category         String    @default("equipment")
+  /// Optional: the rental unit it sits in, so a unit's P&L can show it.
+  propertyId       String?
+  /// Cost in the books' currency.
+  cost             Float
+  salvageValue     Float     @default(0)
+  purchaseDate     DateTime
+  usefulLifeMonths Int
+  /// How it was paid for: "cash" (Cr 1000), "credit" (Cr 2000) or "opening" (Cr 3000, owned before the books started).
+  paidWith         String    @default("cash")
+  /// "active" | "disposed"
+  status           String    @default("active")
+  disposedAt       DateTime?
+  disposalAmount   Float?
+  note             String?
+  createdBy        String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([workspaceUserId])
+  @@index([businessId])
+}

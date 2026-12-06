@@ -83,7 +83,7 @@ export function v2Handles(path: string, routes: readonly string[] = V2_ROUTES) {
   if (routes === V2_ROUTES && (clean === "/social" || clean.startsWith("/social/"))) return clean === "/social" && process.env.UI_V2_SOCIAL_ENABLED === "1";
   // Roll back only this migration without changing the site's overall design.
   if (routes === V2_ROUTES && (clean === "/accounting" || clean.startsWith("/accounting/")) && process.env.UI_V2_ACCOUNTING_ENABLED !== "1") return false;
-  if (routes === V2_ROUTES && clean.startsWith("/accounting/") && !["overview", "journal", "accounts", "ledger-setup", "expenses", "inventory", "purchases", "bank", "payroll", "budgets", "tax", "close-period", "owner-statements", "assistant", "automation"].some(v => clean === `/accounting/${v}`) && !/^\/accounting\/accounts\/[^/]+$/.test(clean)) return false;
+  if (routes === V2_ROUTES && clean.startsWith("/accounting/") && !["overview", "journal", "accounts", "ledger-setup", "expenses", "inventory", "purchases", "cheques", "assets", "branches", "import", "bank", "payroll", "budgets", "tax", "close-period", "owner-statements", "assistant", "automation"].some(v => clean === `/accounting/${v}`) && !/^\/accounting\/accounts\/[^/]+$/.test(clean)) return false;
   return routes.some((route) => EXACT_ROUTES.has(route) ? clean === route : clean === route || clean.startsWith(route + "/"));
 }
 

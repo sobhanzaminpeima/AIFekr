@@ -10,9 +10,13 @@ const DEFAULT_ACCOUNTS: Array<{ code: string; name: string; nameEn: string; name
   // Assets
   { code: "1000", name: "صندوق و بانک", nameEn: "Cash & Bank", nameDe: "Kasse & Bank", nameTr: "Kasa ve Banka", type: "asset" },
   { code: "1200", name: "حساب‌های دریافتنی", nameEn: "Accounts Receivable", nameDe: "Forderungen aus Lieferungen und Leistungen", nameTr: "Alacak Hesapları", type: "asset" },
+  { code: "1150", name: "اسناد دریافتنی (چک‌های دریافتی)", nameEn: "Cheques Receivable", nameDe: "Schecks im Bestand", nameTr: "Alacak Senetleri (Çekler)", type: "asset" },
   { code: "1300", name: "موجودی کالا", nameEn: "Inventory", nameDe: "Vorräte", nameTr: "Stoklar", type: "asset" },
+  { code: "1500", name: "دارایی‌های ثابت", nameEn: "Fixed Assets", nameDe: "Sachanlagen", nameTr: "Duran Varlıklar", type: "asset" },
+  { code: "1590", name: "استهلاک انباشته", nameEn: "Accumulated Depreciation", nameDe: "Kumulierte Abschreibungen", nameTr: "Birikmiş Amortisman", type: "asset" },
   // Liabilities
   { code: "2000", name: "حساب‌های پرداختنی", nameEn: "Accounts Payable", nameDe: "Verbindlichkeiten aus Lieferungen und Leistungen", nameTr: "Borç Hesapları", type: "liability" },
+  { code: "2050", name: "اسناد پرداختنی (چک‌های صادره)", nameEn: "Cheques Payable", nameDe: "Ausgestellte Schecks", nameTr: "Borç Senetleri (Çekler)", type: "liability" },
   { code: "2100", name: "کمیسیون پرداختنی به ایجنت", nameEn: "Agent Commission Payable", nameDe: "Verbindlichkeiten aus Maklerprovision", nameTr: "Ödenecek Ajan Komisyonu", type: "liability" },
   { code: "2200", name: "بدهی به مالک (اجاره کوتاه‌مدت)", nameEn: "Owner Payable (Short-Term Rental)", nameDe: "Verbindlichkeiten gegenüber Eigentümern (Kurzzeitmiete)", nameTr: "Mal Sahibine Borç (Kısa Vadeli Kiralama)", type: "liability" },
   // Equity
@@ -34,6 +38,7 @@ const DEFAULT_ACCOUNTS: Array<{ code: string; name: string; nameEn: string; name
   { code: "5400", name: "نظافت و لاندری", nameEn: "Cleaning & Laundry", nameDe: "Reinigung & Wäsche", nameTr: "Temizlik ve Çamaşır", type: "expense" },
   { code: "5410", name: "تعمیرات و نگهداری", nameEn: "Repairs & Maintenance", nameDe: "Reparaturen & Instandhaltung", nameTr: "Onarım ve Bakım", type: "expense" },
   { code: "5420", name: "اقلام مصرفی مهمان", nameEn: "Guest Consumables", nameDe: "Gästeverbrauchsmaterial", nameTr: "Misafir Sarf Malzemeleri", type: "expense" },
+  { code: "5600", name: "هزینهٔ استهلاک", nameEn: "Depreciation Expense", nameDe: "Abschreibungen", nameTr: "Amortisman Gideri", type: "expense" },
   { code: "5900", name: "سایر هزینه‌های عملیاتی", nameEn: "Other Operating Expenses", nameDe: "Sonstige betriebliche Aufwendungen", nameTr: "Diğer İşletme Giderleri", type: "expense" },
 ];
 
