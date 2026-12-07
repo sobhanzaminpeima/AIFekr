@@ -27,7 +27,6 @@ afterAll(async () => {
   await prisma.accountingAiProposal.deleteMany({ where: { workspaceUserId: owner } });
   await prisma.accountingAccount.deleteMany({ where: { workspaceUserId: owner } });
   await prisma.auditLog.deleteMany({ where: { actorId: owner } });
-  await prisma.creditTransaction.deleteMany({ where: { userId: owner } }).catch(() => {});
   await prisma.user.delete({ where: { id: owner } }).catch(() => {});
 });
 
