@@ -62,10 +62,10 @@ export function currencyFromText(text: string): string | null {
   const t = text.toLowerCase();
   if (/تومن|تومان|toman/.test(t)) return "IRT";
   if (/ریال|rial/.test(t)) return "IRR";
-  if (/دلار|dollar|usd|\$/.test(t)) return "USD";
-  if (/یورو|euro|eur|€/.test(t)) return "EUR";
-  if (/لیر|lira|try|tl\b|₺/.test(t)) return "TRY";
-  if (/پوند|pound|gbp|£/.test(t)) return "GBP";
+  if (/دلار|dollar|usd|\$/.test(t)) return "USD";
+  if (/یورو|euro|eur|€/.test(t)) return "EUR";
+  if (/لیر|lira|try|tl|₺/.test(t)) return "TRY";
+  if (/پوند|pound|\bgbp\b|£/.test(t)) return "GBP";
   return null;
 }
 
