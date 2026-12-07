@@ -2,11 +2,10 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
-import { prisma } from "@/lib/db/prisma";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
-import { PAYMENT_METHODS, checkPayment, cents } from "@/lib/crm/invoiceMoney";
-import { postIssued, postPayment } from "@/lib/crm/invoiceLedger";
+import { PAYMENT_METHODS } from "@/lib/crm/invoiceMoney";
+import { recordInvoicePayment } from "@/lib/crm/recordInvoicePayment";
 import { loadInvoiceForUser } from "@/lib/crm/invoiceAccess";
 
 /** Records money received against an invoice — part or all of what is owed. */
@@ -34,38 +33,18 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   };
 
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      // Re-read inside the transaction: two payments at once must not both fit the same balance.
-      const inv = await tx.crmInvoice.findUniqueOrThrow({ where: { id } });
-      const check = checkPayment(inv, amount);
-      if (!check.ok) return { refused: check.reason } as const;
-      const payment = await tx.crmInvoicePayment.create({
-        data: {
-          invoiceId: id, userId: ws.workspaceUserId, businessId: inv.businessId, amount: cents(amount), paidAt, method,
-          reference: typeof body.reference === "string" ? body.reference.trim().slice(0, 120) || null : null,
-          note: typeof body.note === "string" ? body.note.trim().slice(0, 300) || null : null,
-          createdBy: user.id,
-        },
-      });
-      const guard = await tx.crmInvoice.updateMany({
-        where: { id, amountPaid: inv.amountPaid },
-        data: { amountPaid: check.newPaid, status: check.status, paidAt: check.status === "paid" ? paidAt : null },
-      });
-      if (!guard.count) throw new Error("concurrent");
-      await tx.crmContact.update({ where: { id: inv.contactId }, data: { totalSpent: { increment: Math.round(amount) } } });
-      return { payment, wasDraft: inv.status === "draft", inv: { ...inv, amountPaid: check.newPaid, status: check.status } } as const;
+    const result = await recordInvoicePayment(ws, user.id, id, {
+      amount, method, paidAt,
+      reference: typeof body.reference === "string" ? body.reference.trim().slice(0, 120) || null : null,
+      note: typeof body.note === "string" ? body.note.trim().slice(0, 300) || null : null,
     });
     if ("refused" in result) {
-      const r = REASONS[result.refused!];
+      const r = REASONS[result.refused];
       return NextResponse.json({ error: tri(lang, r[0], r[1], r[2]) }, { status: result.refused === "amount" ? 400 : 409 });
     }
-    const scope = { workspaceUserId: ws.workspaceUserId, businessId: ws.businessId };
-    let ok = true;
-    if (result.wasDraft) ok = (await postIssued(scope, result.inv)) && ok; // paid before being "sent": revenue first
-    ok = (await postPayment(scope, result.inv, result.payment.id, result.payment.amount, paidAt)) && ok;
     return NextResponse.json({
-      payment: result.payment, amountPaid: result.inv.amountPaid, status: result.inv.status,
-      ledgerWarning: ok ? null : tri(lang, "پرداخت ثبت شد ولی ثبت آن در حسابداری با خطا مواجه شد — دفترکل را بررسی کنید.", "Payment saved, but posting it to Accounting failed — please check the ledger.", "Zahlung gespeichert, Buchung fehlgeschlagen — bitte Hauptbuch prüfen."),
+      payment: result.payment, amountPaid: result.amountPaid, status: result.status,
+      ledgerWarning: result.ledgerOk ? null : tri(lang, "پرداخت ثبت شد ولی ثبت آن در حسابداری با خطا مواجه شد — دفترکل را بررسی کنید.", "Payment saved, but posting it to Accounting failed — please check the ledger.", "Zahlung gespeichert, Buchung fehlgeschlagen — bitte Hauptbuch prüfen."),
     });
   } catch (e) {
     if (e instanceof Error && e.message === "concurrent") return NextResponse.json({ error: tri(lang, "هم‌زمان پرداخت دیگری ثبت شد؛ دوباره تلاش کنید", "Another payment was recorded at the same time; please retry", "Gleichzeitige Zahlung; bitte erneut versuchen") }, { status: 409 });
