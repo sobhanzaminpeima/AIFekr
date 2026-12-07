@@ -8,8 +8,9 @@
 | Small Toman amount flagged ambiguous | unit | ✅ |
 | Missing fields per intent (expense, customer payment, cheque, inquiry) | unit | ✅ |
 | Typecheck of routes and writers | tsc | ✅ |
-| Draft → confirm expense posts once; second confirm 409 | local e2e | ⏳ |
-| Reject leaves books unchanged | local e2e | ⏳ |
-| Customer payment currency mismatch refused | local e2e | ⏳ |
-| Duplicate cheque number refused | local e2e | ⏳ |
-| Kill switch returns 503 | local e2e | ⏳ |
+| Draft → confirm expense posts once; second confirm 409 | integration (`voiceRoutes.integration.test.ts`) | ✅ |
+| Reject leaves books unchanged | integration (`voiceRoutes.integration.test.ts`) | ✅ |
+| Customer payment currency mismatch refused | integration | ⏳ |
+| Duplicate cheque number refused | integration | ⏳ |
+| Kill switch returns 503 | integration (`voiceRoutes.integration.test.ts`) | ✅ |
+| AI-invented amount / currency rejected | integration | ✅ |
