@@ -149,8 +149,8 @@ export async function draftFromSentence(scope: Scope, transcript: string, reques
   if (parties.contacts.length === 1) fields.contactId = parties.contacts[0].id;
   let invoices: VoiceDraft["candidates"]["invoices"] = [];
   if (intent === "customer_payment" && fields.contactId) {
-    const open = await prisma.crmInvoice.findMany({ where: { userId: scope.workspaceUserId, contactId: fields.contactId, kind: "invoice", status: { in: ["sent", "partial", "overdue", "draft"] } }, select: { id: true, number: true, total: true, amountPaid: true, currency: true }, orderBy: { createdAt: "asc" }, take: 10 });
-    invoices = open.map((i) => ({ id: i.id, number: i.number, left: Math.round((i.total - i.amountPaid) * 100) / 100, currency: i.currency })).filter((i) => i.left > 0);
+    const open = await prisma.crmInvoice.findMany({ where: { userId: scope.workspaceUserId, contactId: fields.contactId, kind: "invoice", status: { in: ["sent", "partial", "overdue", "draft"] } }, select: { id: true, invoiceNumber: true, total: true, amountPaid: true, currency: true }, orderBy: { createdAt: "asc" }, take: 10 });
+    invoices = open.map((i) => ({ id: i.id, number: i.invoiceNumber, left: Math.round((i.total - i.amountPaid) * 100) / 100, currency: i.currency })).filter((i) => i.left > 0);
     if (invoices.length === 1) fields.invoiceId = invoices[0].id;
   }
 
