@@ -80,7 +80,7 @@ it("kill switch turns the feature off", async () => {
 
 it("links a spoken expense to the named property", async () => {
   await prisma.siteSetting.deleteMany({ where: { key: "accounting_voice_enabled" } });
-  const prop = await prisma.property.create({ data: { userId: owner, title: "Villa Kyrenia", address: "Kyrenia 12" } as never });
+  const prop = await prisma.property.create({ data: { userId: owner, title: "Villa Kyrenia", address: "Kyrenia 12", listingType: "rent" } as never });
   reply = JSON.stringify({ intent: "expense", amount: 1000, currency: "TRY", date: "2026-12-07", description: "cleaning supplies", propertyQuery: "house Kyrenia" });
   const { draft, proposalId } = await (await parse(req("/api/accounting/voice", "POST", { text: "1000 لیر برای لوازم شوینده خانه Kyrenia" }))).json();
   expect(draft.fields.currency).toBe("TRY");
