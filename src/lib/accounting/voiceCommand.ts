@@ -36,6 +36,9 @@ export type VoiceFields = {
   dueDate: string | null;
   bankName: string | null;
   productQuery: string | null;
+  /** The property (house, unit) a cost belongs to — optional, chosen from the user's own properties. */
+  propertyId: string | null;
+  propertyQuery: string | null;
 };
 
 export type VoiceDraft = {
@@ -48,7 +51,7 @@ export type VoiceDraft = {
   ambiguities: { field: string; options: number[]; note: string }[];
   /** Assumptions shown openly in the preview (never silently applied to money). */
   assumptions: string[];
-  candidates: { vendors: { id: string; name: string }[]; contacts: { id: string; name: string }[]; invoices: { id: string; number: string; left: number; currency: string }[]; accounts: { code: string; name: string }[] };
+  candidates: { vendors: { id: string; name: string }[]; contacts: { id: string; name: string }[]; invoices: { id: string; number: string; left: number; currency: string }[]; properties: { id: string; title: string }[]; accounts: { code: string; name: string }[] };
   answer?: string | null;
 };
 
@@ -91,7 +94,7 @@ async function extract(text: string, accounts: { code: string; name: string }[],
     "Reply with ONE JSON object and nothing else. Use null for anything not stated. Never invent an amount, currency, party, date or number.",
     `Today is ${isoDay(today)}. Convert relative dates (today, yesterday, next week) to YYYY-MM-DD.`,
     `intent: one of ${VOICE_INTENTS.join(", ")}. expense = money spent on a cost; supplier_payment = paying a supplier; customer_payment = a customer paid us; cheque_received / cheque_issued; stock_inquiry = asking how much of a product is in stock; question = any other financial question.`,
-    "Fields: intent, amount (number, exactly as said, without unit scaling), currency (IRT for Toman, IRR for Rial, USD, EUR, TRY, GBP or null), date, partyName, accountCode (pick from the list only when the cost clearly fits, else null), description (short, in the sentence's language), chequeNumber, dueDate, bankName, productQuery.",
+    "Fields: intent, amount (number, exactly as said, without unit scaling), currency (IRT for Toman, IRR for Rial, USD, EUR, TRY, GBP or null), date, partyName, accountCode (pick from the list only when the cost clearly fits, else null), description (short, in the sentence's language), chequeNumber, dueDate, bankName, productQuery, propertyQuery (the house, unit, apartment or property the cost is for, as named in the sentence, else null).",
     `Expense accounts:\n${accounts.map((a) => `${a.code}: ${a.name}`).join("\n")}`,
   ].join("\n");
   let raw = "";
@@ -139,6 +142,8 @@ export async function draftFromSentence(scope: Scope, transcript: string, reques
     dueDate: validDay(data.dueDate) ? String(data.dueDate) : null,
     bankName: str(data.bankName, 80),
     productQuery: str(data.productQuery, 80),
+    propertyId: null,
+    propertyQuery: str(data.propertyQuery, 80),
   };
   const assumptions: string[] = [];
   if (!saidCurrency && modelCurrency && fields.amount != null) assumptions.push(`currency_not_said:${modelCurrency}`);
@@ -154,7 +159,15 @@ export async function draftFromSentence(scope: Scope, transcript: string, reques
     if (invoices.length === 1) fields.invoiceId = invoices[0].id;
   }
 
-  const draft: VoiceDraft = { intent, transcript: text, fields, missing: [], ambiguities: [], assumptions, candidates: { ...parties, invoices, accounts } };
+  let properties: { id: string; title: string }[] = [];
+  if (intent === "expense" || intent === "supplier_payment") {
+    const own = { userId: scope.workspaceUserId, ...(scope.businessId ? { businessId: scope.businessId } : {}) };
+    const q = fields.propertyQuery?.replace(/^(خانه|خونه|ملک|واحد|آپارتمان|ویلا|house|unit|apartment|property|flat|villa)\s+/i, "").trim();
+    const hits = q && q.length >= 2 ? await prisma.property.findMany({ where: { ...own, OR: [{ title: { contains: q } }, { address: { contains: q } }] }, select: { id: true, title: true }, take: 5 }) : [];
+    if (hits.length === 1) fields.propertyId = hits[0].id;
+    properties = hits.length ? hits : await prisma.property.findMany({ where: own, select: { id: true, title: true }, orderBy: { updatedAt: "desc" }, take: 30 });
+  }
+  const draft: VoiceDraft = { intent, transcript: text, fields, missing: [], ambiguities: [], assumptions, candidates: { ...parties, invoices, accounts, properties } };
   const amb = amountAmbiguity(fields.amount, fields.currency);
   if (amb) draft.ambiguities.push(amb);
   draft.missing = missingFor(draft);
@@ -196,7 +209,7 @@ async function stockAnswer(scope: Scope, q: string | null) {
   return JSON.stringify(products.map((p) => ({ name: p.name, sku: p.sku, stock: p.trackStock ? p.stockQty : null })));
 }
 
-export type ConfirmInput = Partial<Pick<VoiceFields, "amount" | "currency" | "date" | "accountCode" | "invoiceId" | "vendorId" | "partyName" | "chequeNumber" | "dueDate" | "bankName" | "description">>;
+export type ConfirmInput = Partial<Pick<VoiceFields, "propertyId" | "amount" | "currency" | "date" | "accountCode" | "invoiceId" | "vendorId" | "partyName" | "chequeNumber" | "dueDate" | "bankName" | "description">>;
 
 /**
  * The human confirmation: re-validates the reviewed fields, claims the proposal (pending to
@@ -209,6 +222,7 @@ export async function executeVoiceDraft(scope: Scope, proposalId: string, edits:
   if (p.status !== "pending") throw new Error("ALREADY_HANDLED");
   const draft = JSON.parse(p.payload) as VoiceDraft;
   const f: VoiceFields = { ...draft.fields };
+  if (!("propertyId" in f)) (f as Record<string, unknown>).propertyId = null;
   for (const [k, v] of Object.entries(edits)) if (v !== undefined && k in f) (f as Record<string, unknown>)[k] = v;
   f.amount = typeof f.amount === "number" && Number.isFinite(f.amount) && f.amount > 0 ? Math.round(f.amount * 100) / 100 : null;
   f.currency = (CURRENCIES as readonly string[]).includes(String(f.currency)) ? String(f.currency) : null;
@@ -217,6 +231,7 @@ export async function executeVoiceDraft(scope: Scope, proposalId: string, edits:
   const missing = missingFor({ intent: draft.intent, fields: f });
   if (missing.length) return { ok: false as const, missing };
   if (f.accountCode && !(await prisma.accountingAccount.findFirst({ where: { workspaceUserId: scope.workspaceUserId, ...bizScope(scope.businessId), code: f.accountCode }, select: { id: true } }))) return { ok: false as const, missing: ["accountCode"] };
+  if (f.propertyId && !(await prisma.property.findFirst({ where: { id: f.propertyId, userId: scope.workspaceUserId, ...(scope.businessId ? { businessId: scope.businessId } : {}) }, select: { id: true } }))) return { ok: false as const, missing: ["propertyId"] };
   if (f.vendorId && !(await prisma.accountingVendor.findFirst({ where: { id: f.vendorId, workspaceUserId: scope.workspaceUserId }, select: { id: true } }))) return { ok: false as const, missing: ["vendorId"] };
 
   const claimed = await prisma.accountingAiProposal.updateMany({ where: { id: p.id, status: "pending" }, data: { status: "approved", reviewedBy: userId, reviewedAt: new Date(), payload: JSON.stringify({ ...draft, fields: f, missing: [] }) } });
@@ -235,7 +250,7 @@ async function write(scope: Scope, intent: VoiceIntent, f: VoiceFields, userId: 
   const when = new Date(`${f.date}T12:00:00Z`);
   const description = f.description || transcript.slice(0, 200);
   if (intent === "expense" || intent === "supplier_payment") {
-    const expense = await createExpense({ workspaceUserId: scope.workspaceUserId, businessId: scope.businessId ?? undefined, vendorId: f.vendorId ?? undefined, kind: "cash_expense", accountCode: f.accountCode!, amount: f.amount!, currency: f.currency!, description, expenseDate: when });
+    const expense = await createExpense({ workspaceUserId: scope.workspaceUserId, businessId: scope.businessId ?? undefined, vendorId: f.vendorId ?? undefined, propertyId: f.propertyId ?? undefined, kind: "cash_expense", accountCode: f.accountCode!, amount: f.amount!, currency: f.currency!, description, expenseDate: when });
     // Said as already paid: an expense under the approval threshold is paid (and posted) at once;
     // a larger one waits for a manager's approval, exactly like one entered in the form.
     if (expense.status === "approved") { await payExpense(expense.id, userId, scope); return { kind: "expense", id: expense.id, status: "paid" }; }

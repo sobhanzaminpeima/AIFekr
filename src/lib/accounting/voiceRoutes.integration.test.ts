@@ -77,3 +77,18 @@ it("kill switch turns the feature off", async () => {
   await prisma.siteSetting.upsert({ where: { key: "accounting_voice_enabled" }, create: { key: "accounting_voice_enabled", value: "false" }, update: { value: "false" } });
   expect((await parse(req("/api/accounting/voice", "POST", { text: "paid 5 dollars" }))).status).toBe(503);
 });
+
+it("links a spoken expense to the named property", async () => {
+  await prisma.siteSetting.deleteMany({ where: { key: "accounting_voice_enabled" } });
+  const prop = await prisma.property.create({ data: { userId: owner, title: "Villa Kyrenia", address: "Kyrenia 12" } as never });
+  reply = JSON.stringify({ intent: "expense", amount: 1000, currency: "TRY", date: "2026-12-07", description: "cleaning supplies", propertyQuery: "house Kyrenia" });
+  const { draft, proposalId } = await (await parse(req("/api/accounting/voice", "POST", { text: "1000 لیر برای لوازم شوینده خانه Kyrenia" }))).json();
+  expect(draft.fields.currency).toBe("TRY");
+  expect(draft.fields.propertyId).toBe(prop.id);
+  const ok = await decide(req(`/api/accounting/voice/${proposalId}`, "PUT", { action: "confirm", fields: { accountCode: draft.candidates.accounts[0].code } }), params(proposalId));
+  expect(ok.status).toBe(200);
+  const { result } = await ok.json();
+  expect((await prisma.accountingExpense.findUnique({ where: { id: result.id } }))?.propertyId).toBe(prop.id);
+  await prisma.accountingExpense.deleteMany({ where: { workspaceUserId: owner } });
+  await prisma.property.delete({ where: { id: prop.id } });
+});

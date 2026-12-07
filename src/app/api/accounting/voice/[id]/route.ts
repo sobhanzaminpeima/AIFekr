@@ -32,7 +32,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     amount: typeof raw.amount === "number" ? raw.amount : raw.amount === null ? null : undefined,
     currency: s(raw.currency, 3) as string | null | undefined, date: s(raw.date, 10) as string | null | undefined,
     accountCode: s(raw.accountCode, 10) as string | null | undefined, invoiceId: s(raw.invoiceId, 40) as string | null | undefined,
-    vendorId: s(raw.vendorId, 40) as string | null | undefined, partyName: s(raw.partyName, 120) as string | null | undefined,
+    vendorId: s(raw.vendorId, 40) as string | null | undefined, propertyId: s(raw.propertyId, 40) as string | null | undefined, partyName: s(raw.partyName, 120) as string | null | undefined,
     chequeNumber: s(raw.chequeNumber, 40) as string | null | undefined, dueDate: s(raw.dueDate, 10) as string | null | undefined,
     bankName: s(raw.bankName, 80) as string | null | undefined, description: s(raw.description, 300) as string | null | undefined,
   };

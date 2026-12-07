@@ -20,7 +20,9 @@ export async function POST(req: NextRequest) {
   const a = await financeAccess(req);
   if ("error" in a) return a.error;
   const form = await req.formData().catch(() => null);
-  const file = form?.get("audio");
+  const sent = form?.get("audio");
+  // Browsers record as e.g. "audio/webm;codecs=opus": the codec suffix is dropped before the type check.
+  const file = sent instanceof File ? new File([sent], sent.name || "voice.webm", { type: sent.type.split(";")[0].trim().toLowerCase() }) : sent;
   const key = String(form?.get("requestKey") || "");
   const accepted = Number(form?.get("acceptedCredits"));
   if (!(file instanceof File) || !validAudio(file)) return fail("Unsupported or empty audio");
