@@ -1,6 +1,7 @@
 import { fal } from "@fal-ai/client";
 
 const hasFal = !!(process.env.FAL_KEY && process.env.FAL_KEY !== "your-fal-api-key-here");
+export const isFalImageAvailable = hasFal;
 
 if (hasFal) {
   fal.config({ credentials: process.env.FAL_KEY });

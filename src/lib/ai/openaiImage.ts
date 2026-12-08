@@ -63,14 +63,18 @@ async function callOpenAIGenerate(promptText: string, count: number, size: strin
       n: count,
       size,
       quality,
+      // WebP is a fraction of PNG's size: faster to download, decode and store.
+      output_format: "webp",
+      output_compression: 85,
     }),
+    signal: AbortSignal.timeout(150_000),
   });
 
-  const data = (await res.json()) as OpenAIImageResponse;
+  const data = (await res.json().catch(() => ({}))) as OpenAIImageResponse;
   if (!res.ok) throw imageProviderError(res.status,data.error);
 
   const images = (data.data || [])
-    .map((d) => (d.url ? d.url : d.b64_json ? `data:image/png;base64,${d.b64_json}` : null))
+    .map((d) => (d.url ? d.url : d.b64_json ? `data:image/webp;base64,${d.b64_json}` : null))
     .filter((u): u is string => !!u);
 
   if (images.length === 0) throw new Error("OpenAI image generation returned no image");
@@ -106,6 +110,9 @@ async function callOpenAIEdit(promptText: string, referenceImageUrls: string[], 
   form.append("prompt", promptText);
   form.append("n", String(count));
   form.append("size", size);
+  form.append("quality", "medium");
+  form.append("output_format", "webp");
+  form.append("output_compression", "85");
   refBufs.forEach((buf, i) => {
     form.append("image[]", new Blob([new Uint8Array(buf)], { type: "image/png" }), `reference-${i}.png`);
   });
@@ -114,13 +121,14 @@ async function callOpenAIEdit(promptText: string, referenceImageUrls: string[], 
     method: "POST",
     headers: authHeaders(),
     body: form,
+    signal: AbortSignal.timeout(150_000),
   });
 
-  const data = (await res.json()) as OpenAIImageResponse;
+  const data = (await res.json().catch(() => ({}))) as OpenAIImageResponse;
   if (!res.ok) throw imageProviderError(res.status,data.error);
 
   const images = (data.data || [])
-    .map((d) => (d.url ? d.url : d.b64_json ? `data:image/png;base64,${d.b64_json}` : null))
+    .map((d) => (d.url ? d.url : d.b64_json ? `data:image/webp;base64,${d.b64_json}` : null))
     .filter((u): u is string => !!u);
 
   if (images.length === 0) throw new Error("OpenAI image edit returned no image");
