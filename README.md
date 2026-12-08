@@ -18,6 +18,23 @@
 
 ---
 
+## Recent updates (December 2026)
+
+- **Search and AI visibility.** `robots.txt` allows search and user-fetch AI bots and blocks training crawlers such as GPTBot and ClaudeBot. The release also adds `/llms.txt` and IndexNow submission. An admin report at `/admin/ai-visibility` shows crawler hits, AI referrals and Google Search Console queries for aifekr.com.
+- **Accounting.**
+  - Voice accounting turns a sentence or recording into a draft for review.
+  - Invoices support quotes, partial payments and a public link with a QR code.
+  - Also added: inventory and purchase orders, cheques, fixed assets, branch reports, tax packs, and Holoo/Sepidar import.
+- **Short-term rentals.** Airbnb iCal sync, Airbnb/Booking.com CSV import, an all-units calendar and P&L, and an AI host assistant that turns notes and receipts into expenses and bookings.
+- **Real Estate OS.** Lead import, a developer catalog, Smart Import with review, an agent site with share links, an inbox, automations, a commission ledger, and the Business Doctor daily and weekly reports.
+- **AIFekr Connect.** OAuth 2.1 and an MCP endpoint that expose CRM and property tools to external AI apps.
+- **Payments.** USDT checkout through BluPay. Deals carry their own currency.
+- **Admin.**
+  - Admins can set a user's password; the change is audited.
+  - Only a super admin can reset a super admin's password.
+  - An owner digest summarizes new sign-ups.
+- **Reliability.** Image generation falls back to Fal and transcription falls back to Groq Whisper when the primary provider refuses.
+
 ## Video Factory
 
 The [Gaming Shorts pilot](docs/releases/gaming-shorts-pilot-2026-11-23.md) adds a separate request type for three team-reviewed vertical clips from an owned gameplay file. It includes resumable uploads, single-use paid entitlements and private multi-file delivery. The preparation script leaves its offer inactive and unpriced pending approval of the price and public sample.
