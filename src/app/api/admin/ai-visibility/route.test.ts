@@ -6,7 +6,7 @@ vi.mock("@/lib/auth/middleware", () => ({
   requireAdmin: async () => h.admin, requireAuth: async () => h.user,
   unauthorizedResponse: () => new Response(null, { status: 401 }), forbiddenResponse: () => new Response(null, { status: 403 }),
 }));
-vi.mock("@/lib/seo/aiVisibility", () => ({ crawlerSummary: async () => ({ available: false }), aiReferralReport: async (d: number) => ({ days: d }), indexNowHistory: async () => [], robotsSummary: () => ({}) }));
+vi.mock("@/lib/seo/aiVisibility", () => ({ crawlerSummary: async () => ({ available: false }), aiReferralReport: async (d: number) => ({ days: d }), indexNowHistory: async () => [], robotsSummary: () => ({}), searchConsoleReport: async (id: string) => ({ status: "not_connected", id }) }));
 const submit = vi.fn();
 vi.mock("@/lib/seo/indexNow", () => ({ indexNowUrls: (u: string[]) => ({ accepted: u, rejected: [] }), submitIndexNow: (...a: unknown[]) => submit(...a) }));
 vi.mock("@/app/sitemap", () => ({ default: async () => [{ url: "https://aifekr.com/" }] }));

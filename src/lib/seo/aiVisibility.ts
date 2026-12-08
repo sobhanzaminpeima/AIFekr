@@ -94,3 +94,53 @@ export async function indexNowHistory() {
 export function robotsSummary() {
   return { searchAgents: ROBOTS_SEARCH_AGENTS, trainingAgents: ROBOTS_TRAINING_AGENTS, privateDisallowCount: ROBOTS_PRIVATE_DISALLOW.length, indexNowKeyFile: `/${INDEXNOW_KEY}.txt`, llmsTxt: "/llms.txt" };
 }
+
+export type GscReport =
+  | { status: "not_connected" | "no_site" | "reconnect" | "unavailable" | "error" }
+  | { status: "other_site"; siteUrl: string }
+  | { status: "ok"; siteUrl: string; start: string; end: string; totals: { clicks: number; impressions: number; ctr: number; position: number }; queries: GscRow[]; pages: GscRow[] };
+type GscRow = { key: string; clicks: number; impressions: number; ctr: number; position: number };
+
+/** Search Console data is only for aifekr.com itself (sc-domain:aifekr.com or https://aifekr.com/). */
+export function isOwnSite(siteUrl: string): boolean {
+  const s = siteUrl.toLowerCase();
+  return s === "sc-domain:aifekr.com" || /^https?:\/\/(www\.)?aifekr\.com\/?$/.test(s);
+}
+
+/**
+ * Google search queries for aifekr.com from the REQUESTING admin's own Search Console
+ * connection (the same one /seo uses). Never another user's connection, never another site.
+ */
+export async function searchConsoleReport(adminId: string, days: number, deps?: {
+  token?: (refresh: string) => Promise<string>;
+  query?: (token: string, site: string, start: string, end: string, dims: string[], limit: number) => Promise<{ rows: { keys: string[]; clicks: number; impressions: number; ctr: number; position: number }[] }>;
+}): Promise<GscReport> {
+  const conn = await prisma.gscConnection.findUnique({ where: { userId: adminId } });
+  if (!conn) return { status: "not_connected" };
+  if (!conn.siteUrl) return { status: "no_site" };
+  if (!isOwnSite(conn.siteUrl)) return { status: "other_site", siteUrl: conn.siteUrl };
+  const gsc = await import("@/lib/googleSearchConsole");
+  const { decryptSecret } = await import("@/lib/crypto/secretBox");
+  const getToken = deps?.token ?? gsc.getGscAccessToken;
+  const query = deps?.query ?? gsc.querySearchAnalytics;
+  // Search Console data lags about two days.
+  const end = new Date(Date.now() - 2 * 86400000), start = new Date(end.getTime() - (days - 1) * 86400000);
+  const ymd = (d: Date) => d.toISOString().slice(0, 10);
+  try {
+    const token = await getToken(deps?.token ? conn.refreshToken : decryptSecret(conn.refreshToken));
+    const [byDate, queries, pages] = await Promise.all([
+      query(token, conn.siteUrl, ymd(start), ymd(end), ["date"], days),
+      query(token, conn.siteUrl, ymd(start), ymd(end), ["query"], 50),
+      query(token, conn.siteUrl, ymd(start), ymd(end), ["page"], 20),
+    ]);
+    const clicks = byDate.rows.reduce((s, r) => s + r.clicks, 0), impressions = byDate.rows.reduce((s, r) => s + r.impressions, 0);
+    const position = impressions ? byDate.rows.reduce((s, r) => s + r.position * r.impressions, 0) / impressions : 0;
+    const map = (r: { keys: string[]; clicks: number; impressions: number; ctr: number; position: number }): GscRow => ({ key: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr * 100, position: r.position });
+    return { status: "ok", siteUrl: conn.siteUrl, start: ymd(start), end: ymd(end), totals: { clicks, impressions, ctr: impressions ? (clicks / impressions) * 100 : 0, position }, queries: queries.rows.map(map), pages: pages.rows.map(map) };
+  } catch (e) {
+    if (e instanceof gsc.GscReconnectRequiredError) return { status: "reconnect" };
+    if (e instanceof gsc.GscApiUnavailableError) return { status: "unavailable" };
+    console.error("[ai-visibility] search console failed:", e instanceof Error ? e.message : e);
+    return { status: "error" };
+  }
+}
