@@ -66,7 +66,7 @@ async function main() {
     { c: 6, title: "Rental management — 6 units", value: 12960, stage: Math.min(2, stages.length - 1), prob: 60 },
   ];
   const dealRows = [];
-  for (const d of deals) dealRows.push(await prisma.crmDeal.create({ data: { userId, ...biz, contactId: contacts[d.c].id, pipelineId: pipeline!.id, stageId: stages[d.stage].id, title: d.title, value: d.value, probability: d.prob, expectedCloseDate: day(15 + d.c * 9), commissionRate: 3, commissionAmount: Math.round(d.value * 0.03) } }));
+  for (const d of deals) dealRows.push(await prisma.crmDeal.create({ data: { userId, ...biz, contactId: contacts[d.c].id, pipelineId: pipeline!.id, stageId: stages[d.stage].id, title: d.title, value: d.value, currency: "GBP", probability: d.prob, expectedCloseDate: day(15 + d.c * 9), commissionRate: 3, commissionAmount: Math.round(d.value * 0.03) } }));
 
   // ── Invoices: two paid, one partly paid, two sent (one overdue), one quote ──
   const invoices: { c: number; items: [number, number][]; due: number; pay?: number; send?: boolean; quote?: boolean; currency: string }[] = [

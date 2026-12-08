@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { INVOICE_CURRENCIES } from "@/lib/crm/invoiceMoney";
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
@@ -51,7 +52,7 @@ export async function POST(req: NextRequest) {
 
   const lang = await getServerLang();
   const body = await req.json();
-  const { contactId, pipelineId, stageId, title, value, probability, expectedCloseDate, ownerId, customFields } = body;
+  const { contactId, pipelineId, stageId, title, value, probability, expectedCloseDate, ownerId, customFields, currency } = body;
 
   if (!contactId || !pipelineId || !stageId || !title?.trim()) {
     return NextResponse.json({ error: tri(lang, "مخاطب، پایپلاین، مرحله و عنوان الزامی است", "Contact, pipeline, stage, and title are required", "Kontakt, Pipeline, Phase und Titel sind erforderlich") }, { status: 400 });
@@ -78,6 +79,7 @@ export async function POST(req: NextRequest) {
       stageId,
       title: title.trim(),
       value: typeof value === "number" ? value : 0,
+      currency: (INVOICE_CURRENCIES as readonly string[]).includes(currency) ? currency : "IRT",
       probability: typeof probability === "number" ? probability : 50,
       expectedCloseDate: expectedCloseDate ? new Date(expectedCloseDate) : undefined,
       ownerId: ws.isAgentRestricted ? ws.actingUserId : ownerId || undefined,

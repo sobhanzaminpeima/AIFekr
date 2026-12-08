@@ -1572,6 +1572,8 @@ model CrmDeal {
   stageId                 String
   title                   String
   value                   Float     @default(0)
+  /// The currency of `value` (IRT, USD, EUR, GBP, TRY, AED). Older deals were all Toman.
+  currency          String    @default("IRT")
   probability             Int       @default(50)
   expectedCloseDate       DateTime?
   /// Industry-specific fields (e.g. propertyType, area) as a JSON string.
