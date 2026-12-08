@@ -39,6 +39,10 @@ export const INTL_TEMPLATES: Record<string, { de: IntlText; tr: IntlText }> = {
     de: { title: "Erstellen Sie Ihre erste Stimme", body: "Schreiben Sie einen kurzen Satz, wählen Sie einen Sprecher und erstellen Sie die Audiodatei. Die Kosten sehen Sie vorher." },
     tr: { title: "İlk sesinizi oluşturun", body: "Kısa bir cümle yazın, bir seslendirmen seçin ve oluşturun. Ücret, oluşturmadan önce gösterilir." },
   },
+  voice_trial_return: {
+    de: { title: "Erstellen Sie Ihre nächste Stimme, {{first_name}}", body: "Ihre Stimme ist im Voice Studio gespeichert. Schreiben Sie diesmal Ihren vollständigen Text – für ein Video, eine Anzeige oder einen Podcast – und probieren Sie einen anderen Sprecher. Die Kosten sehen Sie vorher. Aktuelles Guthaben: {{credit_balance}} Credits." },
+    tr: { title: "Bir sonraki sesinizi oluşturun, {{first_name}}", body: "Sesiniz Voice Studio'da kayıtlı. Bu kez tam metninizi yazın – bir video, reklam ya da podcast için – ve başka bir seslendirmen deneyin. Ücret, oluşturmadan önce gösterilir. Mevcut bakiye: {{credit_balance}} kredi." },
+  },
   live_first_session: {
     de: { title: "Sprechen Sie mit AIFekr Live", body: "Starten Sie ein kurzes Live-Gespräch und stellen Sie Ihre Frage – AIFekr antwortet sofort mit Stimme." },
     tr: { title: "AIFekr Live ile konuşun", body: "Kısa bir canlı görüşme başlatın ve sorunuzu sorun; AIFekr anında sesli yanıt verir." },

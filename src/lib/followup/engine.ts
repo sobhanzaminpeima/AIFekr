@@ -23,7 +23,7 @@ import { getFollowupSettings, type FollowupSettings } from "./settings";
 export type Mode = "dry_run" | "live";
 
 /** Transactional and help messages first, promotional last. */
-export const RULE_PRIORITY = ["payment_failed", "post_purchase", "renewal_soon", "welcome", "first_result_30m", "voice_first_generation", "live_first_session", "getting_started_24h", "second_workflow_day3", "inactive_3d", "inactive_return", "low_credit_day7", "paid_benefits_day5", "demo_offer_day10", "feedback_day14"];
+export const RULE_PRIORITY = ["payment_failed", "post_purchase", "renewal_soon", "welcome", "first_result_30m", "voice_first_generation", "voice_trial_return", "live_first_session", "getting_started_24h", "second_workflow_day3", "inactive_3d", "inactive_return", "low_credit_day7", "paid_benefits_day5", "demo_offer_day10", "feedback_day14"];
 const rank = (r: Rule) => { const i = RULE_PRIORITY.indexOf(r.key); return i < 0 ? 999 : i; };
 export const orderedRules = () => [...RULES].sort((a, b) => rank(a) - rank(b));
 
