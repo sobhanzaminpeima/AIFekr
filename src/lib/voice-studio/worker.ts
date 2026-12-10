@@ -44,7 +44,7 @@ export async function processVoiceTick() {
         for (const row of await prisma.voiceStudioGeneration.findMany({ where: { status: "READY", storageKey: { startsWith: LOCAL_PREFIX } }, take: 5 })) {
             try {
                 const key = row.storageKey!.slice(LOCAL_PREFIX.length);
-                await uploadPrivateObject(await readLocalAudio(row.storageKey!), key, "audio/mpeg");
+                await uploadPrivateObject(await readLocalAudio(row.storageKey!), key, "audio/mpeg", 20000);
                 const moved = await prisma.voiceStudioGeneration.updateMany({ where: { id: row.id, storageKey: row.storageKey }, data: { storageKey: key } });
                 if (moved.count) await removeLocalAudio(row.storageKey!);
             }
@@ -74,7 +74,8 @@ export async function processVoiceTick() {
         // Record the deterministic object key before upload so interrupted settlements remain recoverable.
         await prisma.voiceStudioGeneration.update({ where: { id: row.id }, data: { storageKey, durationMs: audio.durationMs, bytes: bytes.length, waveform: JSON.stringify(audio.waveform) } });
         try {
-            await withRetry(() => uploadPrivateObject(bytes, storageKey, "audio/mpeg"));
+            // Two short tries (a 100 KB clip uploads in well under a second when R2 is reachable), then the disk fallback: the user never waits minutes.
+            await withRetry(() => uploadPrivateObject(bytes, storageKey, "audio/mpeg", 10000), 2, 1000);
         }
         catch (uploadError) {
             // The audio exists and was billed by the provider: keep it on disk instead of failing the user.
