@@ -116,7 +116,8 @@ export async function POST(req: NextRequest) {
  });
  if(usdt){
   try{return NextResponse.json({paymentId:payment.id,...await startBlupayCheckout(payment.id)});}
-  catch{
+  catch(e){
+   await recordGatewayRequestFailure(payment.id,user.id,"blupay",null,(e as Error)?.message??String(e));
    await prisma.payment.updateMany({where:{id:payment.id,status:"PENDING",authority:null},data:{status:"FAILED"}});
    if(quoteSnapshot?.bonus)await releaseFailedPromotion(payment.id);
    return bankError(req,"Payment gateway unavailable",503);
@@ -126,12 +127,15 @@ export async function POST(req: NextRequest) {
   const callbackUrl=new URL("/api/payment/verify",publicAppUrl());
   callbackUrl.searchParams.set("paymentId",payment.id);
   if(payment.authority)return NextResponse.json({paymentId:payment.id,paymentUrl:payment.bankSnapshot?JSON.parse(payment.bankSnapshot).paymentUrl:null});
+  let gatewayReply:{code?:number;error?:string}|null=null;
   try{
    const result=await createPayment({amount,description:`AIFekr ${plan}`,callbackUrl:callbackUrl.toString()});
-   if(!result.ok||!result.authority||!result.paymentUrl)throw new Error("GATEWAY_UNAVAILABLE");
+   if(!result.ok||!result.authority||!result.paymentUrl){gatewayReply={code:result.code,error:result.error};throw new Error("GATEWAY_UNAVAILABLE");}
    await prisma.payment.update({where:{id:payment.id},data:{authority:result.authority,bankSnapshot:JSON.stringify({paymentUrl:result.paymentUrl})}});
    return NextResponse.json({paymentId:payment.id,paymentUrl:result.paymentUrl});
-  }catch{
+  }catch(e){
+   // Keep Zarinpal's own reason: without it a buyer who never reached the bank could not be explained.
+   await recordGatewayRequestFailure(payment.id,user.id,"zarinpal",gatewayReply?.code??null,gatewayReply?.error??(e as Error)?.message??String(e));
    await prisma.payment.updateMany({where:{id:payment.id,status:"PENDING"},data:{status:"FAILED"}});
    if(quoteSnapshot?.bonus)await releaseFailedPromotion(payment.id);
    return bankError(req,"Payment gateway unavailable",503);
@@ -139,4 +143,11 @@ export async function POST(req: NextRequest) {
  }
  return NextResponse.json({paymentId:payment.id,paymentUrl:`${("category" in pkg&&pkg.category==="FITNESS")||body.context==="FITNESS"?"/fitness/checkout":"/checkout"}/${payment.id}`});
  }catch(e){if(e instanceof Error&&["GAMING_CAPACITY_FULL","GAMING_UNUSED_PACKAGE","STORAGE_FULL","GAMING_UPLOAD_REQUIRED","GAMING_EXISTING_CHECKOUT"].includes(e.message))return bankError(req,e.message,409);if(e instanceof Error&&["QUOTE_ALREADY_USED","PROMOTION_NO_LONGER_ELIGIBLE","PROMOTION_ORDER_PENDING"].includes(e.message))return bankError(req,e.message,409);if(e instanceof Error&&e.message==="PROMO_ORDER_PENDING")return bankError(req,"Complete or cancel the existing discounted order first",409);if(e instanceof Error&&e.message==="PAYMENT_PROCESSING")return bankError(req,"Payment is processing",409);if(e instanceof Error&&e.message==="OFFER_USED")return bankError(req,"Student welcome offer already used",409);throw e;}
+}
+
+/** Server log plus an audit row, so a checkout that never reached the gateway has a recorded reason. Never throws. */
+async function recordGatewayRequestFailure(paymentId:string,userId:string,gateway:string,code:number|null,error:string){
+ const reason=String(error).slice(0,300);
+ console.error("payment_gateway_request_failed",gateway,paymentId,code,reason);
+ try{await prisma.auditLog.create({data:{actorId:userId,action:"payment_gateway_request_failed",targetId:paymentId,metadata:JSON.stringify({gateway,code,error:reason})}});}catch{/* the checkout answer must not depend on the audit row */}
 }
