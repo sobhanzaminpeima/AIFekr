@@ -7,6 +7,7 @@ import { inspectAudio } from "./audio";
 import { VoiceError, type VoicePolicy } from "./domain";
 import { notify } from "@/lib/notifications/create";
 import { recordGenerationFailed, recordGenerationSucceeded } from "@/lib/growth/generation";
+import { isLocalKey, LOCAL_PREFIX, readLocalAudio, removeLocalAudio, saveLocalAudio } from "./localAudio";
 /** Transient database/network failures worth retrying: SQLite busy/timeouts, expired transactions, dropped sockets. */
 export function isTransient(error: unknown): boolean {
     const e = error as { code?: string; name?: string; message?: string } | null;
@@ -32,8 +33,20 @@ export async function processVoiceTick() {
     if (privateStorageConfigured())
         for (const row of await prisma.voiceStudioGeneration.findMany({ where: { deletedAt: { not: null }, storageKey: { not: null } }, take: 10 })) {
             try {
-                await deletePrivateObject(row.storageKey!);
+                if (isLocalKey(row.storageKey)) await removeLocalAudio(row.storageKey);
+                else await deletePrivateObject(row.storageKey!);
                 await prisma.voiceStudioGeneration.update({ where: { id: row.id }, data: { storageKey: null } });
+            }
+            catch { /* Retry on the next maintenance tick. */ }
+        }
+    // Move audio kept on local disk (R2 was unreachable when it was made) to R2 now; access never breaks meanwhile.
+    if (privateStorageConfigured())
+        for (const row of await prisma.voiceStudioGeneration.findMany({ where: { status: "READY", storageKey: { startsWith: LOCAL_PREFIX } }, take: 5 })) {
+            try {
+                const key = row.storageKey!.slice(LOCAL_PREFIX.length);
+                await uploadPrivateObject(await readLocalAudio(row.storageKey!), key, "audio/mpeg");
+                const moved = await prisma.voiceStudioGeneration.updateMany({ where: { id: row.id, storageKey: row.storageKey }, data: { storageKey: key } });
+                if (moved.count) await removeLocalAudio(row.storageKey!);
             }
             catch { /* Retry on the next maintenance tick. */ }
         }
@@ -57,13 +70,21 @@ export async function processVoiceTick() {
             await finishGeneration(row.id, "FAILED", { durationMs: audio.durationMs, errorCode: "OUTPUT_OVER_LIMIT_FULL_REFUND" });
             return { processed: 1 };
         }
-        const storageKey = `voice-studio/${row.userId}/${row.id}.mp3`;
+        let storageKey = `voice-studio/${row.userId}/${row.id}.mp3`;
         // Record the deterministic object key before upload so interrupted settlements remain recoverable.
         await prisma.voiceStudioGeneration.update({ where: { id: row.id }, data: { storageKey, durationMs: audio.durationMs, bytes: bytes.length, waveform: JSON.stringify(audio.waveform) } });
-        await withRetry(() => uploadPrivateObject(bytes, storageKey, "audio/mpeg"));
+        try {
+            await withRetry(() => uploadPrivateObject(bytes, storageKey, "audio/mpeg"));
+        }
+        catch (uploadError) {
+            // The audio exists and was billed by the provider: keep it on disk instead of failing the user.
+            console.warn("voice_worker_r2_upload_fallback_local", row.id, String((uploadError as Error)?.message ?? uploadError).slice(0, 200));
+            storageKey = await saveLocalAudio(storageKey, bytes);
+            await prisma.voiceStudioGeneration.update({ where: { id: row.id }, data: { storageKey } });
+        }
         const settled = await withRetry(() => finishGeneration(row.id, "READY", { ...audio, storageKey, bytes: bytes.length }));
         if (settled.status !== "READY")
-            await deletePrivateObject(storageKey);
+            await (isLocalKey(storageKey) ? removeLocalAudio(storageKey) : deletePrivateObject(storageKey));
         else {
             await recordGenerationSucceeded(row.userId, "voice", row.id);
             await notify(row.userId, { type: "voice_studio_ready", title: row.language === "fa" ? "فایل صوتی شما آماده است" : "Your audio is ready", link: `/voice-studio?project=${row.projectId}` });

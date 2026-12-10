@@ -106,3 +106,4 @@ tsc-errors.txt
 /output/voice-audio-check.cjs
 /output/aifekr-voice-*.tar.gz
 /output/voice-pr.md
+private-media/

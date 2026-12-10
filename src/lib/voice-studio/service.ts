@@ -5,6 +5,7 @@ import { resolveOrganizationContext } from "@/lib/organization/context";
 import { effectivePlan } from "@/lib/auth/planGuard";
 import { getAvailableCredits, reserveLoggedCredits, releaseLoggedCredits } from "@/lib/utils/teamCredits";
 import { privateStorageConfigured, signedPrivateObject } from "@/lib/storage/r2";
+import { isLocalKey, readLocalAudio } from "./localAudio";
 import { voicePolicy } from "./config";
 import { speechCatalog, voiceSettingsSchema } from "./provider";
 import { VoiceError, creditsFor, graphemes, splitProject, estimatedSeconds, projectText, trialRemaining, effectivePolicy, type VoicePolicy } from "./domain";
@@ -203,5 +204,8 @@ export async function cancelGeneration(userId: string, id: string) { const row =
     await releaseLoggedCredits(tx, row, row.reservedCredits, `voice:${id}:refund`, { generationId: id, status: "CANCELLED" }); return tx.voiceStudioGeneration.findUniqueOrThrow({ where: { id } }); }); }
 export async function audioUrl(userId: string, id: string, download = false) { const row = await ownedGeneration(userId, id); if (row.status !== "READY" || !row.storageKey || !row.expiresAt || row.expiresAt <= new Date())
     throw new VoiceError("AUDIO_EXPIRED_OR_UNAVAILABLE", 410); return signedPrivateObject(row.storageKey, download ? `aifekr-${row.id}.mp3` : undefined); }
+/** Audio kept on the server's disk (R2 fallback) is streamed by the route itself, with the same owner and expiry checks. */
+export async function localAudio(userId: string, id: string) { const row = await ownedGeneration(userId, id); if (row.status !== "READY" || !isLocalKey(row.storageKey) || !row.expiresAt || row.expiresAt <= new Date())
+    return null; return readLocalAudio(row.storageKey); }
 export function publicGeneration(row: VoiceStudioGeneration) { const output = { ...row }; for (const key of ["storageKey", "pricingSnapshot", "usageLogId", "payerTeamId", "mirroredAi", "inputHash"] as const)
     Reflect.deleteProperty(output, key); return output; }
