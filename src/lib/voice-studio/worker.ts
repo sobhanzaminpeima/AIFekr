@@ -7,6 +7,20 @@ import { inspectAudio } from "./audio";
 import { VoiceError, type VoicePolicy } from "./domain";
 import { notify } from "@/lib/notifications/create";
 import { recordGenerationFailed, recordGenerationSucceeded } from "@/lib/growth/generation";
+/** Transient database/network failures worth retrying: SQLite busy/timeouts, expired transactions, dropped sockets. */
+export function isTransient(error: unknown): boolean {
+    const e = error as { code?: string; name?: string; message?: string } | null;
+    if (!e) return false;
+    if (e.code && ["P1008", "P2028", "P2034", "P1017", "ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "EPIPE"].includes(e.code)) return true;
+    return /ECONNRESET|socket hang up|ETIMEDOUT|database is locked|timed out|Transaction already closed/i.test(`${e.name ?? ""} ${e.message ?? ""}`);
+}
+/** Runs a step up to `attempts` times, waiting longer each time, retrying only transient failures. */
+export async function withRetry<T>(fn: () => Promise<T>, attempts = 3, baseMs = 1500, sleep = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<T> {
+    for (let i = 1; ; i++) {
+        try { return await fn(); }
+        catch (error) { if (i >= attempts || !isTransient(error)) throw error; await sleep(baseMs * i); }
+    }
+}
 export async function processVoiceTick() {
     const policy = await voicePolicy();
     if (policy.enabled) await keepCatalogFresh();
@@ -46,8 +60,8 @@ export async function processVoiceTick() {
         const storageKey = `voice-studio/${row.userId}/${row.id}.mp3`;
         // Record the deterministic object key before upload so interrupted settlements remain recoverable.
         await prisma.voiceStudioGeneration.update({ where: { id: row.id }, data: { storageKey, durationMs: audio.durationMs, bytes: bytes.length, waveform: JSON.stringify(audio.waveform) } });
-        await uploadPrivateObject(bytes, storageKey, "audio/mpeg");
-        const settled = await finishGeneration(row.id, "READY", { ...audio, storageKey, bytes: bytes.length });
+        await withRetry(() => uploadPrivateObject(bytes, storageKey, "audio/mpeg"));
+        const settled = await withRetry(() => finishGeneration(row.id, "READY", { ...audio, storageKey, bytes: bytes.length }));
         if (settled.status !== "READY")
             await deletePrivateObject(storageKey);
         else {
@@ -56,6 +70,8 @@ export async function processVoiceTick() {
         }
     }
     catch (error) {
+        const e = error as { name?: string; code?: string; message?: string };
+        console.error("voice_worker_generation_failed", row.id, e?.name, e?.code, String(e?.message ?? error).slice(0, 300));
         if (!dispatched || error instanceof SpeechFailure && error.confirmedNoOutput) {
             await finishGeneration(row.id, "FAILED", { errorCode: error instanceof VoiceError ? error.code : "PRECHECK_FAILED_REFUNDED" });
             await recordGenerationFailed(row.userId, "voice", "provider", row.id);

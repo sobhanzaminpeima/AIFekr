@@ -177,7 +177,8 @@ export async function finishGeneration(id: string, status: "READY" | "FAILED" | 
         if (details.adminActor)
             await tx.auditLog.create({ data: { actorId: details.adminActor, action: "voice_studio.reconciled", targetId: id, metadata: JSON.stringify({ status, note: details.note }) } });
         return tx.voiceStudioGeneration.findUniqueOrThrow({ where: { id } });
-    });
+    // SQLite is shared by every process; under load the 5s default expired mid-settlement (P2028) and good audio went to REVIEW.
+    }, { maxWait: 15000, timeout: 20000 });
     if (settled && status !== "CANCELLED")
         await recordVoiceOutcome(result.userId, id, status);
     return result;
