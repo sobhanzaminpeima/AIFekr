@@ -39,7 +39,8 @@ export async function GET(req: NextRequest) {
 
     await prisma.gscConnection.upsert({
       where: { userId },
-      update: { refreshToken: encryptSecret(refreshToken) },
+      // A new grant may be a different Google account, which may not own the old site: pick again.
+      update: { refreshToken: encryptSecret(refreshToken), siteUrl: null },
       create: { userId, refreshToken: encryptSecret(refreshToken) },
     });
 
