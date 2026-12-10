@@ -1,14 +1,15 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 import {NextRequest} from "next/server";
-const mocks=vi.hoisted(()=>({find:vi.fn(),verify:vi.fn(),settle:vi.fn(),failed:vi.fn()}));
+const mocks=vi.hoisted(()=>({find:vi.fn(),verify:vi.fn(),settle:vi.fn(),failed:vi.fn(),sms:vi.fn()}));
 vi.mock("@/lib/repositories/paymentRepository",()=>({findPaymentById:mocks.find,markPaymentFailed:mocks.failed,activatePlanForPayment:vi.fn()}));
 vi.mock("@/lib/payment/zarinpal",()=>({verifyPayment:mocks.verify}));
 vi.mock("@/lib/payment/reviewBankPayment",()=>({settleVerifiedPayment:mocks.settle}));
 vi.mock("@/lib/db/prisma",()=>({prisma:{payment:{updateMany:mocks.failed}}}));
 vi.mock("@/lib/email/resend",()=>({sendPaymentConfirmEmail:vi.fn()}));
+vi.mock("@/lib/sms/events",()=>({notifyPaymentSms:mocks.sms}));
 import {GET} from "./route";
 const callback=()=>new NextRequest("http://localhost/api/payment/verify?paymentId=p1&Authority=A1&Status=OK");
-beforeEach(()=>{vi.clearAllMocks();mocks.find.mockResolvedValue({id:"p1",userId:"u1",gateway:"zarinpal",authority:"A1",status:"PENDING",amount:8000,plan:"STUDENT_FIRST_THREE_MONTHS",entitlementSnapshot:JSON.stringify({credits:1000,days:90}),user:{email:null}});mocks.verify.mockResolvedValue({ok:true,refId:"123"});mocks.settle.mockResolvedValue(true);});
+beforeEach(()=>{vi.clearAllMocks();mocks.failed.mockResolvedValue({count:1});mocks.find.mockResolvedValue({id:"p1",userId:"u1",gateway:"zarinpal",authority:"A1",status:"PENDING",amount:8000,plan:"STUDENT_FIRST_THREE_MONTHS",entitlementSnapshot:JSON.stringify({credits:1000,days:90}),user:{email:null}});mocks.verify.mockResolvedValue({ok:true,refId:"123"});mocks.settle.mockResolvedValue(true);});
 describe("Zarinpal callback",()=>{
  it.each(["VF_AUTO_10","VF_ECONOMY_10","GAMING_SHORTS_3"])("returns the purchased film SKU %s after verification",async plan=>{
    mocks.find.mockResolvedValue({id:"p1",gateway:"zarinpal",authority:"A1",status:"PENDING",plan,amount:9990000,entitlementSnapshot:JSON.stringify({credits:0}),user:{email:null}});
@@ -24,4 +25,6 @@ describe("Zarinpal callback",()=>{
  it("does not activate failed verification",async()=>{mocks.verify.mockResolvedValue({ok:false});expect((await GET(callback())).headers.get("location")).toContain("payment=failed");expect(mocks.failed).toHaveBeenCalledWith({where:{id:"p1",status:"PENDING",authority:"A1"},data:{status:"FAILED"}});expect(mocks.settle).not.toHaveBeenCalled();});
  it("does not repeat verification or activation for a completed callback",async()=>{mocks.find.mockResolvedValue({gateway:"zarinpal",authority:"A1",status:"SUCCESS",plan:"PRO"});expect((await GET(callback())).headers.get("location")).toContain("payment=success");expect(mocks.verify).not.toHaveBeenCalled();expect(mocks.settle).not.toHaveBeenCalled();});
  it("cannot activate a bank receipt through a gateway callback",async()=>{mocks.find.mockResolvedValue({gateway:"bank_transfer",authority:"A1",status:"PENDING",plan:"PRO"});await GET(callback());expect(mocks.verify).not.toHaveBeenCalled();expect(mocks.settle).not.toHaveBeenCalled();});
+ it("texts the buyer once when the gateway verification fails",async()=>{mocks.verify.mockResolvedValue({ok:false});await GET(callback());expect(mocks.sms).toHaveBeenCalledWith("p1");});
+ it("does not text a failure when another request already closed the order",async()=>{mocks.verify.mockResolvedValue({ok:false});mocks.failed.mockResolvedValue({count:0});await GET(callback());expect(mocks.sms).not.toHaveBeenCalled();});
 });

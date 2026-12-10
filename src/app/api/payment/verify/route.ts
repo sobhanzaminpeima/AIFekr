@@ -13,6 +13,7 @@ import { findPaymentById, activatePlanForPayment } from "@/lib/repositories/paym
 import { grantReferralReward } from "@/lib/utils/referralWallet";
 import { logError } from "@/lib/logging/errorLog";
 import { closeAbandonedGatewayOrder } from "@/lib/payment/adminLifecycle";
+import { notifyPaymentSms } from "@/lib/sms/events";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -57,7 +58,8 @@ export async function GET(req: NextRequest) {
   const result = await verifyPayment({ authority, amount: payment.amount });
 
   if (!result.ok) {
-    await prisma.payment.updateMany({where:{id:paymentId,status:"PENDING",authority},data:{status:"FAILED"}});
+    const failed=await prisma.payment.updateMany({where:{id:paymentId,status:"PENDING",authority},data:{status:"FAILED"}});
+    if(failed.count)void notifyPaymentSms(paymentId);
     if(JSON.parse(payment.entitlementSnapshot||"{}").quote?.bonus)await releaseFailedPromotion(paymentId);
     return NextResponse.redirect(await failureRedirect());
   }
@@ -80,6 +82,7 @@ export async function GET(req: NextRequest) {
     : await prisma.package.findUnique({ where: { planCode: payment.plan } })
         .then((pkg) => (pkg ? { credits: pkg.credits, days: pkg.duration, crmSeatLimit: pkg.crmSeatLimit, teamSeatLimit: pkg.teamSeatLimit } : undefined));
   await activatePlanForPayment(payment, result.refId || "", authority, planInfo);
+  void notifyPaymentSms(payment.id);
 
   // Wallet discount is debited inside activatePlanForPayment's claim
   // transaction, so a replayed callback can never deduct it twice.

@@ -6,11 +6,16 @@ import {standaloneVoiceExpiry} from "./voiceEntitlement";
 import { prisma } from "@/lib/db/prisma";
 import { renewedExpiry } from "./term";
 import { attachPaidGamingOrder } from "@/lib/video-factory/gamingCheckout";
+import { notifyPaymentSms } from "@/lib/sms/events";
 export async function reviewBankPayment(id:string,adminId:string,approve:boolean,note:string){
- return settlePayment(id,{adminId,approve,note});
+ const result=await settlePayment(id,{adminId,approve,note});
+ void notifyPaymentSms(id);
+ return result;
 }
 export async function settleVerifiedPayment(id:string,authority:string,refId:string){
- return settlePayment(id,{authority,refId,approve:true});
+ const applied=await settlePayment(id,{authority,refId,approve:true});
+ if(applied)void notifyPaymentSms(id);
+ return applied;
 }
 async function settlePayment(id:string,review:{adminId?:string;approve:boolean;note?:string;authority?:string;refId?:string}){
  const {adminId,approve,note}=review;
