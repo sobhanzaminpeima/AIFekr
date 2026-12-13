@@ -470,6 +470,7 @@ model User {
   crmProjects               CrmProject[]
   businessAnalyses          BusinessAnalysis[]
   socialPosts               SocialPost[]
+  contentProjects           ContentProject[]
   generatedWebsites         GeneratedWebsite[]
   industryPack              IndustryPack?              @relation(fields: [industryPackId], references: [id])
   company                   Company?
@@ -2085,6 +2086,33 @@ model BusinessAnalysis {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// Content studio (social): one idea taken through angle -> approved script -> channel versions -> review.
+/// JSON fields are stored as text and validated in src/lib/social/contentProject.ts.
+model ContentProject {
+  id           String   @id @default(cuid())
+  userId       String
+  mode         String   @default("idea") // idea | repurpose | campaign
+  title        String
+  topic        String   @default("")
+  sourceUrl    String?
+  sourceText   String?
+  tone         String   @default("")
+  stage        String   @default("idea") // idea | angle | script | channels | review | done
+  status       String   @default("draft") // draft | approved | queued | archived
+  angles       String   @default("[]")
+  pickedAngle  Int?
+  script       String   @default("")
+  hashtags     String   @default("")
+  versions     String   @default("{}")
+  reviews      String   @default("{}")
+  campaign     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
 }
 
 model SocialPost {
