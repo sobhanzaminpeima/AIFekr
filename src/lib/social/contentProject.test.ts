@@ -45,3 +45,10 @@ describe("htmlToText", () => {
     expect(r.text).not.toContain("evil");
   });
 });
+
+describe("project images", () => {
+  it("keeps only http(s) or site paths per known channel", () => {
+    const d = cleanPatch({ images: { instagram: "https://cdn.example.com/a.png", story: "/uploads/b.png", telegram: "javascript:x", reels: "//evil.com/x", myspace: "https://x" } });
+    expect(JSON.parse(d.images as string)).toEqual({ instagram: "https://cdn.example.com/a.png", story: "/uploads/b.png" });
+  });
+});

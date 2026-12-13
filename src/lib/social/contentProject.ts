@@ -15,13 +15,13 @@ export type Review = { score: number; band: string; findings: { code: string; me
 export type ContentProjectDto = {
   id: string; mode: string; title: string; topic: string; sourceUrl: string | null; sourceText: string | null; tone: string;
   stage: string; status: string; angles: Angle[]; pickedAngle: number | null; script: string; hashtags: string;
-  versions: Record<string, string>; reviews: Record<string, Review>; campaign: string | null; createdAt: string; updatedAt: string;
+  versions: Record<string, string>; reviews: Record<string, Review>; campaign: string | null; images: Record<string, string>; createdAt: string; updatedAt: string;
 };
 
 type Row = {
   id: string; mode: string; title: string; topic: string; sourceUrl: string | null; sourceText: string | null; tone: string;
   stage: string; status: string; angles: string; pickedAngle: number | null; script: string; hashtags: string;
-  versions: string; reviews: string; campaign: string | null; createdAt: Date; updatedAt: Date;
+  versions: string; reviews: string; campaign: string | null; images?: string; createdAt: Date; updatedAt: Date;
 };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : undefined);
@@ -55,6 +55,14 @@ function cleanReviews(v: unknown): Record<string, Review> | undefined {
   return out;
 }
 
+/** Image URLs per channel; only http(s) or site-relative paths. */
+function cleanImages(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const c of CHANNELS) { const u = (v as Record<string, unknown>)[c]; if (typeof u === "string" && /^(https?:\/\/|\/)[^\s]*$/i.test(u) && !u.startsWith("//")) out[c] = u.slice(0, 2000); }
+  return out;
+}
+
 /** Only the known fields, trimmed to their limits; unknown or malformed fields are dropped. */
 export function cleanPatch(body: unknown, creating = false) {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
@@ -76,6 +84,7 @@ export function cleanPatch(body: unknown, creating = false) {
   const angles = cleanAngles(b.angles); if (angles) data.angles = JSON.stringify(angles);
   const versions = cleanVersions(b.versions); if (versions) data.versions = JSON.stringify(versions);
   const reviews = cleanReviews(b.reviews); if (reviews) data.reviews = JSON.stringify(reviews);
+  const images = cleanImages(b.images); if (images) data.images = JSON.stringify(images);
   if (creating && !data.title) {
     const from = String(data.topic || data.sourceText || "").trim().split(/\n|[.!؟?]/)[0];
     data.title = (from || "Untitled").slice(0, 80);
@@ -87,7 +96,7 @@ export function toDto(r: Row): ContentProjectDto {
   return {
     id: r.id, mode: r.mode, title: r.title, topic: r.topic, sourceUrl: r.sourceUrl, sourceText: r.sourceText, tone: r.tone,
     stage: r.stage, status: r.status, angles: parse<Angle[]>(r.angles, []), pickedAngle: r.pickedAngle, script: r.script, hashtags: r.hashtags,
-    versions: parse<Record<string, string>>(r.versions, {}), reviews: parse<Record<string, Review>>(r.reviews, {}), campaign: r.campaign,
+    versions: parse<Record<string, string>>(r.versions, {}), reviews: parse<Record<string, Review>>(r.reviews, {}), campaign: r.campaign, images: parse<Record<string, string>>(r.images ?? "{}", {}),
     createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
   };
 }

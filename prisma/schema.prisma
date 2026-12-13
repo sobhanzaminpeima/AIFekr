@@ -2108,6 +2108,8 @@ model ContentProject {
   versions     String   @default("{}")
   reviews      String   @default("{}")
   campaign     String?
+  /// JSON map channel -> generated image URL (post 1:1, story 9:16).
+  images       String   @default("{}")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -3996,6 +3998,14 @@ model SocialBrandProfile {
   /// competitor-derived suggestion as off-brand, so the next one is better.
   avoidTopics    String?
   positioning    String?
+  /// Brand memory (content studio): what is sold, voice rules, sample posts, the next step to ask for.
+  offer          String?
+  voiceDo        String?
+  voiceDont      String?
+  /// JSON array of up to 3 sample posts the owner likes.
+  examples       String?
+  primaryCta     String?
+  ctaLink        String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
