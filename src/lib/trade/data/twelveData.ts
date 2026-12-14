@@ -47,8 +47,11 @@ export class MarketDataError extends Error {
 
 type RawValue = { datetime: string; open: string; high: string; low: string; close: string; volume?: string };
 
-/** Parses a /time_series body (newest first, UTC datetimes), keeps only closed bars, oldest first. */
-export function parseTimeSeries(body: unknown, interval: Interval, nowMs: number): Candle[] {
+/**
+ * Parses a /time_series body (newest first, UTC datetimes), oldest first. Only closed bars unless
+ * `includeForming` (display only: a forming bar must never feed a signal or a backtest).
+ */
+export function parseTimeSeries(body: unknown, interval: Interval, nowMs: number, includeForming = false): Candle[] {
   const b = body as { status?: string; code?: number; message?: string; values?: RawValue[] };
   if (b?.status !== "ok" || !Array.isArray(b.values)) {
     const kind = b?.code === 429 ? "rate_limited" : "vendor";
@@ -62,14 +65,14 @@ export function parseTimeSeries(body: unknown, interval: Interval, nowMs: number
       const vol = v.volume === undefined ? undefined : Number(v.volume);
       return { t: Date.parse(iso), o: Number(v.open), h: Number(v.high), l: Number(v.low), c: Number(v.close), ...(vol !== undefined && Number.isFinite(vol) ? { v: vol } : {}) };
     })
-    .filter((c) => c.t + barMs <= nowMs)
+    .filter((c) => c.t <= nowMs && (includeForming || c.t + barMs <= nowMs))
     .sort((x, y) => x.t - y.t);
-  const issues = validateCandles(candles, nowMs);
+  const issues = validateCandles(candles, nowMs + 1);
   if (issues.length) throw new MarketDataError(`invalid candles: ${issues.slice(0, 3).map((i) => `#${i.index} ${i.problem}`).join("; ")}`, "invalid_data");
   return candles;
 }
 
-export type FetchOptions = { outputsize?: number; endDate?: string; fetch?: typeof fetch; env?: NodeJS.ProcessEnv; now?: number };
+export type FetchOptions = { outputsize?: number; endDate?: string; fetch?: typeof fetch; env?: NodeJS.ProcessEnv; now?: number; includeForming?: boolean };
 
 export async function fetchCandles(symbol: string, interval: Interval, opts: FetchOptions = {}): Promise<Candle[]> {
   const env = opts.env ?? process.env;
@@ -85,5 +88,9 @@ export async function fetchCandles(symbol: string, interval: Interval, opts: Fet
   }
   if (res.status === 429) throw new MarketDataError("Twelve Data rate limit", "rate_limited");
   if (!res.ok) throw new MarketDataError(`Twelve Data HTTP ${res.status}`, "vendor");
-  return parseTimeSeries(await res.json(), interval, opts.now ?? Date.now());
+  return parseTimeSeries(await res.json(), interval, opts.now ?? Date.now(), opts.includeForming);
+}
+
+export function isClosed(c: Candle, interval: Interval, nowMs: number): boolean {
+  return c.t + INTERVALS[interval] * 60_000 <= nowMs;
 }
