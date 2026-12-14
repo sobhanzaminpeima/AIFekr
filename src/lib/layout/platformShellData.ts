@@ -17,7 +17,7 @@ import { shouldShowFitness } from "@/lib/fitness/navigation";
  * both designs gate and count exactly the same way.
  */
 
-const USER_SELECT = { id: true, role: true, phone: true, fitnessAccessExpiry: true, accountType: true, chatOnly: true, name: true, credits: true, plan: true, planExpiry: true, isBlocked: true, industryPackId: true, crmPlan: true, crmPlanExpiry: true, onboardingDone: true, trialEndsAt: true, trialLimited: true, activeBusinessId: true, fitnessProfile: { select: { userId: true } } } as const;
+const USER_SELECT = { id: true, role: true, phone: true, fitnessAccessExpiry: true, accountType: true, chatOnly: true, name: true, credits: true, plan: true, planExpiry: true, isBlocked: true, industryPackId: true, crmPlan: true, crmPlanExpiry: true, tradePlan: true, tradePlanExpiry: true, onboardingDone: true, trialEndsAt: true, trialLimited: true, activeBusinessId: true, fitnessProfile: { select: { userId: true } } } as const;
 
 export type ShellUser = NonNullable<Awaited<ReturnType<typeof loadUser>>>;
 const loadUser = (id: string) => prisma.user.findUnique({ where: { id }, select: USER_SELECT });

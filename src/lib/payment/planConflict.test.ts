@@ -21,7 +21,7 @@ describe("mainPlanConflict", () => {
   });
   it("ignores purchases with their own expiry", () => {
     const student = { plan: "STUDENT_MONTHLY", planExpiry: later };
-    for (const code of ["CREDITS_x", "CRM_SOLO", "VOICE_MONTHLY", "FIT_MARKETPLACE"]) expect(mainPlanConflict(student, code)).toBe(false);
+    for (const code of ["CREDITS_x", "CRM_SOLO", "VOICE_MONTHLY", "TRADE_PRO", "FIT_MARKETPLACE"]) expect(mainPlanConflict(student, code)).toBe(false);
     for (const category of ["CHAT_STARTER", "VIDEO_FACTORY", "FITNESS"]) expect(mainPlanConflict(student, "ANY_PACKAGE", category)).toBe(false);
   });
 });

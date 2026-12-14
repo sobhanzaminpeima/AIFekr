@@ -47,6 +47,24 @@ describe("activatePlanForPayment billing term", () => {
     expect(await prisma.walletTransaction.count({ where: { relatedPaymentId: pending.id } })).toBe(1);
     expect((await prisma.payment.findUniqueOrThrow({ where: { id: pending.id } })).status).toBe("SUCCESS");
   });
+  it("activates the Trade add-on without touching the AI plan, and extends an early renewal", async () => {
+    await prisma.user.upsert({ where: { id: USER_ID }, create: { id: USER_ID, credits: 5, plan: "PRO" }, update: { credits: 5, plan: "PRO", planExpiry: null, tradePlan: "NONE", tradePlanExpiry: null } });
+    const buy = async () => {
+      const pending = await createPendingPayment({ userId: USER_ID, amount: 1000, plan: "TRADE_PRO", gateway: "zarinpal", periodMonths: 1 });
+      return activatePlanForPayment((await findPaymentById(pending.id))!, "trade-ref", `auth-${pending.id}`, { credits: 0, days: 30 });
+    };
+    const first = await buy();
+    let user = await prisma.user.findUniqueOrThrow({ where: { id: USER_ID } });
+    expect(user.tradePlan).toBe("PRO");
+    expect(user.plan).toBe("PRO");
+    expect(user.credits).toBe(5);
+    expect(Math.round((first.getTime() - Date.now()) / DAY_MS)).toBe(30);
+    const second = await buy();
+    user = await prisma.user.findUniqueOrThrow({ where: { id: USER_ID } });
+    expect(Math.round((second.getTime() - Date.now()) / DAY_MS)).toBe(60);
+    expect(user.tradePlanExpiry?.getTime()).toBe(second.getTime());
+  });
+
   it("grants student credits once, enables the module and gives exactly 60 days", async () => {
     await prisma.user.upsert({ where: { id: USER_ID }, create: { id: USER_ID, credits: 0 }, update: { credits: 0, plan: "FREE" } });
     const pending = await createPendingPayment({ userId: USER_ID, amount: 6272000, plan: "STUDENT_FIRST_TWO_MONTHS", gateway: "zarinpal", periodMonths: 2 });

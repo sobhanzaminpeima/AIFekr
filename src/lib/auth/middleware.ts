@@ -30,6 +30,8 @@ export async function requireAuth(req: NextRequest) {
       isBlocked: true,
       crmPlan: true,
       crmPlanExpiry: true,
+      tradePlan: true,
+      tradePlanExpiry: true,
       voicePlan: true,
       voicePlanExpiry: true,
       trialLimited: true,

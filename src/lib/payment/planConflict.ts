@@ -13,7 +13,7 @@ export function mainPlanConflict(
   category?: string | null,
   now = Date.now(),
 ): boolean {
-  if (/^(CREDITS_|CRM_|VOICE_)/.test(planCode) || planCode === "FIT_MARKETPLACE") return false;
+  if (/^(CREDITS_|CRM_|VOICE_|TRADE_)/.test(planCode) || planCode === "FIT_MARKETPLACE") return false;
   if (category && SEPARATE_CATEGORIES.includes(category)) return false;
   if (!user.plan || user.plan === "FREE" || user.trialLimited) return false;
   if (user.planExpiry && user.planExpiry.getTime() <= now) return false;

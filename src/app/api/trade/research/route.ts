@@ -10,6 +10,7 @@ import { buildEvidence } from "@/lib/trade/research/evidence";
 import { defaultTradeLlm } from "@/lib/trade/research/llm";
 import { runResearch } from "@/lib/trade/research/run";
 import { rateLimit } from "@/lib/utils/rateLimit";
+import { TRADE_LIMITS, tradeTier } from "@/lib/trade/plan";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 180;
@@ -32,10 +33,11 @@ export async function POST(req: NextRequest) {
   const candles = trailingContiguous(await loadCandles(meta.symbol, interval, 300), interval);
   if (candles.length < 60) return NextResponse.json({ error: "دادهٔ کافی برای این نماد نیست" }, { status: 409 });
   // Only requests that can produce a report count toward the daily cap.
-  if (!rateLimit(`trade-research:${g.user.id}`, 10, 24 * 3_600_000).allowed) return NextResponse.json({ error: "سقف گزارش امروز پر شده است" }, { status: 429 });
+  const tier = tradeTier(g.user);
+  if (!rateLimit(`trade-research:${tier}:${g.user.id}`, TRADE_LIMITS[tier].researchPerDay, 24 * 3_600_000).allowed) return NextResponse.json({ error: tier === "FREE" ? "گزارش رایگان امروز را گرفته‌ای؛ با پلن Trade Pro روزی ۲۰ گزارش داری." : "سقف گزارش امروز پر شده است", code: tier === "FREE" ? "TRADE_UPGRADE" : "LIMIT" }, { status: 429 });
   const [forecast, news] = await Promise.all([
     // Short budget so forecast + agents stay inside maxDuration.
-    requestForecast(candles, INTERVALS[interval], { timeoutMs: 20_000 }).catch(() => null),
+    TRADE_LIMITS[tier].forecast ? requestForecast(candles, INTERVALS[interval], { timeoutMs: 20_000 }).catch(() => null) : Promise.resolve(null),
     headlinesFor(meta.symbol).catch(() => []),
   ]);
   const now = Date.now();

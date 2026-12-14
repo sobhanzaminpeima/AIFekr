@@ -1,3 +1,5 @@
+import { canUseTrade } from "@/lib/trade/http/guard";
+import { tradeTier } from "@/lib/trade/plan";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerLang } from "@/lib/i18n/server";
 import { shellData, shellGate } from "@/lib/layout/platformShellData";
@@ -68,7 +70,7 @@ export async function GET(req: NextRequest) {
     metadata: standaloneMetadata(lang, { robots: { index: false, follow: false } }),
     user: {
       name: user.name, plan: user.plan, planName: copy.planNames[user.plan] ?? user.plan, role: user.role, accountType: user.accountType,
-      credits: data.displayCredits, pendingPaymentCount: data.pendingPaymentCount, studentWorkspaceEnabled: data.studentWorkspaceEnabled, showFitness: data.showFitness,
+      credits: data.displayCredits, pendingPaymentCount: data.pendingPaymentCount, studentWorkspaceEnabled: data.studentWorkspaceEnabled, showFitness: data.showFitness, tradeEnabled: process.env.TRADE_MODULE_ENABLED === "1" && await canUseTrade({ userId: user.id, role: user.role }), tradeTier: tradeTier(user),
     },
     access: sidebarAccess(user),
     // Only on /assistants/<type>: the assistant's name (its instructions stay on the server).

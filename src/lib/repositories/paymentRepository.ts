@@ -128,6 +128,11 @@ export async function activatePlanForPayment(
       await tx.user.update({ where: { id: payment.userId }, data: { credits: { increment: planInfo?.credits || 0 } } });
       await ledgerPurchase(tx, payment, planInfo?.credits);
     // Voice Agent add-on — must never touch/overwrite the user's AI-usage `plan`.
+    // AIFekr Trade add-on — its own field; never touches the AI plan. An early renewal extends the current term.
+    } else if (payment.plan.startsWith("TRADE_")) {
+      const cur = await tx.user.findUniqueOrThrow({ where: { id: payment.userId }, select: { tradePlanExpiry: true } });
+      if (cur.tradePlanExpiry && cur.tradePlanExpiry.getTime() > Date.now()) expiry.setTime(cur.tradePlanExpiry.getTime() + (expiry.getTime() - Date.now()));
+      await tx.user.update({ where: { id: payment.userId }, data: { tradePlan: "PRO", tradePlanExpiry: expiry } });
     } else if (payment.plan.startsWith("VOICE_")) {
       await tx.user.update({ where: { id: payment.userId }, data: { voicePlan: "ACTIVE", voicePlanExpiry: expiry } });
     } else if (payment.plan === "TEAM" || payment.plan.startsWith("TEAM_")) {

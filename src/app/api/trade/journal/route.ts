@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { tradeUser } from "@/lib/trade/http/guard";
 import { JournalSchema, trimJournal } from "@/lib/trade/journal";
+import { TRADE_LIMITS, tradeTier } from "@/lib/trade/plan";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const g = await tradeUser(req);
   if ("error" in g) return g.error;
+  if (!TRADE_LIMITS[tradeTier(g.user)].cloudJournal) return NextResponse.json({ error: "cloud journal is a Trade Pro feature", code: "TRADE_UPGRADE" }, { status: 402 });
   const raw = await req.text();
   if (raw.length > 400_000) return NextResponse.json({ error: "too large" }, { status: 413 });
   let parsed;

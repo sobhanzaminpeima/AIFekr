@@ -58,10 +58,11 @@ async function settlePayment(id:string,review:{adminId?:string;approve:boolean;n
  if(entitlement.mediaCredits||entitlement.voiceMinutes)await tx.user.update({where:{id:u.id},data:{mediaCredits:{increment:entitlement.mediaCredits||0},voiceMinutes:{increment:entitlement.voiceMinutes||0}}});
  for(const key of entitlement.entitlements?.modules||[]){if(key==="fitness.workspace")continue;await tx.userModuleOverride.upsert({where:{userId_moduleKey:{userId:u.id,moduleKey:key}},create:{userId:u.id,moduleKey:key,enabled:true},update:{enabled:true}});}
  const bundle=isBusinessBundle(p.plan)&&entitlement.businessBundle===true;
- const oldExpiry=p.plan.startsWith("CRM_")?u.crmPlanExpiry:p.plan.startsWith("VOICE_")?u.voicePlanExpiry:u.planExpiry;
+ const oldExpiry=p.plan.startsWith("CRM_")?u.crmPlanExpiry:p.plan.startsWith("VOICE_")?u.voicePlanExpiry:p.plan.startsWith("TRADE_")?u.tradePlanExpiry:u.planExpiry;
  // Calendar months for a whole-month term (lib/payment/term): 1 month = 1 calendar month, 3 months = 3.
  const expiry=renewedExpiry(oldExpiry,entitlement.days,p.periodMonths);
  if(p.plan.startsWith("CREDITS_")){await tx.user.update({where:{id:u.id},data:{credits:{increment:entitlement.credits}}});await purchase();}
+ else if(p.plan.startsWith("TRADE_"))await tx.user.update({where:{id:u.id},data:{tradePlan:"PRO",tradePlanExpiry:expiry}});
  else if(p.plan.startsWith("VOICE_"))await tx.user.update({where:{id:u.id},data:{voicePlan:"ACTIVE",voicePlanExpiry:expiry}});
  else {
  const separateVoice=bundle&&!businessIncludesVoice(p.plan)?await standaloneVoiceExpiry(tx,u.id):null;
