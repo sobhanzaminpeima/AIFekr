@@ -3,11 +3,14 @@ import { z } from "zod";
 import { checkOrder } from "@/lib/trade/riskCheck";
 import { positionSize } from "@/lib/trade/sizing";
 import { tradeUser } from "@/lib/trade/http/guard";
+import { UNIVERSE } from "@/lib/trade/data/twelveData";
+import { minutesToHighImpact, weekEvents } from "@/lib/trade/news/calendar";
 
 export const dynamic = "force-dynamic";
 
 const pos = z.number().positive().finite();
 const Body = z.object({
+  symbol: z.string().max(12).optional(),
   side: z.enum(["buy", "sell"]),
   entry: pos,
   stop: pos,
@@ -28,6 +31,11 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "invalid order" }, { status: 400 });
   const b = parsed.data;
   if (b.entry === b.stop) return NextResponse.json({ error: "stop must differ from entry" }, { status: 400 });
+  // The news window comes from the server's calendar, not from the client.
+  if (b.symbol && UNIVERSE.some((u) => u.symbol === b.symbol)) {
+    const next = minutesToHighImpact((await weekEvents()).events, b.symbol);
+    if (next) b.state.minutesToHighImpactEvent = next.minutes;
+  }
   const size = positionSize({ equity: b.equity, riskPct: b.riskPct, entry: b.entry, stop: b.stop, valuePerPoint: b.valuePerPoint, qtyStep: b.qtyStep });
   const verdict = checkOrder({ side: b.side, entry: b.entry, stop: b.stop, target: b.target, riskAmount: size.riskAtStop }, { equity: b.equity, ...b.state }, b.rules);
   if (size.qty === 0) verdict.verdict = "BLOCK", verdict.reasons.push("با این حد ضرر حتی کوچک‌ترین حجم هم از بودجهٔ ریسک بیشتر است");

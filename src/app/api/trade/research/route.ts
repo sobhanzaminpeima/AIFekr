@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { searchWeb } from "@/lib/search/tavily";
 import { loadCandles, trailingContiguous } from "@/lib/trade/data/store";
 import { INTERVALS, UNIVERSE, type Interval } from "@/lib/trade/data/twelveData";
 import { requestForecast } from "@/lib/trade/forecast/client";
 import { tradeUser } from "@/lib/trade/http/guard";
+import { eventsFor, weekEvents } from "@/lib/trade/news/calendar";
+import { headlinesFor } from "@/lib/trade/news/headlines";
 import { buildEvidence } from "@/lib/trade/research/evidence";
 import { defaultTradeLlm } from "@/lib/trade/research/llm";
 import { runResearch } from "@/lib/trade/research/run";
@@ -35,11 +36,17 @@ export async function POST(req: NextRequest) {
   const [forecast, news] = await Promise.all([
     // Short budget so forecast + agents stay inside maxDuration.
     requestForecast(candles, INTERVALS[interval], { timeoutMs: 20_000 }).catch(() => null),
-    searchWeb(`${meta.vendor} market news today`, 5).catch(() => null),
+    headlinesFor(meta.symbol).catch(() => []),
   ]);
+  const now = Date.now();
+  // High-impact events in the next 48 h become evidence too, so the news agent can name them.
+  const events = eventsFor((await weekEvents()).events, meta.symbol, "high").filter((e) => e.at > now - 3_600_000 && e.at < now + 48 * 3_600_000).slice(0, 6);
   const evidence = buildEvidence({
     symbol: meta.symbol, label: meta.label, interval, candles, source: "Twelve Data", forecast,
-    headlines: (news?.results ?? []).map((r) => ({ title: r.title.slice(0, 200), url: r.url })),
+    headlines: [
+      ...events.map((e) => ({ title: `رویداد پرتأثیر: ${e.title} (${e.currency}) در ${new Date(e.at).toISOString().slice(0, 16).replace("T", " ")} UTC${e.forecast ? `، پیش‌بینی ${e.forecast}` : ""}${e.previous ? `، قبلی ${e.previous}` : ""}`, url: "ForexFactory" })),
+      ...news.slice(0, 5).map((h) => ({ title: h.title, url: h.url })),
+    ],
   });
   return NextResponse.json(await runResearch({ symbol: meta.symbol, question: parsed.data.question, evidence, llm }));
 }
