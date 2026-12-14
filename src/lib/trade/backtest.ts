@@ -18,13 +18,15 @@ export type Stats = { n: number; winRate: number; avgR: number; totalR: number; 
  * bar i+1, the stop is assumed to fill first when a bar touches both levels, and costs come off every
  * trade. One position at a time.
  */
-export function backtest(bars: readonly Candle[], strategy: Strategy, costs: Costs, opts: { from?: number; to?: number; maxBars?: number } = {}): Trade[] {
+export function backtest(bars: readonly Candle[], strategy: Strategy, costs: Costs, opts: { from?: number; to?: number; maxBars?: number; exitLimit?: number } = {}): Trade[] {
   const from = opts.from ?? 0;
-  const to = opts.to ?? bars.length;
+  // `to` limits where trades may start; a trade already open may run on to `exitLimit` (default: the data's end).
+  const entryTo = opts.to ?? bars.length;
+  const to = opts.exitLimit ?? bars.length;
   const maxBars = opts.maxBars ?? 50;
   const trades: Trade[] = [];
   let i = from;
-  while (i < to - 1) {
+  while (i < Math.min(entryTo, to) - 1) {
     const sig = strategy(bars, i);
     if (!sig || !(sig.stopDistance > 0) || !(sig.targetDistance > 0)) {
       i++;
@@ -95,7 +97,8 @@ export function walkForward<P>(bars: readonly Candle[], make: (p: P) => Strategy
     let best = grid[0];
     let bestScore = -Infinity;
     for (const p of grid) {
-      const s = stats(backtest(bars, make(p), costs, { from: start, to: trainTo, maxBars }));
+      // Training trades may not run into the test window.
+      const s = stats(backtest(bars, make(p), costs, { from: start, to: trainTo, exitLimit: trainTo, maxBars }));
       const score = s.n >= 5 ? s.avgR : -Infinity;
       if (score > bestScore) {
         bestScore = score;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { loadCandles } from "@/lib/trade/data/store";
+import { loadCandles, trailingContiguous } from "@/lib/trade/data/store";
 import { INTERVALS, UNIVERSE, type Interval } from "@/lib/trade/data/twelveData";
 import { tradeUser } from "@/lib/trade/http/guard";
 import { timeMachine } from "@/lib/trade/simulator";
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success || !(parsed.data.interval in INTERVALS) || !UNIVERSE.some((u) => u.symbol === parsed.data.symbol)) return NextResponse.json({ error: "invalid request" }, { status: 400 });
   const b = parsed.data;
-  const history = await loadCandles(b.symbol, b.interval as Interval, 300);
+  const history = trailingContiguous(await loadCandles(b.symbol, b.interval as Interval, 300), b.interval as Interval);
   try {
     return NextResponse.json(timeMachine({ history, side: b.side, entry: b.entry, stop: b.stop, target: b.target, horizonBars: b.horizonBars }));
   } catch (e) {

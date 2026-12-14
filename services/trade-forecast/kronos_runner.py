@@ -6,9 +6,12 @@ reachable from the production server, so the weights are copied there once by ha
 from __future__ import annotations
 
 import os
+import threading
 from typing import Sequence
 
 _predictor = None
+# torch.manual_seed is process-global: one inference at a time keeps a seed's result reproducible.
+_infer_lock = threading.Lock()
 
 
 def _load():
@@ -30,7 +33,6 @@ def sample_paths(candles: Sequence[dict], interval_minutes: int, pred_len: int, 
     import pandas as pd
     import torch
 
-    torch.manual_seed(seed)
     predictor = _load()
     df = pd.DataFrame(
         {
@@ -44,7 +46,14 @@ def sample_paths(candles: Sequence[dict], interval_minutes: int, pred_len: int, 
     x_ts = pd.Series(pd.to_datetime([c["t"] for c in candles], unit="ms", utc=True).tz_localize(None))
     last = x_ts.iloc[-1]
     y_ts = pd.Series([last + pd.Timedelta(minutes=interval_minutes * (k + 1)) for k in range(pred_len)])
-    out = predictor.predict_batch(
+    with _infer_lock:
+        torch.manual_seed(seed)
+        out = _predict(predictor, df, x_ts, y_ts, pred_len, samples)
+    return [list(map(float, p["close"].tolist())) for p in out]
+
+
+def _predict(predictor, df, x_ts, y_ts, pred_len, samples):
+    return predictor.predict_batch(
         df_list=[df] * samples,
         x_timestamp_list=[x_ts] * samples,
         y_timestamp_list=[y_ts] * samples,
@@ -54,4 +63,3 @@ def sample_paths(candles: Sequence[dict], interval_minutes: int, pred_len: int, 
         sample_count=1,
         verbose=False,
     )
-    return [list(map(float, p["close"].tolist())) for p in out]

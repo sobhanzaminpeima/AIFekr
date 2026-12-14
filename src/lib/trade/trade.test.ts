@@ -157,3 +157,13 @@ describe("disclaimer", () => {
     expect(containsBannedClaim("تحلیل امروز طلا")).toBeNull();
   });
 });
+
+describe("walk-forward windows", () => {
+  it("lets a test-window trade run past the window instead of cutting it", () => {
+    const bars = randomWalk(300, 21);
+    const once: Strategy = (_b, i) => (i === 95 ? { side: "buy", stopDistance: 1000, targetDistance: 1000 } : null);
+    const t = backtest(bars, once, { roundTripPct: 0 }, { from: 90, to: 100, maxBars: 40 });
+    expect(t).toHaveLength(1);
+    expect(t[0].exitIndex).toBe(95 + 40);
+  });
+});

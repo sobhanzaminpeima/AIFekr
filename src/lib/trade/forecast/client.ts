@@ -7,7 +7,7 @@ export type Forecast = { model: string; seed: number; samples: number; lastClose
 export async function requestForecast(
   candles: readonly Candle[],
   intervalMinutes: number,
-  opts: { predLen?: number; samples?: number; seed?: number; env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {},
+  opts: { predLen?: number; samples?: number; seed?: number; env?: NodeJS.ProcessEnv; fetch?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<Forecast | null> {
   const env = opts.env ?? process.env;
   const base = (env.TRADE_FORECAST_URL || "").replace(/\/+$/, "");
@@ -17,7 +17,7 @@ export async function requestForecast(
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify({ candles: candles.slice(-512), intervalMinutes, predLen: opts.predLen ?? 24, samples: opts.samples ?? 32, seed: opts.seed ?? 19 }),
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
   });
   if (!res.ok) throw new Error(`forecast service HTTP ${res.status}`);
   return (await res.json()) as Forecast;

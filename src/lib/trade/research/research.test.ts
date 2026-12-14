@@ -38,6 +38,7 @@ describe("guard", () => {
     expect(guard(`ATR برابر ${atrId.value} است [${atrId.id}]`, ev).ok).toBe(true);
     expect(guard("هدف ۲۷۰۰ دلار", ev).unsupported).toEqual([2700]);
     expect(guard("سود تضمینی", ev).banned).toBe("سود تضمینی");
+    expect(guard("MA20 بالای MA50 است [E7] و RSI(14) را ببین", ev).ok).toBe(true);
   });
 });
 

@@ -13,7 +13,7 @@ export function defaultTradeLlm(preferred: RegExp[] = [/gpt-4o-mini/i, /gemini.*
     let out = "";
     await streamProvider(pick, [{ role: "user", content: user }], system, (t) => {
       out += t;
-    }, 900, AbortSignal.timeout(90_000));
+    }, 900, AbortSignal.timeout(45_000));
     return out;
   };
 }

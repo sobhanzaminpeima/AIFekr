@@ -19,7 +19,12 @@ export function numbersIn(text: string): number[] {
  * evidence value (or its absolute value) to within its own rounding.
  */
 export function unsupportedNumbers(text: string, evidence: readonly Evidence[]): number[] {
-  const known = evidence.flatMap((e) => (typeof e.value === "number" ? [e.value, Math.abs(e.value)] : numbersIn(String(e.value))));
+  // Labels ("RSI(14)", "MA 20") and timestamps carry numbers the model may repeat too.
+  const known = evidence.flatMap((e) => [
+    ...(typeof e.value === "number" ? [e.value, Math.abs(e.value)] : numbersIn(String(e.value))),
+    ...numbersIn(e.label),
+    ...numbersIn(e.asOf.replace(/[-T:.Z]/g, " ")),
+  ]);
   return numbersIn(text).filter((x) => {
     const decimals = (String(x).split(".")[1] ?? "").length;
     const tol = 0.5 * 10 ** -decimals + 1e-9;

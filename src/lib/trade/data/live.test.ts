@@ -31,4 +31,14 @@ describe("live snapshot", () => {
     expect(a.price).toBe(1.0852);
     expect(saved).toEqual([Date.parse("2026-12-15T09:00:00Z")]);
   });
+  it("backs off after a failure instead of calling the vendor per viewer", async () => {
+    let calls = 0;
+    const down = (async () => {
+      calls++;
+      return new Response("", { status: 503 });
+    }) as unknown as typeof fetch;
+    const now = () => Date.parse("2026-12-15T10:30:00Z");
+    for (let i = 0; i < 5; i++) await liveSnapshot("GBPUSD", "1h", { fetch: down, now }).catch(() => null);
+    expect(calls).toBe(1);
+  });
 });

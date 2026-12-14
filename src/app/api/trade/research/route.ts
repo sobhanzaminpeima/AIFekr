@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { searchWeb } from "@/lib/search/tavily";
-import { loadCandles } from "@/lib/trade/data/store";
+import { loadCandles, trailingContiguous } from "@/lib/trade/data/store";
 import { INTERVALS, UNIVERSE, type Interval } from "@/lib/trade/data/twelveData";
 import { requestForecast } from "@/lib/trade/forecast/client";
 import { tradeUser } from "@/lib/trade/http/guard";
@@ -25,14 +25,16 @@ export async function POST(req: NextRequest) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   const meta = parsed.success ? UNIVERSE.find((u) => u.symbol === parsed.data.symbol) : undefined;
   if (!parsed.success || !meta || !(parsed.data.interval in INTERVALS)) return NextResponse.json({ error: "invalid request" }, { status: 400 });
-  if (!rateLimit(`trade-research:${g.user.id}`, 10, 24 * 3_600_000).allowed) return NextResponse.json({ error: "سقف گزارش امروز پر شده است" }, { status: 429 });
   const llm = defaultTradeLlm();
   if (!llm) return NextResponse.json({ error: "مدل تحلیل در دسترس نیست" }, { status: 503 });
   const interval = parsed.data.interval as Interval;
-  const candles = await loadCandles(meta.symbol, interval, 300);
+  const candles = trailingContiguous(await loadCandles(meta.symbol, interval, 300), interval);
   if (candles.length < 60) return NextResponse.json({ error: "دادهٔ کافی برای این نماد نیست" }, { status: 409 });
+  // Only requests that can produce a report count toward the daily cap.
+  if (!rateLimit(`trade-research:${g.user.id}`, 10, 24 * 3_600_000).allowed) return NextResponse.json({ error: "سقف گزارش امروز پر شده است" }, { status: 429 });
   const [forecast, news] = await Promise.all([
-    requestForecast(candles, INTERVALS[interval]).catch(() => null),
+    // Short budget so forecast + agents stay inside maxDuration.
+    requestForecast(candles, INTERVALS[interval], { timeoutMs: 20_000 }).catch(() => null),
     searchWeb(`${meta.vendor} market news today`, 5).catch(() => null),
   ]);
   const evidence = buildEvidence({
