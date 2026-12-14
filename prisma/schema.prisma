@@ -6151,3 +6151,12 @@ model TradeCandle {
   @@unique([symbol, interval, t])
   @@index([symbol, interval])
 }
+
+/// One row per user: paper positions, rules and journal as JSON (AIFekr Trade). Paper only — no real orders.
+model TradeJournal {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  data      String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
