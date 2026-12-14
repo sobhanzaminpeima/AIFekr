@@ -38,6 +38,9 @@ export async function POST(req: NextRequest) {
   }
   const size = positionSize({ equity: b.equity, riskPct: b.riskPct, entry: b.entry, stop: b.stop, valuePerPoint: b.valuePerPoint, qtyStep: b.qtyStep });
   const verdict = checkOrder({ side: b.side, entry: b.entry, stop: b.stop, target: b.target, riskAmount: size.riskAtStop }, { equity: b.equity, ...b.state }, b.rules);
-  if (size.qty === 0) verdict.verdict = "BLOCK", verdict.reasons.push("با این حد ضرر حتی کوچک‌ترین حجم هم از بودجهٔ ریسک بیشتر است");
+  if (size.qty === 0) {
+    verdict.verdict = "BLOCK";
+    verdict.reasons.push("با این حد ضرر حتی کوچک‌ترین حجم هم از بودجهٔ ریسک بیشتر است");
+  }
   return NextResponse.json({ size, ...verdict });
 }
