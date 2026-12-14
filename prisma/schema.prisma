@@ -6133,3 +6133,21 @@ model AccountingFixedAsset {
   @@index([workspaceUserId])
   @@index([businessId])
 }
+
+/// AIFekr Trade: closed OHLCV bars from the market-data vendor (via the relay).
+model TradeCandle {
+  id        String   @id @default(cuid())
+  symbol    String
+  interval  String
+  t         DateTime
+  o         Float
+  h         Float
+  l         Float
+  c         Float
+  v         Float?
+  source    String   @default("twelvedata")
+  fetchedAt DateTime @default(now())
+
+  @@unique([symbol, interval, t])
+  @@index([symbol, interval])
+}
