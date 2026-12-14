@@ -66,6 +66,8 @@ export function v2Handles(path: string, routes: readonly string[] = V2_ROUTES) {
   if(routes===V2_ROUTES&&/^\/admin\/(users|customer-growth|financial\/invoices)\/[^/]+$/.test(clean))return true;
   if(routes===V2_ROUTES&&/^\/admin\/ai-courses\/[^/]+\/preview$/.test(clean))return true;
   if(routes===V2_ROUTES&&["/fitness","/fitness/marketplace","/student","/play"].includes(clean))return process.env.UI_V2_FINAL_MODULES_ENABLED==="1";
+  // AIFekr Trade: off until the owner turns it on.
+  if(routes===V2_ROUTES&&clean==="/trade")return process.env.UI_V2_TRADE_ENABLED==="1";
   if(routes===V2_ROUTES&&["/credits","/wallet","/notifications"].includes(clean))return process.env.UI_V2_PROFILE_ENABLED==="1";
   if(routes===V2_ROUTES&&clean==="/settings")return process.env.UI_V2_PROFILE_ENABLED==="1";
   if(routes===V2_ROUTES&&clean==="/owner")return process.env.UI_V2_OWNER_ENABLED==="1";
