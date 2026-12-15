@@ -33,11 +33,16 @@ export async function loadCandles(symbol: string, interval: Interval, limit = 50
  * Asks for enough bars to cover the whole time since the last stored one (up to the vendor's 5000),
  * so a paused job does not leave a hole.
  */
+export const HISTORY_MIN = 500;
+
 export async function refreshCandles(symbol: string, interval: Interval, fetchImpl?: typeof fetch, now = Date.now()): Promise<number> {
   const latest = await prisma.tradeCandle.findFirst({ where: { symbol, interval }, orderBy: { t: "desc" } });
-  const missing = latest ? Math.ceil((now - latest.t.getTime()) / (INTERVALS[interval] * 60_000)) + 5 : 5000;
+  // A few bars saved by the live view must not stop the first backfill: below HISTORY_MIN stored bars, fetch the full history.
+  const stored = latest ? await prisma.tradeCandle.count({ where: { symbol, interval } }) : 0;
+  const backfill = stored < HISTORY_MIN;
+  const missing = !backfill && latest ? Math.ceil((now - latest.t.getTime()) / (INTERVALS[interval] * 60_000)) + 5 : 5000;
   const candles = await fetchCandles(symbol, interval, { outputsize: Math.min(5000, Math.max(10, missing)), fetch: fetchImpl, now });
-  const fresh = latest ? candles.filter((c) => c.t >= latest.t.getTime()) : candles;
+  const fresh = !backfill && latest ? candles.filter((c) => c.t >= latest.t.getTime()) : candles;
   return saveCandles(symbol, interval, fresh);
 }
 
