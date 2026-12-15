@@ -1,11 +1,13 @@
 import { validateCandles, type Candle } from "../types";
 
 /**
- * Twelve Data (api.twelvedata.com) is unreachable from the Iran server, like the other foreign APIs:
- * when AI_RELAY_BASE_URL is set, calls go to `${AI_RELAY_BASE_URL}/twelvedata`, which the relay must
- * forward to https://api.twelvedata.com. The key never appears in logs or errors.
+ * Where Twelve Data is called. TWELVE_DATA_BASE_URL wins (e.g. "direct" = https://api.twelvedata.com,
+ * which the Iran server can reach as of 2026-12-15); otherwise `${AI_RELAY_BASE_URL}/twelvedata` when a
+ * relay is set. The key never appears in logs or errors.
  */
 export function twelveDataBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const own = (env.TWELVE_DATA_BASE_URL || "").trim();
+  if (own) return own === "direct" ? "https://api.twelvedata.com" : own.replace(/\/+$/, "");
   const relay = (env.AI_RELAY_BASE_URL || "").replace(/\/+$/, "");
   return relay ? `${relay}/twelvedata` : "https://api.twelvedata.com";
 }

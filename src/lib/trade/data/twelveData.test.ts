@@ -43,3 +43,15 @@ describe("twelve data", () => {
     await expect(fetchCandles("DOGE", "1h", { env: { TWELVE_DATA_API_KEY: "k" } as never })).rejects.toThrow(/not in the trade universe/);
   });
 });
+
+import { twelveDataBaseUrl as base } from "./twelveData";
+import { ffBaseUrl } from "../news/calendar";
+describe("vendor base URLs", () => {
+  const e = (o: Record<string, string>) => o as unknown as NodeJS.ProcessEnv;
+  it("own setting wins over the relay; 'direct' means the vendor host", () => {
+    expect(base(e({ AI_RELAY_BASE_URL: "http://r:1", TWELVE_DATA_BASE_URL: "direct" }))).toBe("https://api.twelvedata.com");
+    expect(base(e({ AI_RELAY_BASE_URL: "http://r:1/" }))).toBe("http://r:1/twelvedata");
+    expect(ffBaseUrl(e({ AI_RELAY_BASE_URL: "http://r:1", TRADE_CALENDAR_BASE_URL: "direct" }))).toBe("https://nfs.faireconomy.media");
+    expect(ffBaseUrl(e({ TRADE_CALENDAR_BASE_URL: "http://x/" }))).toBe("http://x");
+  });
+});

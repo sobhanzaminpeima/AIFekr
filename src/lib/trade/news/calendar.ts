@@ -15,6 +15,8 @@ export interface CalendarProvider {
 }
 
 export function ffBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const own = (env.TRADE_CALENDAR_BASE_URL || "").trim();
+  if (own) return own === "direct" ? "https://nfs.faireconomy.media" : own.replace(/\/+$/, "");
   const relay = (env.AI_RELAY_BASE_URL || "").replace(/\/+$/, "");
   return relay ? `${relay}/ffcal` : "https://nfs.faireconomy.media";
 }
