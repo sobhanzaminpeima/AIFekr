@@ -25,7 +25,7 @@ const featuresEn = [
   "Paper account saved across devices", "Live chart, risk checklist, calendar and news",
 ];
 const row = {
-  name: "AIFekr Trade Pro", nameEn: "AIFekr Trade Pro", category: "TRADE", market: hasUsd ? "BOTH" : "IR",
+  name: "AIFekr Trade Pro", nameEn: "AIFekr Trade Pro", category: "TRADE", market: "BOTH",
   price: irr, priceUsd: hasUsd ? usd : null, duration: 30, credits: 0, features: JSON.stringify(features), featuresEn: JSON.stringify(featuresEn),
   description: "ابزار تمرین و تحلیل معامله؛ فقط حساب آزمایشی، بدون سفارش واقعی و بدون توصیهٔ سرمایه‌گذاری.",
   isActive: process.argv.includes("--activate"), publicVisible: true, color: "#22c55e", sortOrder: 60,
