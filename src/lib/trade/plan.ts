@@ -11,8 +11,18 @@ export const TRADE_LIMITS: Record<TradeTier, TradeLimits> = {
   PRO: { researchPerDay: 20, simulatePerDay: 200, forecast: true, cloudJournal: true },
 };
 
-export function tradeTier(u: { tradePlan?: string | null; tradePlanExpiry?: Date | string | null; role?: string | null }, now = Date.now()): TradeTier {
+/** Platform plans whose subscribers get Trade Pro included (decided 2026-12-16: the "Professional" plan). */
+export const PLANS_INCLUDING_TRADE_PRO = ["PRO"] as const;
+
+/** Trade Pro through the platform plan: same rule as the platform itself (paid plan, no expiry = active). */
+export function tradeProViaPlatform(u: { plan?: string | null; planExpiry?: Date | string | null }, now = Date.now()): boolean {
+  if (!u.plan || !(PLANS_INCLUDING_TRADE_PRO as readonly string[]).includes(u.plan)) return false;
+  return !u.planExpiry || new Date(u.planExpiry).getTime() > now;
+}
+
+export function tradeTier(u: { tradePlan?: string | null; tradePlanExpiry?: Date | string | null; role?: string | null; plan?: string | null; planExpiry?: Date | string | null }, now = Date.now()): TradeTier {
   if (u.role && /ADMIN/i.test(u.role)) return "PRO";
+  if (tradeProViaPlatform(u, now)) return "PRO";
   if (u.tradePlan !== "PRO") return "FREE";
   if (!u.tradePlanExpiry) return "FREE";
   return new Date(u.tradePlanExpiry).getTime() > now ? "PRO" : "FREE";
