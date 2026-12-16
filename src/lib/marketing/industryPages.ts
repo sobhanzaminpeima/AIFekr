@@ -45,7 +45,7 @@ export async function industryPage(lang: Lang, path: string): Promise<IndustryPa
   const filler = lang === "fa" ? " ابزارهای تخصصی AI با دسترسی وابسته به اشتراک و تنظیمات شما." : lang === "de" ? " Spezialisierte KI-Tools, abhängig von Abo und Konfiguration." : " Specialist AI tools, subject to your subscription and settings.";
   const snippet = description ? (description.length >= 110 ? description : (description.trim() + filler).slice(0, 160)) : filler.trim();
   return {
-    metadata: { title: { absolute: title }, description: snippet, alternates: publicAlternates(lang, `/industry/${slug}`), openGraph: { title, description: snippet } },
+    metadata: { title: { absolute: title }, description: snippet, alternates: publicAlternates(lang, `/industry/${slug}`), openGraph: { title, description: snippet, type: "website", images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "AIFekr" }] }, twitter: { card: "summary_large_image", title, description: snippet, images: ["/opengraph-image"] } },
     jsonLd: pageJsonLd(lang, `/industry/${slug}`, "WebPage", base.name),
     industry: {
       ...base, valueProposition: description,

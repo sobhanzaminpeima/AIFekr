@@ -31,6 +31,8 @@ export type Segment = {
   languages?: string[];
   /** Only customers who gave marketing consent. */
   consentedOnly?: boolean;
+  /** Only customers whose credit balance has run out (0 or below). */
+  zeroCredits?: boolean;
 };
 
 /** Why people were left out of a send, so the admin can see the list is what they expect. */
@@ -66,6 +68,7 @@ export function segmentWhere(s: Segment, now = new Date()): Prisma.UserWhereInpu
   if (s.paid === "unpaid") and.push({ payments: { none: { status: "SUCCESS" } } });
   if (s.signedUpWithinDays && s.signedUpWithinDays > 0) and.push({ createdAt: { gte: new Date(now.getTime() - s.signedUpWithinDays * 864e5) } });
   if (s.languages?.length) and.push({ language: { in: s.languages } });
+  if (s.zeroCredits) and.push({ credits: { lte: 0 } });
   if (s.consentedOnly) and.push({ growthProfile: { marketingConsent: true } });
   return { AND: and };
 }
@@ -122,16 +125,18 @@ export type AudienceStats = {
   reachable: number;
   /** Of those, how many gave marketing consent. */
   consented: number;
+  /** Reachable customers whose credit balance is 0 or below. */
+  zeroCredit: number;
 };
 
 /** The size of each audience, from real rows only. */
 export async function audienceStats(): Promise<AudienceStats> {
   const users = await prisma.user.findMany({
     where: { role: "USER", isBlocked: false },
-    select: { phone: true, growthProfile: { select: { marketingConsent: true, unsubscribedAt: true } }, _count: { select: { followupSuppressions: true } } },
+    select: { phone: true, credits: true, growthProfile: { select: { marketingConsent: true, unsubscribedAt: true } }, _count: { select: { followupSuppressions: true } } },
     take: 100000,
   });
-  const iranian = new Set<string>(), reachable = new Set<string>(), consented = new Set<string>(), optedOut = new Set<string>();
+  const iranian = new Set<string>(), reachable = new Set<string>(), consented = new Set<string>(), zeroCredit = new Set<string>(), optedOut = new Set<string>();
   let withNumber = 0, notIranian = 0;
   for (const u of users) {
     if (!u.phone) continue;
@@ -141,9 +146,10 @@ export async function audienceStats(): Promise<AudienceStats> {
     iranian.add(m);
     if (u.growthProfile?.unsubscribedAt || u._count.followupSuppressions > 0) { optedOut.add(m); continue; }
     reachable.add(m);
+    if (u.credits <= 0) zeroCredit.add(m);
     if (u.growthProfile?.marketingConsent) consented.add(m);
   }
-  return { customers: users.length, withNumber, iranian: iranian.size, notIranian, optedOut: optedOut.size, reachable: reachable.size, consented: consented.size };
+  return { customers: users.length, withNumber, iranian: iranian.size, notIranian, optedOut: optedOut.size, reachable: reachable.size, consented: consented.size, zeroCredit: zeroCredit.size };
 }
 
 /** Recipients already reached by admin sends in the last 24 hours, against the daily cap. */

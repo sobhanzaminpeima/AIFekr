@@ -29,6 +29,7 @@ const audience = z.discriminatedUnion("type", [
       signedUpWithinDays: z.number().int().min(1).max(3650).optional(),
       languages: z.array(z.enum(["fa", "en", "de", "tr"])).optional(),
       consentedOnly: z.boolean().optional(),
+      zeroCredits: z.boolean().optional(),
     }).strict(),
   }),
 ]);

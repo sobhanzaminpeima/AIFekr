@@ -26,14 +26,14 @@ describe("audienceStats", () => {
     m.users.mockResolvedValue([
       row("09121111111", { consent: true }),
       row("+989121111111"), // same person as above, saved another way
-      row("09122222222"),
+      Object.assign(row("09122222222"), { credits: 0 }), // reachable and out of credits
       row("09123333333", { unsub: true }),
       row("09124444444", { suppressed: 1 }),
       row("+905321234567"),
       row(null),
     ]);
     const s = await audienceStats();
-    expect(s).toEqual({ customers: 7, withNumber: 6, iranian: 4, notIranian: 1, optedOut: 2, reachable: 2, consented: 1 });
+    expect(s).toEqual({ customers: 7, withNumber: 6, iranian: 4, notIranian: 1, optedOut: 2, reachable: 2, consented: 1, zeroCredit: 1 });
     expect(JSON.stringify(m.users.mock.calls[0][0].where)).toContain('"role":"USER"');
   });
 });
@@ -52,5 +52,14 @@ describe("smsQuota", () => {
   it("ignores a bad cap value", () => {
     process.env.ADMIN_SMS_DAILY_CAP = "abc";
     expect(dailyCap()).toBe(5000);
+  });
+});
+
+describe("segmentWhere zeroCredits", () => {
+  it("adds a credits <= 0 filter only when asked", async () => {
+    const { segmentWhere } = await import("./audience");
+    const on = JSON.stringify(segmentWhere({ zeroCredits: true }));
+    expect(on).toContain('"credits":{"lte":0}');
+    expect(JSON.stringify(segmentWhere({}))).not.toContain("credits");
   });
 });
