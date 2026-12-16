@@ -34,7 +34,8 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
     title: { absolute: title },
     description: snippet,
     alternates: publicAlternates(lang, `/industry/${params.slug}`),
-    openGraph: { title, description: snippet },
+    openGraph: { title, description: snippet, type: "website", images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "AIFekr" }] },
+    twitter: { card: "summary_large_image", title, description: snippet, images: ["/opengraph-image"] },
   };
 }
 

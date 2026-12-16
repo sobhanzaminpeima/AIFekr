@@ -16,7 +16,7 @@ export interface SiteAuditResult {
   siteIssues: StoredIssue[];
 }
 
-const SITE_LEVEL_CHECKS = new Set(["robotsTxt", "sitemap", "hreflang"]);
+const SITE_LEVEL_CHECKS = new Set(["robotsTxt", "sitemap", "hreflang", "aiBots", "llmsTxt", "hsts"]);
 const TIME_BUDGET_MS = 55_000;
 const CONCURRENCY = 3;
 /** Pages also fetched as a phone (a second request each): the homepage and the next few. */

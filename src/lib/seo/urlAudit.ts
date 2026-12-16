@@ -45,7 +45,11 @@ export interface CrawledPageData {
   /** X-Robots-Tag response header (can noindex a page without any meta tag). */
   xRobotsTag?: string;
   /** Site-level crawlability, probed from the page's own origin. Undefined when the probe did not run. */
-  site?: { robotsTxt: "found" | "missing" | "unknown"; blocksAll: boolean; sitemap: "found" | "missing" | "unknown" };
+  site?: { robotsTxt: "found" | "missing" | "unknown"; blocksAll: boolean; sitemap: "found" | "missing" | "unknown"; llmsTxt?: "found" | "missing" | "unknown"; aiSearchBlocked?: string[] };
+  /** Response headers that affect speed and trust. */
+  hsts?: boolean; contentEncoding?: string; cacheControl?: string;
+  /** schema.org @type values found in JSON-LD. */
+  schemaTypes?: string[];
 }
 
 async function probeText(url: string): Promise<{ status: number; text: string; html: boolean } | null> {
@@ -60,6 +64,22 @@ async function probeText(url: string): Promise<{ status: number; text: string; h
 }
 
 /** Does the site publish a robots.txt and a sitemap, and does robots.txt lock crawlers out entirely? */
+/** AI search/answer bots that robots.txt shuts out of the whole site (their own group with Disallow: /). */
+export function aiSearchBlockedBots(robots: string): string[] {
+  const watch = ["oai-searchbot", "chatgpt-user", "claude-searchbot", "claude-user", "perplexitybot", "googlebot", "bingbot"];
+  const blocked = new Set<string>();
+  let agents: string[] = []; let sawRule = false;
+  for (const raw of robots.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "").trim(); if (!line) continue;
+    const i = line.indexOf(":"); if (i < 0) continue;
+    const k = line.slice(0, i).trim().toLowerCase(), v = line.slice(i + 1).trim();
+    if (k === "user-agent") { if (sawRule) { agents = []; sawRule = false; } agents.push(v.toLowerCase()); continue; }
+    sawRule = true;
+    if (k === "disallow" && v === "/") for (const a of agents) if (watch.includes(a)) blocked.add(a);
+  }
+  return Array.from(blocked);
+}
+
 async function probeSite(origin: string): Promise<NonNullable<CrawledPageData["site"]>> {
   const robots = await probeText(origin + "/robots.txt");
   const robotsOk = !!robots && robots.status === 200 && !robots.html;
@@ -71,7 +91,9 @@ async function probeSite(origin: string): Promise<NonNullable<CrawledPageData["s
     if (r === null) { sitemap = "unknown"; continue; }
     if (r.status === 200 && !r.html && /<(urlset|sitemapindex)\b/i.test(r.text)) { sitemap = "found"; break; }
   }
-  return { robotsTxt: robots === null ? "unknown" : robotsOk ? "found" : "missing", blocksAll: info.blocksAll, sitemap };
+  const llms = await probeText(origin + "/llms.txt");
+  const llmsTxt: "found" | "missing" | "unknown" = llms === null ? "unknown" : llms.status === 200 && !llms.html && llms.text.trim().length > 20 ? "found" : "missing";
+  return { robotsTxt: robots === null ? "unknown" : robotsOk ? "found" : "missing", blocksAll: info.blocksAll, sitemap, llmsTxt, aiSearchBlocked: robotsOk ? aiSearchBlockedBots(robots!.text) : [] };
 }
 
 /** Why a page could not be crawled, so the user is told something they can act on instead of a generic failure. */
@@ -143,6 +165,8 @@ export async function crawlUrlDetailed(url: string, opts: { probeSite?: boolean;
       images, imagesWithAlt, lazyImages, links, internalLinks, externalLinks, wordCount,
       hasSchema, hasFavicon, isHttps, hasDeprecatedTags, hasInlineCss, htmlSize: html.length, doctype,
       server, responseTimeMs, statusCode: res.status,
+      hsts: !!res.headers.get("strict-transport-security"), contentEncoding: res.headers.get("content-encoding") || "", cacheControl: res.headers.get("cache-control") || "",
+      schemaTypes: Array.from(new Set(Array.from(html.matchAll(/"@type"\s*:\s*"([A-Za-z]+)"/g)).map((m) => m[1]))).slice(0, 20),
       wp: detectWordPress(html, allLinks, generator) ?? undefined,
       finalUrl: res.url || url, twitterCard, hreflangCount, linkTargets: Array.from(new Set(allLinks)).slice(0, 120), xRobotsTag: res.headers.get("x-robots-tag") || "", site,
     } };
@@ -187,6 +211,7 @@ export function auditUrlPage(data: CrawledPageData, url: string, lang: "fa" | "e
     check("wordCount", tri("تعداد کلمات", "Word count", "Wortanzahl"), data.wordCount >= 300 ? "pass" : "warning", String(data.wordCount)),
     check("schema", tri("داده ساختاریافته (Schema)", "Structured data (Schema)", "Strukturierte Daten (Schema)"), data.hasSchema ? "pass" : "warning", data.hasSchema ? tri("یافت شد", "Found", "Gefunden") : tri("یافت نشد", "Not found", "Nicht gefunden")),
     check("ogTags", tri("برچسب‌های OpenGraph", "OpenGraph tags", "OpenGraph-Tags"), data.ogTitle && data.ogDesc ? "pass" : "warning", `og:title ${data.ogTitle ? "✓" : "✗"}, og:description ${data.ogDesc ? "✓" : "✗"}, og:image ${data.ogImage ? "✓" : "✗"}`),
+    check("ogImage", tri("تصویر اشتراک‌گذاری (og:image)", "Share image (og:image)", "Teilen-Bild (og:image)"), data.ogImage ? "pass" : "warning", data.ogImage ? data.ogImage.slice(0, 100) : tri("ندارد — لینک در شبکه‌ها و پیام‌رسان‌ها بدون تصویر نمایش داده می‌شود", "Missing — links shared on social networks and messengers show no image", "Fehlt — geteilte Links erscheinen ohne Bild")),
     check("twitterCard", tri("کارت توییتر/X", "Twitter/X card", "Twitter/X-Card"), data.twitterCard ? "pass" : "warning", data.twitterCard || tri("یافت نشد — پیش‌نمایش لینک در شبکه‌های اجتماعی ضعیف است", "Not found — link previews on social networks will be poor", "Nicht gefunden — Link-Vorschau in sozialen Netzwerken fällt schwach aus")),
     check("deprecatedTags", tri("تگ‌های منسوخ HTML", "Deprecated HTML tags", "Veraltete HTML-Tags"), data.hasDeprecatedTags ? "warning" : "pass", data.hasDeprecatedTags ? tri("یافت شد (font/center/marquee)", "Found (font/center/marquee)", "Gefunden (font/center/marquee)") : tri("یافت نشد", "None found", "Keine gefunden")),
     check("inlineCss", tri("CSS درون‌خطی", "Inline CSS", "Inline-CSS"), data.hasInlineCss ? "warning" : "pass", data.hasInlineCss ? tri("استفاده شده — روی سرعت اثر می‌گذارد", "In use — affects performance", "Wird verwendet — beeinträchtigt die Leistung") : tri("استفاده نشده", "Not used", "Nicht verwendet")),
@@ -207,6 +232,8 @@ export function auditUrlPage(data: CrawledPageData, url: string, lang: "fa" | "e
     check("htmlSize", tri("حجم صفحه", "Page size", "Seitengröße"), data.htmlSize < 200000 ? "pass" : data.htmlSize < 500000 ? "warning" : "fail", `${Math.round(data.htmlSize / 1024)} KB`),
     check("internalLinks", tri("لینک‌های داخلی", "Internal links", "Interne Links"), data.internalLinks > 0 ? "pass" : "warning", String(data.internalLinks)),
     check("externalLinks", tri("لینک‌های خارجی", "External links", "Externe Links"), "pass", String(data.externalLinks)),
+    check("compression", tri("فشرده‌سازی (gzip/brotli)", "Compression (gzip/brotli)", "Kompression (gzip/brotli)"), data.contentEncoding ? "pass" : data.htmlSize > 30000 ? "warning" : "pass", data.contentEncoding || tri("فعال نیست — صفحه سنگین‌تر از لازم دانلود می‌شود", "Off — the page downloads heavier than needed", "Aus — die Seite wird größer geladen als nötig")),
+    check("hsts", "HSTS", !data.isHttps || data.hsts ? "pass" : "warning", data.hsts ? tri("فعال", "Enabled", "Aktiv") : tri("هدر Strict-Transport-Security ندارد", "No Strict-Transport-Security header", "Kein Strict-Transport-Security-Header")),
     check("totalLinks", tri("مجموع لینک‌ها", "Total links on page", "Gesamtlinks auf Seite"), data.links < 200 ? "pass" : "warning", String(data.links)),
   ];
 
@@ -233,12 +260,25 @@ export function auditUrlPage(data: CrawledPageData, url: string, lang: "fa" | "e
     crawl.push(check("hreflang", "hreflang", "pass", tri(`${data.hreflangCount} نسخه زبانی اعلام شده`, `${data.hreflangCount} language versions declared`, `${data.hreflangCount} Sprachversionen deklariert`)));
   }
 
+  const types = data.schemaTypes ?? [];
+  const entity = types.some((x) => /^(Organization|LocalBusiness|Person|Product|SoftwareApplication|Article|WebSite|FAQPage)$/.test(x));
+  const ai: UrlCheck[] = [
+    check("schemaTypes", tri("نوع داده ساختاریافته", "Structured-data types", "Schema-Typen"), entity ? "pass" : "warning", types.length ? types.join(", ") : tri("هیچ — دستیارهای هوشمند و گوگل نمی‌دانند صفحه درباره چیست (Organization، Article، FAQPage…)", "None — AI assistants and Google cannot tell what the page is about (Organization, Article, FAQPage…)", "Keine — KI-Assistenten und Google erkennen das Thema nicht (Organization, Article, FAQPage…)")),
+    check("serverText", tri("متن در HTML اولیه", "Text in the initial HTML", "Text im Ausgangs-HTML"), data.wordCount >= 120 ? "pass" : "warning", data.wordCount >= 120 ? tri(`${data.wordCount} کلمه بدون نیاز به جاوااسکریپت`, `${data.wordCount} words without needing JavaScript`, `${data.wordCount} Wörter ohne JavaScript`) : tri("متن کمی در HTML هست؛ خزنده‌های هوش مصنوعی اغلب جاوااسکریپت اجرا نمی‌کنند", "Little text in the HTML; most AI crawlers do not run JavaScript", "Wenig Text im HTML; die meisten KI-Crawler führen kein JavaScript aus")),
+  ];
+  if (data.site) {
+    const blocked = data.site.aiSearchBlocked ?? [];
+    ai.push(check("aiBots", tri("دسترسی ربات‌های جستجوی هوش مصنوعی", "AI search bot access", "Zugriff für KI-Suchbots"), blocked.length ? "fail" : "pass", blocked.length ? tri(`robots.txt این ربات‌ها را کامل می‌بندد: ${blocked.join(", ")}`, `robots.txt fully blocks: ${blocked.join(", ")}`, `robots.txt sperrt vollständig: ${blocked.join(", ")}`) : tri("ربات‌های جستجو مسدود نیستند", "Search bots are not blocked", "Such-Bots sind nicht gesperrt")));
+    ai.push(check("llmsTxt", "llms.txt", data.site.llmsTxt === "found" ? "pass" : "warning", data.site.llmsTxt === "found" ? tri("موجود است", "Present", "Vorhanden") : tri("ندارد — خلاصه‌ای برای دستیارهای هوشمند منتشر نکرده‌اید", "Missing — no summary published for AI assistants", "Fehlt — keine Zusammenfassung für KI-Assistenten")));
+  }
+
   const groups: UrlCheckGroup[] = [
     { id: "crawl", titleFa: "خزش و ایندکس", titleEn: "Crawling & Indexing", titleDe: "Crawling & Indexierung", checks: crawl },
     { id: "basic", titleFa: "اطلاعات پایه", titleEn: "Basic Information", titleDe: "Grundinformationen", checks: basic },
     { id: "onpage", titleFa: "سئوی درون‌صفحه", titleEn: "On-page SEO", titleDe: "On-page SEO", checks: onPage },
     { id: "content", titleFa: "کیفیت و نشانه‌گذاری محتوا", titleEn: "Content Quality & Markup", titleDe: "Inhaltsqualität & Markup", checks: content },
     { id: "media", titleFa: "رسانه و بهینه‌سازی تصاویر", titleEn: "Media & Image Optimization", titleDe: "Medien & Bildoptimierung", checks: media },
+    { id: "ai", titleFa: "آمادگی برای جستجوی هوش مصنوعی", titleEn: "AI Search Readiness", titleDe: "KI-Suche-Bereitschaft", checks: ai },
     { id: "technical", titleFa: "فنی، عملکرد و لینک‌ها", titleEn: "Technical, Performance & Links", titleDe: "Technik, Leistung & Links", checks: technical },
   ];
 
