@@ -50,3 +50,17 @@ describe("analyticsImport landing detection", () => {
     expect(r.kind).toBe("gsc_landing"); expect(r.brand).toBeUndefined();
   });
 });
+
+describe("analyticsImport customer brand", () => {
+  const csv = "Top queries,Clicks,Impressions,CTR,Position\nacme shoes,5,10,50%,1\nrunning shoes,0,40,0%,12\nآکمه,1,2,50%,1\n";
+  it("splits on the customer's own brand terms", async () => {
+    const { brandPattern } = await import("./analyticsImport");
+    const r = parseAnalyticsCsv("q.csv", csv, brandPattern("Acme, آکمه"));
+    expect(r.brand).toEqual({ clicks: 6, impressions: 12, nonBrandClicks: 0, nonBrandImpressions: 40 });
+  });
+  it("skips the brand split without terms and escapes regex characters", async () => {
+    const { brandPattern } = await import("./analyticsImport");
+    expect(parseAnalyticsCsv("q.csv", csv, brandPattern("")).brand).toBeUndefined();
+    expect(brandPattern("a.b (x)")!.test("axb (x)")).toBe(false);
+  });
+});

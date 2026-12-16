@@ -18,7 +18,14 @@ export type ImportReport = {
 };
 
 export const MAX_IMPORT_BYTES = 2_000_000;
-const BRAND = /ai ?fe?kr|aifaker|آی ?فکر|ای ?فکر/i;
+export const AIFEKR_BRAND = /ai ?fe?kr|aifaker|آی ?فکر|ای ?فکر/i;
+
+/** Brand terms a customer typed ("acme, اکمه") as a case-insensitive pattern; null when none. */
+export function brandPattern(terms: string | undefined): RegExp | null {
+  const list = (terms ?? "").split(/[,،\n]/).map(t => t.trim()).filter(t => t.length >= 2).slice(0, 10);
+  if (!list.length) return null;
+  return new RegExp(list.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, " ?")).join("|"), "i");
+}
 
 export function parseCsvLine(line: string): string[] {
   const out: string[] = []; let cell = ""; let quoted = false;
@@ -93,7 +100,7 @@ export function findOpportunities(m: Metric[], minImpressions = 5): Opportunity[
   return out.sort((a, b) => b.impressions - a.impressions).slice(0, 50);
 }
 
-export function parseAnalyticsCsv(fileName: string, text: string): ImportReport {
+export function parseAnalyticsCsv(fileName: string, text: string, brand: RegExp | null = AIFEKR_BRAND): ImportReport {
   if (Buffer.byteLength(text, "utf8") > MAX_IMPORT_BYTES) throw new Error("TOO_LARGE");
   const { meta, header, rows } = firstBlock(text);
   const kind = detect(header); if (!kind) throw new Error("UNKNOWN_FORMAT");
@@ -101,8 +108,8 @@ export function parseAnalyticsCsv(fileName: string, text: string): ImportReport 
   if (kind === "gsc_landing" || kind === "gsc_queries") {
     const m = searchMetrics(header, rows);
     const report: ImportReport = { kind, provenance, totals: totals(m), rows: m.slice(0, 500), opportunities: findOpportunities(m) };
-    if (kind === "gsc_queries") {
-      const b = m.filter(x => BRAND.test(x.key)); const bt = totals(b), all = totals(m);
+    if (kind === "gsc_queries" && brand) {
+      const b = m.filter(x => brand.test(x.key)); const bt = totals(b), all = totals(m);
       report.brand = { clicks: bt.clicks, impressions: bt.impressions, nonBrandClicks: all.clicks - bt.clicks, nonBrandImpressions: all.impressions - bt.impressions };
     }
     return report;
