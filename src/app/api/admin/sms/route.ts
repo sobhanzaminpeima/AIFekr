@@ -8,7 +8,7 @@ import { getSmsConfig, publicSmsConfig, saveSmsConfig } from "@/lib/sms/config";
 import { SmsError, smsirCredit, smsirLines, smsirTemplates } from "@/lib/sms/smsirApi";
 import { onesmsBalance } from "@/lib/sms/onesmsApi";
 import { sendOtpSms } from "@/lib/sms/send";
-import { normalizeMobile } from "@/lib/sms/audience";
+import { audienceStats, normalizeMobile, smsQuota } from "@/lib/sms/audience";
 import { PHONE_SIGNUP_KEY, phoneSignupEnabled } from "@/lib/auth/phoneSignup";
 import { rateLimit } from "@/lib/utils/rateLimit";
 
@@ -27,12 +27,14 @@ const fail = (e: unknown) => {
 export async function GET(req: NextRequest) {
   const admin = await requireAdmin(req);
   if (!admin) return unauthorizedResponse(req);
-  const [config, phoneSignup, broadcasts] = await Promise.all([
+  const [config, phoneSignup, broadcasts, stats, quota] = await Promise.all([
     getSmsConfig(),
     phoneSignupEnabled(),
     prisma.smsBroadcast.findMany({ orderBy: { createdAt: "desc" }, take: 20, select: { id: true, text: true, audience: true, recipients: true, sent: true, failed: true, cost: true, status: true, error: true, createdAt: true } }),
+    audienceStats(),
+    smsQuota(),
   ]);
-  return NextResponse.json({ config: publicSmsConfig(config), phoneSignup, broadcasts });
+  return NextResponse.json({ config: publicSmsConfig(config), phoneSignup, broadcasts, stats, quota });
 }
 
 export async function PUT(req: NextRequest) {
