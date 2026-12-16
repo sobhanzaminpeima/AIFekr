@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import type { Lang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
 import { copy, features, solutionCatalog, text, type Copy } from "@/lib/marketing/catalog";
-import { guides, CONTENT_UPDATED_AT } from "@/lib/marketing/guides";
+import { guides, guideUpdatedAt } from "@/lib/marketing/guides";
 import { solutionDetails } from "@/lib/marketing/solutionDetails";
 import { faqItems } from "@/components/marketing/Sections";
 import { absoluteUrl, pageJsonLd, pageMetadata, SITE_NAME, SITE_URL } from "@/lib/seo/site";
@@ -17,6 +17,22 @@ import { siteRootMetadata } from "@/lib/seo/rootMetadata";
  */
 type Text4 = { fa: string; en: string; de: string; tr: string };
 const four = (c: Copy): Text4 => ({ fa: c[0], en: c[1], de: c[2], tr: c[3] });
+
+/**
+ * Search titles/descriptions for feature pages whose on-page name does not match how people search
+ * (e.g. "text to speech" for Voice Studio) or whose description is too long for a snippet.
+ * Claims must stay within what the feature page itself says.
+ */
+export const FEATURE_SEO: Record<string, { title: Copy; desc: Copy }> = {
+  "voice-studio": {
+    title: ["تبدیل متن به صدا با هوش مصنوعی؛ استودیوی صدای فارسی", "AI Text to Speech for Persian & More | Voice Studio", "KI-Text-to-Speech für Persisch & mehr | Sprachstudio", "Farsça ve Diğer Diller için AI Metin Okuma | Ses Stüdyosu"],
+    desc: ["متن فارسی را به گفتار طبیعی تبدیل کنید؛ گوینده را پیش‌نمایش کنید و MP3 بگیرید. هزینه پیش از ساخت نمایش داده می‌شود و تولید ناموفق برگشت دارد.", "Turn text into natural speech in Persian and other languages. Preview a speaker, download MP3. Cost is shown before you generate; failed runs are refunded.", "Text in natürliche Sprache verwandeln, auf Persisch und mehr. Sprecher vorhören, MP3 laden. Kosten vorab sichtbar; Fehlversuche werden erstattet.", "Metni Farsça ve diğer dillerde doğal sese dönüştürün. Sesi önizleyin, MP3 indirin. Maliyet önceden gösterilir; başarısız üretim iade edilir."],
+  },
+  trade: {
+    title: ["چارت زنده و تمرین ترید با حساب آزمایشی | فارکس، کریپتو، طلا", "Live Charts & Paper Trading Practice | Forex, Crypto, Gold", "Live-Charts & Demohandel üben | Forex, Krypto, Gold", "Canlı Grafik ve Demo İşlem Pratiği | Forex, Kripto, Altın"],
+    desc: ["چارت زنده طلا، فارکس، کریپتو و سهام آمریکا با حساب آزمایشی و چک‌لیست ریسک. سفارش واقعی ثبت نمی‌شود و توصیهٔ سرمایه‌گذاری نیست.", "Live charts for gold, forex, crypto and US stocks with a paper account and risk checklist. No real orders and no investment advice.", "Live-Charts für Gold, Forex, Krypto und US-Aktien mit Demokonto und Risiko-Checkliste. Keine echten Orders, keine Anlageberatung.", "Altın, forex, kripto ve ABD hisseleri için canlı grafik, demo hesap ve risk listesi. Gerçek emir ve yatırım tavsiyesi yoktur."],
+  },
+};
 
 export const HOME_TITLE: Text4 = { fa: "AIFekr | هوش مصنوعی کسب‌وکار، CRM و ابزارهای دانشجویی", en: "AIFekr | Business AI, CRM and Student Tools", de: "AIFekr | Business-KI, CRM und Lernwerkzeuge", tr: "AIFekr | İşletme Yapay Zekâsı, CRM ve Öğrenci Araçları" };
 export const ABOUT_TITLE: Text4 = { fa: "درباره AIFekr؛ هوش مصنوعی برای کار و یادگیری", en: "About AIFekr: AI for work and learning", de: "Über AIFekr: KI für Arbeit und Lernen", tr: "AIFekr hakkında: iş ve öğrenim için yapay zekâ" };
@@ -41,7 +57,7 @@ export function featureJsonLd(lang: Lang, f: (typeof features)[number]): Record<
 }
 export function guideJsonLd(lang: Lang, guide: (typeof guides)[number]): Record<string, unknown>[] {
   const url = absoluteUrl(localizedPublicPath(`/guides/${guide.slug}`, lang));
-  return [...pageJsonLd(lang, `/guides/${guide.slug}`, "WebPage", text(lang, guide.title)), { "@context": "https://schema.org", "@type": "Article", headline: text(lang, guide.title), description: text(lang, guide.description), url, mainEntityOfPage: url, inLanguage: lang, datePublished: CONTENT_UPDATED_AT, dateModified: CONTENT_UPDATED_AT, image: absoluteUrl("/opengraph-image"), author: { "@type": "Organization", name: SITE_NAME, url: absoluteUrl("/") }, publisher: { "@type": "Organization", name: SITE_NAME, logo: { "@type": "ImageObject", url: absoluteUrl("/icon-512.png") } } }];
+  return [...pageJsonLd(lang, `/guides/${guide.slug}`, "WebPage", text(lang, guide.title)), { "@context": "https://schema.org", "@type": "Article", headline: text(lang, guide.title), description: text(lang, guide.description), url, mainEntityOfPage: url, inLanguage: lang, datePublished: guideUpdatedAt(guide), dateModified: guideUpdatedAt(guide), image: absoluteUrl("/opengraph-image"), author: { "@type": "Organization", name: SITE_NAME, url: absoluteUrl("/") }, publisher: { "@type": "Organization", name: SITE_NAME, logo: { "@type": "ImageObject", url: absoluteUrl("/icon-512.png") } } }];
 }
 
 /** SEO for a public path served in the new design, or null when the path is not one of those pages. */
@@ -57,7 +73,8 @@ export function publicSeo(lang: Lang, path: string): PublicSeo | null {
   if (!slug || extra !== undefined) return null;
   if (section === "features") {
     const f = features.find(f => f.slug === slug);
-    return f ? { metadata: pageMetadata(lang, `/features/${f.slug}`, four(f.title), four(f.desc)), jsonLd: featureJsonLd(lang, f) } : null;
+    const o = f && FEATURE_SEO[f.slug];
+    return f ? { metadata: pageMetadata(lang, `/features/${f.slug}`, four(o ? o.title : f.title), four(o ? o.desc : f.desc)), jsonLd: featureJsonLd(lang, f) } : null;
   }
   if (section === "solutions") {
     const s = solutionCatalog.find(s => s.slug === slug);
