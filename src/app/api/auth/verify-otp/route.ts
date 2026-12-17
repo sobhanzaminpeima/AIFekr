@@ -61,6 +61,8 @@ export async function POST(req: NextRequest) {
         lastLoginAt: new Date(),
         ...(entry==="chat"?{chatOnly:true,onboardingDone:true}:{}),
       });
+      const created = user;
+      void import("@/lib/sms/welcome").then(m => m.sendWelcomeSms(created)).catch(() => {});
       if (!user.chatOnly) redirect = await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, requestedRedirect);
     } else {
       await prisma.user.update({
