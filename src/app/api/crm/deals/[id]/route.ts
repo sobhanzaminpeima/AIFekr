@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { INVOICE_CURRENCIES } from "@/lib/crm/invoiceMoney";
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
@@ -32,6 +33,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     if (key === "ownerId" && ws.isAgentRestricted) continue;
     if (key in body) data[key] = key === "expectedCloseDate" && body[key] ? new Date(body[key]) : body[key];
   }
+  if ("currency" in body && (INVOICE_CURRENCIES as readonly string[]).includes(body.currency)) data.currency = body.currency;
   if ("customFields" in body) data.customFields = body.customFields ? JSON.stringify(body.customFields) : null;
 
   const touchesCommission = COMMISSION_FIELDS.some((k) => k in body);

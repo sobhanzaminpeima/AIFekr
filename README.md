@@ -6,7 +6,7 @@
 
 ### Chat • Image • Video • Music • Business AI Tools
 
-[![Next.js](https://img.shields.io/badge/Next.js-14-black?logo=next.js)](https://nextjs.org)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black?logo=next.js)](https://nextjs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)](https://typescriptlang.org)
 [![Prisma](https://img.shields.io/badge/Prisma-5-2D3748?logo=prisma)](https://prisma.io)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3-38bdf8?logo=tailwindcss)](https://tailwindcss.com)
@@ -18,29 +18,41 @@
 
 ---
 
-## Demo Accounts
+## Recent updates (December 2026)
 
-Production runs at **https://aifekr.com** (VPS `194.59.171.82`).
+- **Search and AI visibility.** `robots.txt` allows search and user-fetch AI bots and blocks training crawlers such as GPTBot and ClaudeBot. The release also adds `/llms.txt` and IndexNow submission. An admin report at `/admin/ai-visibility` shows crawler hits, AI referrals and Google Search Console queries for aifekr.com.
+- **Accounting.**
+  - Voice accounting turns a sentence or recording into a draft for review.
+  - Invoices support quotes, partial payments and a public link with a QR code.
+  - Also added: inventory and purchase orders, cheques, fixed assets, branch reports, tax packs, and Holoo/Sepidar import.
+- **Short-term rentals.** Airbnb iCal sync, Airbnb/Booking.com CSV import, an all-units calendar and P&L, and an AI host assistant that turns notes and receipts into expenses and bookings.
+- **Real Estate OS.** Lead import, a developer catalog, Smart Import with review, an agent site with share links, an inbox, automations, a commission ledger, and the Business Doctor daily and weekly reports.
+- **AIFekr Connect.** OAuth 2.1 and an MCP endpoint that expose CRM and property tools to external AI apps.
+- **Payments.** USDT checkout through BluPay. Deals carry their own currency.
+- **Admin.**
+  - Admins can set a user's password; the change is audited.
+  - Only a super admin can reset a super admin's password.
+  - An owner digest summarizes new sign-ups.
+- **Reliability.** Image generation falls back to Fal and transcription falls back to Groq Whisper when the primary provider refuses.
 
-> The old demo box `185.81.96.229` is no longer the live environment — do not deploy there.
+## Video Factory
 
-### Regular Users
+The [Gaming Shorts pilot](docs/releases/gaming-shorts-pilot-2026-11-23.md) adds a separate request type for three team-reviewed vertical clips from an owned gameplay file. It includes resumable uploads, single-use paid entitlements and private multi-file delivery. The preparation script leaves its offer inactive and unpriced pending approval of the price and public sample.
 
-| Name | Email | Password | Plan | Credits |
-|------|-------|----------|------|---------|
-| Ali Rezaei | `ali@test.com` | `test1234` | Free | 500 |
-| Sara Mohammadi | `sara@test.com` | `test1234` | Basic | 1,000 |
+The [YouTube campaign](https://aifekr.com/youtube) offers two single-film purchases. The landing page reads the current toman prices from the package catalog. Both plans cover a ten-minute film with a 30-day redemption window.
 
-### Admin & Super Admin
+| Package | Launch price | Customer workflow |
+| --- | ---: | --- |
+| `VF_AUTO_10` | 12,490,000 toman | Start a project, review its script and scenes, then generate and download the film. |
+| `VF_ECONOMY_10` | 9,990,000 toman | Submit a topic and YouTube channel. The team delivers the video, thumbnail and publishing metadata within the advertised 1–2 days. |
 
-| Role | Email | Password | Plan |
-|------|-------|----------|------|
-| Admin | `admin@test.com` | `admin1234` | Pro |
-| Super Admin | `super@aifekr.com` | `super1234` | Pro |
+The payment callback uses the verified purchase to select the workflow. Redeeming either one-film package does not require a second wallet payment. Administrators review manual orders under `/admin/users/requests`, approve them, upload the files, and explicitly notify the customer. The customer can preview and download their delivery at `/settings?tab=economy`. Email delivery uses the notification queue and Resend.
 
-> Admin panel is accessible at `/admin` — only ADMIN and SUPER_ADMIN roles can access it.
+Campaign attribution uses the registered identifiers `youtube_factory`, `instagram_aifekr_live_launch` and `instagram_aifekr_voice_launch`. Review their status and tracked visits in the [growth dashboard](https://aifekr.com/admin/customer-growth#campaigns).
 
----
+**Verification as of November 19, 2026.** Package pricing, redemption and callback handling passed automated tests. The public YouTube landing and both sign-in redirects were checked in production. A real bank payment through to final delivery, receipt of customer email, and a ten-minute Google Flow render with character references and interruption recovery still require end-to-end verification. See the [Flow worker guide](tools/flow-worker-extension/README.md) for setup.
+
+The [AIFekr UI repository](https://github.com/sobhanzaminpeima/AIFekr_UI) contains the customer and admin interfaces. Administrator access requires an authorized account.
 
 ## About
 
@@ -163,7 +175,7 @@ A full growth toolkit built on Meta's **Instagram API with Instagram Login** (`s
 ## Tech Stack
 
 ```
-Frontend:    Next.js 14 (App Router) + TypeScript + Tailwind CSS
+Frontend:    Next.js 16.4.6 (App Router) + TypeScript + Tailwind CSS
 Backend:     Next.js API Routes (Edge + Node.js)
 Database:    SQLite (better-sqlite3) via Prisma ORM
 AI:          Multi-provider router (Claude / OpenAI GPT / Google Gemini / DeepSeek)

@@ -9,7 +9,8 @@ type Group = { userId: string | null; _count: { _all: number }; _min: { createdA
  * Batch-loads CustomerFacts for a set of users with grouped queries (one per
  * source table, no per-user N+1). "Success" only counts rows that exist after
  * a real outcome: generated assets, READY voice audio, assistant replies,
- * saved CRM contacts, finished SEO audits, etc.
+ * saved CRM contacts, finished SEO audits, AIFekr Live calls
+ * (session metadata only; Live transcripts are excluded from every query here), etc.
  */
 export async function loadFacts(userIds: string[], windowDays: number, now = new Date()): Promise<Map<string, CustomerFacts>> {
   const out = new Map<string, CustomerFacts>();
@@ -48,7 +49,11 @@ export async function loadFacts(userIds: string[], windowDays: number, now = new
   put("seo", seo); put("social", social); put("website-designer", sites); put("student", student); put("crm", crm as Group[]); put("fitness", fitness as Group[]);
 
   const idList = Prisma.join(userIds);
-  const chats = await prisma.$queryRaw<{ userId: string; n: bigint; first: string | Date | number | bigint }[]>`SELECT c.userId AS userId, COUNT(DISTINCT c.id) AS n, MIN(m.createdAt) AS first FROM Message m JOIN Conversation c ON c.id = m.conversationId WHERE m.role = 'assistant' AND c.userId IN (${idList}) GROUP BY c.userId`;
+  const chats = await prisma.$queryRaw<{ userId: string; n: bigint; first: string | Date | number | bigint }[]>`SELECT c.userId AS userId, COUNT(DISTINCT c.id) AS n, MIN(m.createdAt) AS first FROM Message m JOIN Conversation c ON c.id = m.conversationId WHERE m.role = 'assistant' AND c.userId IN (${idList}) AND (c.tool IS NULL OR c.tool <> 'live') GROUP BY c.userId`;
+  // AIFekr Live transcripts are never used for targeting (excluded above); a live call counts only from its
+  // billing metadata: at least 30 seconds of voice, or one charged/free minute.
+  const live = await prisma.liveVoiceSession.groupBy({ by: ["userId"], _count: { _all: true }, _min: { startedAt: true }, where: { userId: ids, OR: [{ seconds: { gte: 30 } }, { chargedMinutes: { gte: 1 } }] } });
+  put("live", live.map(l => ({ userId: l.userId, _count: { _all: l._count._all }, _min: { createdAt: l._min.startedAt } })));
   put("chat", chats.map(c => ({ userId: c.userId, _count: { _all: Number(c.n) }, _min: { createdAt: new Date(typeof c.first === "bigint" || typeof c.first === "number" ? Number(c.first) : c.first) } })));
 
   const [refunds, usage, activeDays, lastUsage, events, payments, lastFailed, checkouts, lastEvents] = await Promise.all([
@@ -58,12 +63,15 @@ export async function loadFacts(userIds: string[], windowDays: number, now = new
     prisma.usageLog.groupBy({ by: ["userId"], _max: { createdAt: true }, where: { userId: ids } }),
     prisma.growthEvent.groupBy({ by: ["userId", "name"], _count: { _all: true }, _max: { createdAt: true }, where: { userId: ids, OR: [{ name: { in: ["pricing_page_viewed", "plan_selected", "upgrade_prompt_clicked"] }, createdAt: { gte: since } }, { name: "demo_requested" }] } }),
     prisma.payment.groupBy({ by: ["userId", "status"], _count: { _all: true }, _sum: { amount: true }, _min: { createdAt: true }, where: { userId: ids } }),
-    prisma.payment.groupBy({ by: ["userId"], _max: { createdAt: true }, where: { userId: ids, status: "FAILED" } }),
+    prisma.payment.findMany({ where: { userId: ids, status: { in: ["FAILED", "CANCELLED", "SUCCESS"] } }, orderBy: { createdAt: "desc" }, select: { userId: true, status: true, plan: true, periodMonths: true, createdAt: true }, take: 50_000 }),
     prisma.payment.groupBy({ by: ["userId"], _count: { _all: true }, where: { userId: ids, createdAt: { gte: since } } }),
     prisma.growthEvent.groupBy({ by: ["userId"], _max: { createdAt: true }, where: { userId: ids } }),
   ]);
   const map = <T extends { userId: string | null }>(rows: T[]) => new Map(rows.filter(r => r.userId).map(r => [r.userId as string, r]));
-  const lastEventBy = map(lastEvents), refundBy = map(refunds), usageBy = map(usage), daysBy = new Map(activeDays.map(r => [r.userId, Number(r.d)])), lastBy = map(lastUsage), failedBy = map(lastFailed), checkoutBy = map(checkouts);
+  const lastEventBy = map(lastEvents), refundBy = map(refunds), usageBy = map(usage), daysBy = new Map(activeDays.map(r => [r.userId, Number(r.d)])), lastBy = map(lastUsage), checkoutBy = map(checkouts);
+  // Latest failed/cancelled checkout and latest success per user (rows are newest first).
+  const failedBy = new Map<string, { createdAt: Date; plan: string; periodMonths: number }>(), successBy = new Map<string, Date>();
+  for (const p of lastFailed) { if (p.status === "SUCCESS") { if (!successBy.has(p.userId)) successBy.set(p.userId, p.createdAt); } else if (!failedBy.has(p.userId)) failedBy.set(p.userId, p); }
 
   for (const u of users) {
     const ev = events.filter(e => e.userId === u.id);
@@ -78,7 +86,7 @@ export async function loadFacts(userIds: string[], windowDays: number, now = new
       creditsUsedWindow: Math.max(0, usageBy.get(u.id)?._sum.credits ?? 0), activeDaysWindow: daysBy.get(u.id) ?? 0, lastActiveAt: last,
       pricingViewsWindow: count("pricing_page_viewed", "plan_selected", "upgrade_prompt_clicked"), demoRequests: count("demo_requested"),
       checkoutsWindow: checkoutBy.get(u.id)?._count._all ?? 0,
-      payments: { success: ok?._count._all ?? 0, failed: pay.find(p => p.status === "FAILED")?._count._all ?? 0, pending: pay.find(p => p.status === "PENDING")?._count._all ?? 0, revenueToman: ok?._sum.amount ?? 0, firstPaidAt: ok?._min.createdAt ?? null, lastFailedAt: failedBy.get(u.id)?._max.createdAt ?? null },
+      payments: { success: ok?._count._all ?? 0, failed: pay.find(p => p.status === "FAILED")?._count._all ?? 0, pending: pay.find(p => p.status === "PENDING")?._count._all ?? 0, revenueToman: ok?._sum.amount ?? 0, firstPaidAt: ok?._min.createdAt ?? null, lastFailedAt: failedBy.get(u.id)?.createdAt ?? null, lastFailedPlan: failedBy.get(u.id)?.plan ?? null, lastFailedPeriodMonths: failedBy.get(u.id)?.periodMonths ?? null, lastSuccessAt: successBy.get(u.id) ?? null },
       unsubscribed: !!u.growthProfile?.unsubscribedAt, marketingConsent: !!u.growthProfile?.marketingConsent,
     });
   }

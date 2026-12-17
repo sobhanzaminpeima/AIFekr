@@ -13,6 +13,7 @@ import { findPaymentById, activatePlanForPayment } from "@/lib/repositories/paym
 import { grantReferralReward } from "@/lib/utils/referralWallet";
 import { logError } from "@/lib/logging/errorLog";
 import { closeAbandonedGatewayOrder } from "@/lib/payment/adminLifecycle";
+import { notifyPaymentSms } from "@/lib/sms/events";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -21,14 +22,23 @@ export async function GET(req: NextRequest) {
   const paymentId = searchParams.get("paymentId");
 
   const appUrl = publicAppUrl();
-  const resultPath=(p:{plan:string;entitlementSnapshot?:string|null})=>{try{const path=JSON.parse(p.entitlementSnapshot||"{}").returnPath;if(["/chat","/fitness/credits","/fitness/marketplace"].includes(path))return path;const mod=GROWTH_MODULES.find(m=>m.paths[0]===path||moduleEntry(m)===path);if(mod)return moduleEntry(mod);}catch{}return p.plan.startsWith("CREDITS_")?"/credits":"/plans";};
+  const resultPath=(p:{plan:string;entitlementSnapshot?:string|null})=>{try{const path=JSON.parse(p.entitlementSnapshot||"{}").returnPath;if(["/chat","/fitness/credits","/fitness/marketplace","/video-factory","/voice-studio"].includes(path))return path;const mod=GROWTH_MODULES.find(m=>m.paths[0]===path||moduleEntry(m)===path);if(mod)return moduleEntry(mod);}catch{}return p.plan.startsWith("CREDITS_")?"/credits":"/plans";};
 
+  function resultUrl(p:{plan:string;entitlementSnapshot?:string|null}, status:string, ref?:string){
+    const dedicated = ["VF_AUTO_10","VF_ECONOMY_10","GAMING_SHORTS_3"].includes(p.plan);
+    const url = new URL(dedicated ? "/video-factory" : resultPath(p),appUrl);
+    url.searchParams.set("payment",status);
+    if(dedicated)url.searchParams.set("plan",p.plan);
+    if(p.plan==="GAMING_SHORTS_3")url.searchParams.set("service","gaming");
+    if(ref)url.searchParams.set("ref",ref);
+    return url.toString();
+  }
   // Credit top-ups redirect back to /credits instead of /plans -- resolved
   // up front from paymentId (works even for the early failure paths, before
   // the row's own `plan` field has been loaded below).
   const failureRedirect = async () => {
     const p = paymentId ? await findPaymentById(paymentId).catch(() => null) : null;
-    return `${appUrl}${p?resultPath(p):"/plans"}?payment=failed`;
+    return p?resultUrl(p,"failed"):`${appUrl}/plans?payment=failed`;
   };
 
   if (status !== "OK" || !authority || !paymentId) {
@@ -43,12 +53,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(await failureRedirect());
   }
 
-  if(payment.status==="SUCCESS")return NextResponse.redirect(`${appUrl}${resultPath(payment)}?payment=success`);
+  if(payment.status==="SUCCESS")return NextResponse.redirect(resultUrl(payment,"success"));
 
   const result = await verifyPayment({ authority, amount: payment.amount });
 
   if (!result.ok) {
-    await prisma.payment.updateMany({where:{id:paymentId,status:"PENDING",authority},data:{status:"FAILED"}});
+    const failed=await prisma.payment.updateMany({where:{id:paymentId,status:"PENDING",authority},data:{status:"FAILED"}});
+    if(failed.count)void notifyPaymentSms(paymentId);
     if(JSON.parse(payment.entitlementSnapshot||"{}").quote?.bonus)await releaseFailedPromotion(paymentId);
     return NextResponse.redirect(await failureRedirect());
   }
@@ -57,7 +68,7 @@ export async function GET(req: NextRequest) {
   if(snapshot.credits!=null){
     const applied=await settleVerifiedPayment(payment.id,authority,result.refId||"");
     if(applied&&payment.user.email)sendPaymentConfirmEmail(payment.user.email,payment.user.name||"کاربر",payment.plan,payment.amount,result.refId||"").catch(err=>logError({source:"/api/payment/verify",error:err,userId:payment.userId}));
-    return NextResponse.redirect(`${appUrl}${resultPath(payment)}?payment=success&ref=${result.refId}`);
+    return NextResponse.redirect(resultUrl(payment,"success",String(result.refId||"")));
   }
 
   // Success — activate plan. TEAM credits are pooled on a Team row, not on
@@ -71,6 +82,7 @@ export async function GET(req: NextRequest) {
     : await prisma.package.findUnique({ where: { planCode: payment.plan } })
         .then((pkg) => (pkg ? { credits: pkg.credits, days: pkg.duration, crmSeatLimit: pkg.crmSeatLimit, teamSeatLimit: pkg.teamSeatLimit } : undefined));
   await activatePlanForPayment(payment, result.refId || "", authority, planInfo);
+  void notifyPaymentSms(payment.id);
 
   // Wallet discount is debited inside activatePlanForPayment's claim
   // transaction, so a replayed callback can never deduct it twice.
@@ -97,5 +109,5 @@ export async function GET(req: NextRequest) {
     ).catch((err) => logError({ source: "/api/payment/verify (confirmation email)", error: err, level: "warn", userId: payment.userId }));
   }
 
-  return NextResponse.redirect(`${appUrl}${resultPath(payment)}?payment=success&ref=${result.refId}`);
+  return NextResponse.redirect(resultUrl(payment,"success",String(result.refId||"")));
 }

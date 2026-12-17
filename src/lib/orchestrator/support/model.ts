@@ -41,7 +41,7 @@ import { getEnabledProviders } from "@/lib/ai/router";
  * FreeLLMAPI aggregator, or genuine free tiers (Groq, Cohere) -- see
  * src/lib/ai/providers.ts.
  */
-export const FREE_PROVIDER_PRIORITY = ["free-mistral-medium-3-5", "free-mistral-small-4", "groq", "cohere"];
+export const FREE_PROVIDER_PRIORITY = ["free-ministral-14b", "free-ministral-3-8b", "cohere", "groq"];
 
 const PROVIDER_TIMEOUT_MS = 25_000;
 

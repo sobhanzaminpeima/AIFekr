@@ -50,6 +50,9 @@ export async function POST(req: NextRequest) {
       unit: unit || undefined,
       taxRate: typeof taxRate === "number" ? taxRate : 0,
       imageUrl: imageUrl || undefined,
+      // Stock itself only changes through /api/inventory/movements (opening balance, adjustments).
+      trackStock: body.trackStock === true,
+      reorderLevel: typeof body.reorderLevel === "number" && body.reorderLevel >= 0 ? body.reorderLevel : undefined,
     },
   });
   return NextResponse.json({ product });

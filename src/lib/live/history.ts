@@ -11,10 +11,14 @@ import { LiveError } from "./service";
 export const LIVE_TOOL = "live";
 const CONTEXT_MESSAGES = 30, CONTEXT_CHARS = 12000;
 
-/** The caller's live conversation, or a new one; throws when the id is someone else's. */
+/**
+ * The caller's live conversation, or a new one; throws when the id is someone else's.
+ * An ordinary chat conversation of the same user is accepted too: Live started from the chat
+ * speaks inside that conversation, so its lines appear in the chat thread like typed messages.
+ */
 export async function liveConversation(userId: string, id?: string | null) {
   if (id) {
-    const row = await prisma.conversation.findFirst({ where: { id, userId, tool: LIVE_TOOL }, select: { id: true } });
+    const row = await prisma.conversation.findFirst({ where: { id, userId, OR: [{ tool: LIVE_TOOL }, { tool: null }, { tool: { notIn: ["support"] } }] }, select: { id: true } });
     if (!row) throw new LiveError("CONVERSATION_NOT_FOUND", 404);
     return row.id;
   }

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { readGuestFields } from "@/lib/realEstate/bookingInput";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
@@ -7,6 +8,7 @@ import { resolveCrmWorkspace, hasCrmAccess, businessFilter } from "@/lib/crm/wor
 import { isModuleEnabled } from "@/lib/industry/moduleAccess";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
+import { readBookingMoney } from "@/lib/realEstate/bookingMoney";
 
 async function checkModuleAccess(userId: string, role: string, workspaceUserId: string) {
   const owner = await prisma.user.findUnique({ where: { id: workspaceUserId }, select: { industryPackId: true } });
@@ -33,7 +35,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     orderBy: { checkIn: "asc" },
   });
 
-  return NextResponse.json({ bookings, bookingLink: property.bookingLink });
+  return NextResponse.json({ bookings, bookingLink: property.bookingLink, icalUrl: property.icalUrl, icalLastSyncAt: property.icalLastSyncAt });
 }
 
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
@@ -52,6 +54,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
 
   const body = await req.json();
   const { checkIn, checkOut, guestName, contactId, notes } = body;
+  const money = readBookingMoney(body);
+  const guest = readGuestFields(body);
+  if (!guest.ok) return NextResponse.json({ error: tri(lang, "تعداد مهمان نامعتبر است", "Invalid guest count", "Ungültige Gästeanzahl") }, { status: 400 });
+  if (!money.ok) return NextResponse.json({ error: tri(lang, "مبلغ رزرو نامعتبر است", "Invalid booking amount", "Ungültiger Buchungsbetrag"), field: money.field }, { status: 400 });
 
   const checkInDate = new Date(checkIn);
   const checkOutDate = new Date(checkOut);
@@ -72,7 +78,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   const conflict = await prisma.propertyBooking.findFirst({
     where: {
       propertyId: params.id,
-      status: "confirmed",
+      status: { in: ["confirmed", "blocked"] },
       checkIn: { lt: checkOutDate },
       checkOut: { gt: checkInDate },
     },
@@ -98,8 +104,15 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
       guestName: guestName || undefined,
       contactId: contactId || undefined,
       notes: notes || undefined,
+      ...money.data,
+      ...guest.data,
     },
-  });
+  }).catch((e: unknown) => e as Error & { code?: string });
+  // The same platform confirmation code twice on one property.
+  if (booking instanceof Error) {
+    if (booking.code !== "P2002") throw booking;
+    return NextResponse.json({ error: tri(lang, "این کد رزرو پلتفرم قبلاً برای این ملک ثبت شده است", "This platform booking code is already recorded for this property", "Dieser Buchungscode ist für diese Immobilie bereits erfasst") }, { status: 409 });
+  }
 
   return NextResponse.json({ booking });
 }

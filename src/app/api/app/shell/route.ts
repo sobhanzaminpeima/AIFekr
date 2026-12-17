@@ -1,9 +1,13 @@
+import { canUseTrade } from "@/lib/trade/http/guard";
+import { tradeTier } from "@/lib/trade/plan";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerLang } from "@/lib/i18n/server";
 import { shellData, shellGate } from "@/lib/layout/platformShellData";
 import { shellCopy } from "@/lib/layout/shellCopy";
 import { sidebarAccess } from "@/lib/layout/sidebarAccess";
 import { sidebarModel } from "@/lib/layout/sidebarModel";
+import { interestOf, proTools } from "@/lib/navigation/proTools";
+import { assistantFor } from "@/lib/chat/assistants";
 import { standaloneMetadata } from "@/lib/seo/publicSeo";
 import { chatCopy } from "@/lib/chat/chatCopy";
 import { createCopy } from "@/lib/chat/createCopy";
@@ -56,7 +60,8 @@ export async function GET(req: NextRequest) {
   // Plan purchases, student and fitness accounts keep the established wizard (classic, its checkout routing).
   if (bare === "/welcome" && await usesLegacyWelcome(user, new URLSearchParams(path.split("?")[1] ?? "").has("plan")))
     return NextResponse.json({ redirect: "/welcome/setup" + (path.includes("?") ? "?" + path.split("?")[1] : "") }, noStore);
-  const chatPage = bare === "/chat" || bare.startsWith("/chat/") || ["/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate"].includes(bare);
+  const chatPage = bare === "/chat" || bare.startsWith("/chat/") || /^\/assistants\/[^/]+$/.test(bare) || ["/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate"].includes(bare);
+  const usage = await prisma.usageLog.findMany({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 30 * 86400000) } }, orderBy: { createdAt: "desc" }, take: 300, select: { type: true, metadata: true } });
   const pack = chatPage && user.industryPackId ? await prisma.industryPack.findUnique({ where: { id: user.industryPackId }, select: { slug: true } }) : null;
   return NextResponse.json({
     redirect: null,
@@ -65,9 +70,13 @@ export async function GET(req: NextRequest) {
     metadata: standaloneMetadata(lang, { robots: { index: false, follow: false } }),
     user: {
       name: user.name, plan: user.plan, planName: copy.planNames[user.plan] ?? user.plan, role: user.role, accountType: user.accountType,
-      credits: data.displayCredits, pendingPaymentCount: data.pendingPaymentCount, studentWorkspaceEnabled: data.studentWorkspaceEnabled, showFitness: data.showFitness,
+      credits: data.displayCredits, pendingPaymentCount: data.pendingPaymentCount, studentWorkspaceEnabled: data.studentWorkspaceEnabled, showFitness: data.showFitness, tradeEnabled: process.env.TRADE_MODULE_ENABLED === "1" && await canUseTrade({ userId: user.id, role: user.role }), tradeTier: tradeTier(user),
     },
     access: sidebarAccess(user),
+    // Only on /assistants/<type>: the assistant's name (its instructions stay on the server).
+    assistant: /^\/assistants\/[^/]+$/.test(bare) ? { type: bare.split("/")[2], title: assistantFor(bare.split("/")[2], lang).title } : null,
+    // Paid workspaces: open ones, and locked ones with the plan that opens them (suggestions follow the account's own usage).
+    proTools: proTools(lang, user, interestOf(usage)),
     banners: { expired: data.expired, expiresAt: data.expiresAt ?? null, trial: data.showTrialBanner && user.trialEndsAt ? { endsAt: user.trialEndsAt.toISOString(), limited: user.trialLimited } : null },
     conversations: data.conversations.map((c) => ({ ...c, updatedAt: c.updatedAt.toISOString() })),
     copy,
@@ -82,8 +91,8 @@ export async function GET(req: NextRequest) {
     accounting: accountingPage ? accountingCopy(lang) : null,
     accountingAccess: accountingWorkspace ? { allowed: hasCrmAccess(accountingWorkspace), restricted: accountingWorkspace.isAgentRestricted } : null,
     // Only on /payments: the classic payment history's wording.
-    credits: bare === "/credits" ? creditsCopy(lang) : null,
-    payments: bare === "/payments" ? paymentsCopy(lang) : null,
+    credits: bare === "/credits" || bare === "/fitness/credits" ? creditsCopy(lang) : null,
+    payments: bare === "/payments" || bare === "/fitness/payments" ? paymentsCopy(lang) : null,
     // Only on /welcome: the onboarding answers, options and suggestions, and its wording.
     welcome: bare === "/welcome" ? { ...(await onboardingView(user)), copy: onboardingCopy(lang) } : null,
     // Only on /home: the saved goals (what comes first) and the optional invitation to set them.

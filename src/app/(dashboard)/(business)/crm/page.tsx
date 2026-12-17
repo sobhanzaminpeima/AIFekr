@@ -3376,6 +3376,7 @@ function PropertiesPanel({ lang, contacts, shortTermCalendarEnabled, propertyDoc
   }, [openPropertyId, properties, onOpenPropertyHandled]);
   const [calendarPropertyId, setCalendarPropertyId] = useState<string | null>(null);
   const [docsPropertyId, setDocsPropertyId] = useState<string | null>(null);
+  const [showPortfolio, setShowPortfolio] = useState(false);
   const [search, setSearch] = useState("");
   const [listingTypeFilter, setListingTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -3653,8 +3654,14 @@ function PropertiesPanel({ lang, contacts, shortTermCalendarEnabled, propertyDoc
             <option value="">{tri(lang, "همه وضعیت‌ها", "All statuses", "Alle Status", "Tüm durumlar")}</option>
             {Object.entries(PROPERTY_STATUS_LABEL).map(([val, l]) => <option key={val} value={val}>{l[lang]}</option>)}
           </select>
+          {shortTermCalendarEnabled && properties.some((p) => p.listingType === "short_term_rent") && (
+            <button onClick={() => setShowPortfolio(true)} className="px-3 py-2 rounded-xl text-sm font-medium text-white" style={{ background: "var(--primary)" }}>
+              {tri(lang, "تقویم و حساب همه واحدها", "All units: calendar & P&L", "Alle Einheiten: Kalender & GuV", "Tüm birimler: takvim ve kâr/zarar")}
+            </button>
+          )}
         </div>
       )}
+      {showPortfolio && <StrPortfolioModal lang={lang} onClose={() => setShowPortfolio(false)} onOpenUnit={(id) => { setShowPortfolio(false); setCalendarPropertyId(id); }} />}
 
       {compareIds.length > 0 && (
         <div className="flex items-center justify-between gap-2 rounded-xl px-4 py-2.5 flex-wrap" style={{ background: "rgba(234,88,12,0.08)", border: "1px solid rgba(234,88,12,0.25)" }}>
@@ -3805,9 +3812,122 @@ function PropertiesPanel({ lang, contacts, shortTermCalendarEnabled, propertyDoc
   );
 }
 
+type StrUnit = {
+  id: string; title: string; currency: string; owner: { name: string } | null; icalConnected: boolean;
+  bookedNights: number; occupancyPercent: number; gross: number; platformFees: number; income: number; expenseTotal: number;
+  netProfit: number; feePercent: number; managementFee: number; ownerShare: number; bookingsWithoutAmount: number;
+  bookings: { id: string; checkIn: string; checkOut: string; guestName: string | null; status: string; source: string }[];
+};
+
+/** Multi-unit host view: one month grid across every short-term unit + per-unit P&L (income net of platform fee, expenses, management fee, owner share). */
+function StrPortfolioModal({ lang, onClose, onOpenUnit }: { lang: Lang; onClose: () => void; onOpenUnit: (id: string) => void }) {
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [data, setData] = useState<{ daysInMonth: number; units: StrUnit[]; totals: Record<string, number> } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setData(null); setError("");
+    fetch(`/api/crm/str-portfolio?month=${month}`).then(async (r) => { const d = await r.json(); if (!r.ok) setError(d.error || "Error"); else setData(d); }).catch(() => setError("Error"));
+  }, [month]);
+  const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
+  const shift = (delta: number) => { const [y, m] = month.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + delta, 1)); setMonth(d.toISOString().slice(0, 7)); };
+  const dayState = (u: StrUnit, day: number) => {
+    const t = Date.UTC(+month.slice(0, 4), +month.slice(5, 7) - 1, day);
+    const b = u.bookings.find((x) => new Date(x.checkIn).getTime() <= t && new Date(x.checkOut).getTime() > t);
+    return b ? (b.status === "blocked" ? "blocked" : "booked") : "free";
+  };
+  const cell = { padding: "4px 6px", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap" as const };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3" style={{ background: "rgba(0,0,0,0.6)" }}>
+      <div className="w-full max-w-6xl rounded-2xl p-4 space-y-3 max-h-[92vh] overflow-y-auto" style={{ background: "var(--surface-1)", border: "1px solid var(--border)" }}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>{tri(lang, "همه واحدهای اجاره کوتاه‌مدت", "All short-term units", "Alle Kurzzeiteinheiten", "Tüm kısa dönem birimler")}</h3>
+          <div className="flex items-center gap-2 text-xs">
+            <button onClick={() => shift(-1)} className="px-2 py-1 rounded" style={{ background: "var(--surface-2)" }}>‹</button>
+            <span dir="ltr" style={{ color: "var(--text-primary)" }}>{month}</span>
+            <button onClick={() => shift(1)} className="px-2 py-1 rounded" style={{ background: "var(--surface-2)" }}>›</button>
+            <button onClick={onClose}><X className="w-5 h-5" style={{ color: "var(--text-muted)" }} /></button>
+          </div>
+        </div>
+        {error && <p className="text-xs" style={{ color: "#ef4444" }}>{error}</p>}
+        {!data && !error && <Loader2 className="w-5 h-5 animate-spin mx-auto" style={{ color: "var(--primary)" }} />}
+        {data && (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+              {([
+                [tri(lang, "اشغال", "Occupancy", "Belegung", "Doluluk"), `${data.totals.occupancyPercent}%`],
+                [tri(lang, "درآمد خالص رزروها", "Booking income (net of fees)", "Buchungserlöse netto", "Net rezervasyon geliri"), fmt(data.totals.income)],
+                [tri(lang, "هزینه‌ها", "Expenses", "Ausgaben", "Giderler"), fmt(data.totals.expenses)],
+                [tri(lang, "سهم شما (کارمزد مدیریت)", "Your management fee", "Ihre Verwaltungsgebühr", "Yönetim ücretiniz"), fmt(data.totals.managementFee)],
+                [tri(lang, "سهم مالکان", "Owners' share", "Anteil der Eigentümer", "Mal sahiplerinin payı"), fmt(data.totals.ownerShare)],
+              ] as const).map(([k, v]) => (
+                <div key={k} className="rounded-xl p-2" style={{ background: "var(--surface-2)" }}>
+                  <div style={{ color: "var(--text-muted)" }}>{k}</div>
+                  <div className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>{v}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="text-[10px]" style={{ borderCollapse: "collapse" }} dir="ltr">
+                <thead><tr><th style={cell}></th>{Array.from({ length: data.daysInMonth }, (_, i) => <th key={i} style={{ ...cell, color: "var(--text-muted)" }}>{i + 1}</th>)}</tr></thead>
+                <tbody>
+                  {data.units.map((u) => (
+                    <tr key={u.id}>
+                      <td style={cell}><button onClick={() => onOpenUnit(u.id)} className="text-xs underline" style={{ color: "var(--text-primary)" }}>{u.title}</button></td>
+                      {Array.from({ length: data.daysInMonth }, (_, i) => {
+                        const st = dayState(u, i + 1);
+                        return <td key={i} onClick={() => onOpenUnit(u.id)} style={{ ...cell, cursor: "pointer", minWidth: 18, background: st === "booked" ? "var(--primary)" : st === "blocked" ? "#9ca3af" : "transparent" }} />;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="text-[10px] mt-1" style={{ color: "var(--text-muted)" }}>{tri(lang, "رنگی = رزرو شده، خاکستری = بسته، خالی = آزاد. روی هر ردیف بزنید تا رزرو ثبت کنید.", "Colored = booked, grey = blocked, empty = free. Click a row to add a booking.", "Farbig = gebucht, grau = gesperrt, leer = frei.", "Renkli = dolu, gri = kapalı, boş = müsait.")}</p>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs" style={{ borderCollapse: "collapse", color: "var(--text-primary)" }}>
+                <thead style={{ color: "var(--text-muted)" }}>
+                  <tr>
+                    {[tri(lang, "واحد", "Unit", "Einheit", "Birim"), tri(lang, "مالک", "Owner", "Eigentümer", "Sahip"), tri(lang, "شب", "Nights", "Nächte", "Gece"), tri(lang, "درآمد ناخالص", "Gross", "Brutto", "Brüt"), tri(lang, "کارمزد پلتفرم", "Platform fee", "Plattformgebühr", "Platform ücreti"), tri(lang, "هزینه‌ها", "Expenses", "Ausgaben", "Giderler"), tri(lang, "سود خالص", "Net profit", "Nettogewinn", "Net kâr"), tri(lang, "کارمزد شما", "Your fee", "Ihre Gebühr", "Ücretiniz"), tri(lang, "سهم مالک", "Owner share", "Eigentümeranteil", "Sahip payı")].map((h) => <th key={h} style={{ ...cell, textAlign: "start" }}>{h}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.units.map((u) => (
+                    <tr key={u.id}>
+                      <td style={cell}>{u.title}{!u.icalConnected ? " ⚠︎" : ""}</td>
+                      <td style={cell}>{u.owner?.name || "—"}</td>
+                      <td style={cell}>{u.bookedNights} ({u.occupancyPercent}%)</td>
+                      <td style={cell}>{fmt(u.gross)}{u.bookingsWithoutAmount ? ` *` : ""}</td>
+                      <td style={cell}>{fmt(u.platformFees)}</td>
+                      <td style={cell}>{fmt(u.expenseTotal)}</td>
+                      <td style={cell}>{fmt(u.netProfit)}</td>
+                      <td style={cell}>{fmt(u.managementFee)} ({u.feePercent}%)</td>
+                      <td style={cell}>{fmt(u.ownerShare)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="text-[10px] mt-1" style={{ color: "var(--text-muted)" }}>{tri(lang, "* مبلغ بعضی رزروها وارد نشده و از قیمت شبانه برآورد شده. ⚠︎ = تقویم ایربی‌ان‌بی وصل نیست. هزینه‌ها (شارژ، برق، اینترنت، نظافت…) را در حسابداری → هزینه‌ها با انتخاب ملک ثبت کنید.", "* Some bookings have no amount and were estimated from the nightly price. ⚠︎ = Airbnb calendar not connected. Record expenses (service charge, power, internet, cleaning…) under Accounting → Expenses with the property selected.", "* Einige Buchungen ohne Betrag wurden geschätzt.", "* Bazı rezervasyonlar tahmin edildi.")}</p>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Section 1, item 6 — Short-term rental occupancy calendar. Mandatory (not an optional add-on) for any property with listingType "short_term_rent" — the calendar icon always appears on that row's property whenever crm.shortTermCalendar is enabled, never behind a further per-property opt-in. Surfaces Property.bookingLink alongside the in-app calendar since (per researched Airbnb/Booking.com API limits) no live two-way sync exists — bookingLink stays a manual cross-check, not an automated source. */
 function OccupancyCalendarModal({ lang, propertyId, contacts, onClose }: { lang: Lang; propertyId: string; contacts: Contact[]; onClose: () => void }) {
-  const [bookings, setBookings] = useState<{ id: string; checkIn: string; checkOut: string; guestName: string | null; status: string; contact: { id: string; name: string } | null }[]>([]);
+  const [bookings, setBookings] = useState<{ id: string; checkIn: string; checkOut: string; guestName: string | null; guestPhone: string | null; status: string; source: string; grossAmount: number | null; platformFee: number | null; contact: { id: string; name: string } | null }[]>([]);
+  const [grossAmount, setGrossAmount] = useState("");
+  const [platformFee, setPlatformFee] = useState("");
+  const [cleaningFee, setCleaningFee] = useState("");
+  const [guestPhone, setGuestPhone] = useState("");
+  const [guestCount, setGuestCount] = useState("");
+  const [icalUrl, setIcalUrl] = useState("");
+  const [icalSaved, setIcalSaved] = useState(false);
+  const [syncMsg, setSyncMsg] = useState("");
   const [bookingLink, setBookingLink] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -3822,6 +3942,8 @@ function OccupancyCalendarModal({ lang, propertyId, contacts, onClose }: { lang:
     const data = await res.json();
     setBookings(data.bookings || []);
     setBookingLink(data.bookingLink || null);
+    setIcalUrl(data.icalUrl || "");
+    setIcalSaved(!!data.icalUrl);
     setLoading(false);
   }, [propertyId]);
 
@@ -3834,17 +3956,40 @@ function OccupancyCalendarModal({ lang, propertyId, contacts, onClose }: { lang:
     try {
       const res = await fetch(`/api/crm/properties/${propertyId}/bookings`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checkIn, checkOut, guestName: guestName.trim() || undefined, contactId: contactId || undefined }),
+        body: JSON.stringify({ checkIn, checkOut, guestName: guestName.trim() || undefined, contactId: contactId || undefined, grossAmount, platformFee, cleaningFee, guestPhone, guestCount }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      setCheckIn(""); setCheckOut(""); setGuestName(""); setContactId("");
+      setCheckIn(""); setCheckOut(""); setGuestName(""); setContactId(""); setGrossAmount(""); setPlatformFee(""); setCleaningFee(""); setGuestPhone(""); setGuestCount("");
       load();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : tri(lang, "خطا در ثبت رزرو", "Failed to save booking", "Fehler beim Speichern der Buchung", "Rezervasyon kaydedilemedi"));
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveIcalAndSync() {
+    setSyncMsg("");
+    const save = await fetch(`/api/crm/properties/${propertyId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ icalUrl: icalUrl.trim() }) });
+    if (!save.ok) { setSyncMsg(tri(lang, "ذخیره لینک ناموفق بود", "Couldn't save the link", "Link konnte nicht gespeichert werden", "Bağlantı kaydedilemedi")); return; }
+    if (!icalUrl.trim()) { setIcalSaved(false); return; }
+    setIcalSaved(true);
+    const res = await fetch(`/api/crm/properties/${propertyId}/ical-sync`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) { setSyncMsg(data.error || "Error"); return; }
+    setSyncMsg(tri(lang, `${data.created} رزرو جدید، ${data.updated} به‌روزرسانی، ${data.cancelled} لغو${data.skippedConflicts ? `، ${data.skippedConflicts} تداخل با رزرو دستی` : ""}`, `${data.created} new, ${data.updated} updated, ${data.cancelled} cancelled${data.skippedConflicts ? `, ${data.skippedConflicts} overlap manual bookings` : ""}`, `${data.created} neu, ${data.updated} aktualisiert, ${data.cancelled} storniert`, `${data.created} yeni, ${data.updated} güncellendi, ${data.cancelled} iptal`));
+    load();
+  }
+
+  async function setAmount(id: string, currentTotal: number | null, currentFee: number | null) {
+    const total = window.prompt(tri(lang, "مبلغ اقامت (بدون نظافت):", "Stay amount (excl. cleaning):", "Übernachtungsbetrag:", "Konaklama tutarı:"), currentTotal != null ? String(currentTotal) : "");
+    if (total === null) return;
+    const fee = window.prompt(tri(lang, "کارمزد ایربی‌ان‌بی (اگر ندارد خالی بگذارید):", "Platform fee (blank if none):", "Plattformgebühr:", "Platform ücreti:"), currentFee != null ? String(currentFee) : "");
+    if (fee === null) return;
+    const res = await fetch(`/api/crm/bookings/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ grossAmount: total.replace(/,/g, ""), platformFee: fee.replace(/,/g, "") }) });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d.error || "Error"); }
+    load();
   }
 
   async function cancelBooking(id: string) {
@@ -3868,6 +4013,17 @@ function OccupancyCalendarModal({ lang, propertyId, contacts, onClose }: { lang:
         )}
 
         <div className="rounded-xl p-3 space-y-2" style={{ background: "var(--surface-2)" }}>
+          <label className="block text-[10px]" style={{ color: "var(--text-muted)" }}>{tri(lang, "لینک تقویم iCal ایربی‌ان‌بی (Listing → Availability → Connect calendars → Export)", "Airbnb iCal export link (Listing → Availability → Connect calendars → Export)", "Airbnb-iCal-Exportlink", "Airbnb iCal dışa aktarma bağlantısı")}</label>
+          <div className="flex gap-2">
+            <input dir="ltr" value={icalUrl} onChange={(e) => { setIcalUrl(e.target.value); setIcalSaved(false); }} placeholder="https://www.airbnb.com/calendar/ical/....ics?s=..." className="w-full px-2 py-1.5 rounded-lg text-xs outline-none" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", color: "var(--text-primary)" }} />
+            <button onClick={saveIcalAndSync} className="px-3 rounded-lg text-xs font-medium text-white whitespace-nowrap" style={{ background: "var(--primary)" }}>
+              {icalSaved ? tri(lang, "همگام‌سازی", "Sync now", "Synchronisieren", "Senkronize et") : tri(lang, "ذخیره و همگام‌سازی", "Save & sync", "Speichern & synchronisieren", "Kaydet ve senkronize et")}
+            </button>
+          </div>
+          {syncMsg && <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>{syncMsg}</p>}
+        </div>
+
+        <div className="rounded-xl p-3 space-y-2" style={{ background: "var(--surface-2)" }}>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-[10px] mb-1" style={{ color: "var(--text-muted)" }}>{tri(lang, "ورود", "Check-in", "Anreise", "Giriş")}</label>
@@ -3887,6 +4043,13 @@ function OccupancyCalendarModal({ lang, propertyId, contacts, onClose }: { lang:
             <option value="">{tri(lang, "بدون لینک به مخاطب", "No linked contact", "Kein verknüpfter Kontakt", "Bağlı kişi yok")}</option>
             {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+          <div className="grid grid-cols-2 gap-2">
+            <input inputMode="decimal" value={grossAmount} onChange={(e) => setGrossAmount(e.target.value)} placeholder={tri(lang, "مبلغ اقامت (بدون نظافت)", "Stay amount (excl. cleaning)", "Übernachtungsbetrag", "Konaklama tutarı")} className="w-full px-2 py-1.5 rounded-lg text-xs outline-none" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", color: "var(--text-primary)" }} />
+            <input inputMode="decimal" value={platformFee} onChange={(e) => setPlatformFee(e.target.value)} placeholder={tri(lang, "کارمزد ایربی‌ان‌بی", "Platform fee", "Plattformgebühr", "Platform ücreti")} className="w-full px-2 py-1.5 rounded-lg text-xs outline-none" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", color: "var(--text-primary)" }} />
+            <input inputMode="decimal" value={cleaningFee} onChange={(e) => setCleaningFee(e.target.value)} placeholder={tri(lang, "هزینه نظافت از مهمان", "Cleaning fee from guest", "Reinigungsgebühr", "Temizlik ücreti")} className="w-full px-2 py-1.5 rounded-lg text-xs outline-none" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", color: "var(--text-primary)" }} />
+            <input inputMode="numeric" value={guestCount} onChange={(e) => setGuestCount(e.target.value)} placeholder={tri(lang, "تعداد مهمان", "Guests", "Gäste", "Misafir sayısı")} className="w-full px-2 py-1.5 rounded-lg text-xs outline-none" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", color: "var(--text-primary)" }} />
+          </div>
+          <input type="tel" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} placeholder={tri(lang, "تلفن مهمان", "Guest phone", "Telefon des Gastes", "Misafir telefonu")} className="w-full px-2 py-1.5 rounded-lg text-xs outline-none" style={{ background: "var(--surface-1)", border: "1px solid var(--border)", color: "var(--text-primary)" }} />
           {error && <p className="text-[11px]" style={{ color: "#ef4444" }}>{error}</p>}
           <button onClick={addBooking} disabled={saving} className="w-full py-1.5 rounded-lg text-xs font-medium text-white disabled:opacity-50" style={{ background: "var(--primary)" }}>
             {saving ? "..." : tri(lang, "ثبت رزرو", "Add booking", "Buchung hinzufügen", "Rezervasyon ekle")}
@@ -3895,18 +4058,28 @@ function OccupancyCalendarModal({ lang, propertyId, contacts, onClose }: { lang:
 
         {loading ? (
           <Loader2 className="w-5 h-5 animate-spin mx-auto" style={{ color: "var(--primary)" }} />
-        ) : bookings.filter((b) => b.status === "confirmed").length === 0 ? (
+        ) : bookings.filter((b) => b.status === "confirmed" || b.status === "blocked").length === 0 ? (
           <p className="text-xs text-center py-4" style={{ color: "var(--text-muted)" }}>{tri(lang, "هنوز رزروی ثبت نشده است", "No bookings yet", "Noch keine Buchungen", "Henüz rezervasyon yok")}</p>
         ) : (
           <div className="space-y-1.5">
-            {bookings.filter((b) => b.status === "confirmed").map((b) => (
+            {bookings.filter((b) => b.status === "confirmed" || b.status === "blocked").map((b) => (
               <div key={b.id} className="flex items-center justify-between px-3 py-2 rounded-lg text-xs" style={{ background: "var(--surface-2)" }}>
                 <span style={{ color: "var(--text-primary)" }}>
                   {b.checkIn.slice(0, 10)} → {b.checkOut.slice(0, 10)}{b.guestName ? ` · ${b.guestName}` : b.contact ? ` · ${b.contact.name}` : ""}
+                  {b.guestPhone ? ` · ${b.guestPhone}` : ""}
+                  {b.grossAmount != null ? ` · ${b.grossAmount.toLocaleString("en-US")}${b.platformFee ? ` (−${b.platformFee.toLocaleString("en-US")})` : ""}` : ""}
+                  {b.source !== "manual" ? " · Airbnb" : ""}
                 </span>
-                <button onClick={() => cancelBooking(b.id)} className="text-[11px]" style={{ color: "#ef4444" }}>
-                  {tri(lang, "لغو", "Cancel", "Stornieren", "İptal")}
-                </button>
+                <span className="flex gap-2">
+                  {b.status === "confirmed" && (
+                    <button onClick={() => setAmount(b.id, b.grossAmount, b.platformFee)} className="text-[11px]" style={{ color: "var(--primary)" }}>
+                      {tri(lang, "مبلغ", "Amount", "Betrag", "Tutar")}
+                    </button>
+                  )}
+                  <button onClick={() => cancelBooking(b.id)} className="text-[11px]" style={{ color: "#ef4444" }}>
+                    {tri(lang, "لغو", "Cancel", "Stornieren", "İptal")}
+                  </button>
+                </span>
               </div>
             ))}
           </div>

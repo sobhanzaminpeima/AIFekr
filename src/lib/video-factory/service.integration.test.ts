@@ -14,17 +14,19 @@ vi.mock("./assets",async original=>({...await original<typeof import("./assets")
 vi.mock("./quality",async original=>({...await original<typeof import("./quality")>(),inspectRenderedShot:vi.fn(async()=>({status:"PASSED",findings:[]}))}));
 vi.mock("./providers", () => ({ generateSceneMotion:vi.fn(async(_id,chapter)=>({chapter,usage:{inputTokens:10,outputTokens:5},model:"test-motion"})), prepareCreativeRoles:vi.fn(async()=>"TEST ONLY"), approvedProvider: vi.fn(async () => ({ id: "test-only", model: "test-only" })),generateIdeas:vi.fn(async()=>({value:{titles:["TEST A","TEST B"],hooks:["TEST A","TEST B"],outline:["Synthetic outline"],audienceStrategy:"Test only",evidence:[],uncertainties:["Synthetic test"]},provider:"test-only",model:"test-only",usage:null})), generateChapter: vi.fn(async () => ({ chapter: { title: "Synthetic chapter", continuity: "test-only", shots: [{ id: "s1", title: "Synthetic shot", narration: "روایت", visualPrompt: "TEST ONLY" }] }, provider: "test-only", model: "test-only", usage: null })) }));
 import { prisma } from "@/lib/db/prisma";
-import { createProject, getProject, startProject, controlJob, settleJob, editManifest } from "./service";
+import { estimateProject, createProject, deleteProject, getProject, startProject, controlJob, settleJob, editManifest } from "./service";
 import { savePolicy } from "./config";
+import { manualEntitlement, economyQuote, placeOrder, setDiscount, updateEconomyOrder } from "./economyOrders";
+import { deliverOrder, downloadDelivery } from "./economyDelivery";
 import { processFactoryTick, sweepJobs } from "./worker";
 import { generateChapter,generateSceneMotion } from "./providers";
-import { configurationSchema } from "./domain";
+import { chapterSchema, configurationSchema } from "./domain";
 import { POST as projectAction, GET as projectDetail } from "@/app/api/video-factory/projects/[id]/route";
 import { GET as adminGet } from "@/app/api/admin/video-factory/route";
 import { NextRequest } from "next/server";
 import { signToken } from "@/lib/auth/jwt";
 import {saveMediaProvider,getMediaProvider} from "./registry";
-import {saveResource,rollbackResource} from "./resources";
+import {saveResource,rollbackResource,agentSettings} from "./resources";
 import {acceptFactoryWebhook} from "./webhooks";
 import {createHmac} from "node:crypto";
 import {quote,manifestSchema} from "./domain";
@@ -36,6 +38,11 @@ import {POST as adminEconomics} from "@/app/api/admin/video-factory/economics/ro
 import {saveAsset} from "./assets";
 import {createVoiceConsent,revokeVoiceConsent,requireVoiceConsent} from "./voiceConsent";
 import {renderShot} from "./render";
+import {produceMedia} from "./mediaWorker";
+import {storagePath} from "./assets";
+import {unlink} from "node:fs/promises";
+import {claimFlowTask,startFlowTask,completeFlowTask} from "./flowBridge";
+import {POST as flowWorkerRoute} from "@/app/api/video-factory/flow-worker/route";
 
 describe("Video Factory isolated durable workflow", () => {
   let userId: string, otherId: string;
@@ -45,6 +52,10 @@ describe("Video Factory isolated durable workflow", () => {
     mkdirSync(path.join(process.cwd(), "tmp"), { recursive: true });
     const sql = execFileSync(process.execPath, [path.join(process.cwd(), "node_modules/prisma/build/index.js"), "migrate", "diff", "--from-empty", "--to-schema-datamodel", "prisma/schema.prisma", "--script"], { env: process.env, stdio: "pipe", timeout: 60000 }).toString();
     const database = new Database(process.env.DATABASE_URL!.slice(5)); database.exec(sql);
+    database.exec('DROP TABLE "EconomyVideoOrder"');
+    database.exec(readFileSync("prisma/migrations/20261118090000_economy_video_order/migration.sql", "utf8"));
+    database.exec(readFileSync("prisma/migrations/20261118130000_economy_order_notifications/migration.sql", "utf8"));
+    database.exec(readFileSync("prisma/migrations/20261119020000_economy_paid_order/migration.sql", "utf8"));
     // Exercise the actual additive migration, not just the current ORM schema.
     for (const table of ["VideoFactoryAsset","VideoFactoryStorageQuota","VideoFactoryProvider","VideoFactoryResource","VideoFactoryConfigVersion","VideoFactoryApproval","VideoFactoryQualityReport","VideoFactoryPublishJob","VideoFactoryChannel","VideoFactoryWebhookEvent","VideoFactoryArtifact", "VideoFactoryStep", "VideoFactoryJob", "VideoFactoryVersion", "VideoFactoryProject"]) database.exec(`DROP TABLE "${table}"`);
     database.exec(readFileSync("prisma/migrations/20261016090000_video_factory/migration.sql", "utf8"));
@@ -54,9 +65,61 @@ describe("Video Factory isolated durable workflow", () => {
     await savePolicy(userId, { enabled: true, longFormEnabled: true, approvedModelId: "test-only", creditsPerChapter: 3, creditsPerRenderMinute: 2 });
     await prisma.siteSetting.upsert({where:{key:"planLimits"},create:{key:"planLimits",value:JSON.stringify({PRO:{monthlyVideos:-1}})},update:{value:JSON.stringify({PRO:{monthlyVideos:-1}})}});
   }, 90000);
+  it("charges an economy order once, rejects stale prices and restricts delivered files to the buyer", async () => {
+    const buyer = await prisma.user.create({data:{email:`economy-${Date.now()}@test.invalid`,plan:"PRO",credits:1000,mediaCredits:1000}});
+    await savePolicy(userId,{enabled:true,longFormEnabled:true,approvedModelId:"test-only",creditsPerChapter:3,creditsPerRenderMinute:2,
+      creditsPerImage:2,presets:{SMART:{imagePercent:100,videoPercent:0}}});
+    const initial = (await economyQuote(buyer.id))!;
+    await setDiscount(userId,{discountPercent:50});
+    const input = {topic:"Solar energy",channel:"@education",expectedCredits:initial.credits,idempotencyKey:"economy-order-test"};
+    await expect(placeOrder(buyer.id,input)).rejects.toThrow("COST_CHANGED");
+    input.expectedCredits = (await economyQuote(buyer.id))!.credits;
+    const admin = await prisma.user.create({data:{email:"economy-admin@test.invalid",role:"ADMIN"}});
+    const order = await placeOrder(buyer.id,input);
+    expect((await placeOrder(buyer.id,input)).id).toBe(order.id);
+    expect(await prisma.notification.count({where:{userId:admin.id,type:"economy_order_new",emailPending:true}})).toBe(1);
+    expect(await prisma.usageLog.count({where:{requestId:order.id}})).toBe(1);
+    expect((await prisma.user.findUniqueOrThrow({where:{id:buyer.id}})).credits).toBe(1000-input.expectedCredits);
+    await expect(downloadDelivery(buyer.id,order.id,"video")).rejects.toThrow("FILE_NOT_FOUND");
+    const form = new FormData();
+    for (const [key,value] of Object.entries({orderId:order.id,title:"Solar film",description:"A short film",tags:'["solar"]'})) form.append(key,value);
+    form.append("video",new Blob([new Uint8Array([0,0,0,16,102,116,121,112,105,115,111,109])]),"film.mp4");
+    const png = await (await import("sharp")).default({create:{width:1,height:1,channels:3,background:"#fff"}}).png().toBuffer();
+    form.append("thumbnail",new Blob([new Uint8Array(png)]),"thumb.png");
+    await expect(deliverOrder(admin.id,new NextRequest("http://localhost",{method:"POST",body:form}))).rejects.toThrow("ORDER_APPROVAL_REQUIRED");
+    await expect(updateEconomyOrder(admin.id,{orderId:order.id,action:"NOTIFY_DELIVERY"})).rejects.toThrow("ORDER_NOT_DELIVERED");
+    for(let i=0;i<2;i++) await updateEconomyOrder(admin.id,{orderId:order.id,action:"APPROVE"});
+    expect(await prisma.notification.count({where:{userId:buyer.id,type:"economy_order_approved",emailPending:true}})).toBe(1);
+    const uploaded = await deliverOrder(userId,new NextRequest("http://localhost",{method:"POST",body:form}));
+    expect(uploaded.tags).toEqual(["solar"]);
+    expect(uploaded.deliveryNotificationQueuedAt).toBeNull();
+    for(let i=0;i<2;i++) await updateEconomyOrder(admin.id,{orderId:order.id,action:"NOTIFY_DELIVERY"});
+    expect(await prisma.notification.count({where:{userId:buyer.id,type:"economy_order_ready",link:"/settings?tab=economy",emailPending:true}})).toBe(1);
+    await expect(downloadDelivery(otherId,order.id,"video")).rejects.toThrow("FILE_NOT_FOUND");
+    expect((await (await downloadDelivery(buyer.id,order.id,"video")).arrayBuffer()).byteLength).toBe(12);
+    const preview = await downloadDelivery(buyer.id,order.id,"video",new NextRequest("http://localhost?preview=1",{headers:{range:"bytes=4-7"}}));
+    expect(preview.status).toBe(206);
+    expect(preview.headers.get("content-disposition")).toContain("inline");
+    expect(await preview.text()).toBe("ftyp");
+  });
   beforeEach(async() => { vi.clearAllMocks();vi.unstubAllGlobals();await savePolicy(userId,{enabled:true,longFormEnabled:true,approvedModelId:"test-only",creditsPerChapter:3,creditsPerRenderMinute:2}); });
   afterAll(async () => { await prisma.$disconnect(); const file = process.env.DATABASE_URL!.slice(5); rmSync(file, { force: true }); rmSync(file + "-journal", { force: true });const storage=path.resolve(process.env.VIDEO_FACTORY_STORAGE_DIR!);if(!storage.startsWith(path.resolve("tmp")+path.sep))throw Error("Unexpected test storage path");rmSync(storage,{recursive:true,force:true}); });
   const project = () => createProject(userId, { title: "Test-only film", brief: "Synthetic brief for isolated tests", configuration: config });
+  it("runs an agent pinned to a switched-off model on the shared approved model instead of failing",async()=>{
+    await prisma.videoFactoryResource.upsert({where:{id:"agent_continuity"},create:{id:"agent_continuity",kind:"AGENT",name:"QA continuity",enabled:true,configuration:JSON.stringify({role:"continuity",systemPrompt:"Keep characters and places consistent across chapters.",modelId:"vf-switched-off-model",allowedTools:["qc"],maxSteps:50,budgetCap:1000,timeoutSeconds:60,maxRetries:1})},update:{configuration:JSON.stringify({role:"continuity",systemPrompt:"Keep characters and places consistent across chapters.",modelId:"vf-switched-off-model",allowedTools:["qc"],maxSteps:50,budgetCap:1000,timeoutSeconds:60,maxRetries:1}),enabled:true}});
+    const settings=await agentSettings("continuity");
+    expect(settings?.modelId).toBe("");
+    expect(settings?.systemPrompt).toContain("consistent");
+    await prisma.videoFactoryResource.delete({where:{id:"agent_continuity"}});
+  });
+  it("deletes an idle project for its owner only, hides it and audits the deletion",async()=>{
+    const p=await project();
+    await expect(deleteProject(otherId,p.id)).rejects.toThrow("PROJECT_NOT_FOUND");
+    expect(await deleteProject(userId,p.id)).toMatchObject({deleted:true});
+    await expect(getProject(userId,p.id)).rejects.toThrow("PROJECT_NOT_FOUND");
+    await expect(deleteProject(userId,p.id)).rejects.toThrow("PROJECT_NOT_FOUND");
+    expect(await prisma.auditLog.count({where:{action:"video_factory.project_deleted",targetId:p.id}})).toBe(1);
+  });
   it("checkpoints Gemini scene planning and refunds a failed animation pass",async()=>{
     const policy=await savePolicy(userId,{enabled:true,longFormEnabled:true,approvedModelId:"test-only",creditsPerChapter:3,creditsPerRenderMinute:2,commercial:{motionModel:"test-only"}});
     const c=configurationSchema.parse({...config,mode:"AUTOPILOT"});
@@ -71,6 +134,38 @@ describe("Video Factory isolated durable workflow", () => {
     const failed=await startProject(userId,p2.id,"gemini-motion-failure",credits);await processFactoryTick();
     expect((await prisma.videoFactoryJob.findUniqueOrThrow({where:{id:failed.id}})).status).toBe("FAILED");
     expect((await prisma.user.findUniqueOrThrow({where:{id:userId}})).credits).toBe(before);
+  });
+  it("redeems a dedicated manual film once without consuming credits or automatic quota",async()=>{
+    const buyer=await prisma.user.create({data:{email:"manualfilm@test.invalid",credits:0}});
+    const limits={videoCount:1,videoSeconds:600,videoMaxSeconds:600,manualDelivery:1};
+    const payment=await prisma.payment.create({data:{userId:buyer.id,plan:"VF_ECONOMY_10",status:"PENDING",amount:9990000,
+      entitlementSnapshot:JSON.stringify({category:"VIDEO_FACTORY",days:30,entitlements:{limits}})}});
+    expect(await manualEntitlement(buyer.id)).toBeNull();
+    await prisma.payment.update({where:{id:payment.id},data:{status:"SUCCESS"}});
+    const input={paymentId:payment.id,topic:"Test manual film",channel:"Test channel",idempotencyKey:"testmanualorder"};
+    await expect(placeOrder(userId,input)).rejects.toThrow("MANUAL_PACKAGE");
+    const order=await placeOrder(buyer.id,input);
+    expect(order).toMatchObject({credits:0,durationSeconds:600,paymentId:payment.id});
+    expect((await placeOrder(buyer.id,input)).id).toBe(order.id);
+    await expect(placeOrder(buyer.id,{...input,idempotencyKey:"testmanualagain"})).rejects.toThrow("MANUAL_PACKAGE");
+    expect(await manualEntitlement(buyer.id)).toBeNull();
+    const {claimPackage}=await import("./packages");
+    await expect(claimPackage(prisma,buyer.id,600)).rejects.toThrow("VIDEO_PACKAGE_REQUIRED");
+  });
+
+  it("reserves a dedicated automatic ten-minute purchase with an empty wallet",async()=>{
+    const buyer=await prisma.user.create({data:{email:"automaticfilm@test.invalid",plan:"PRO",credits:0}});
+    const payment=await prisma.payment.create({data:{userId:buyer.id,plan:"VF_AUTO_10",status:"SUCCESS",amount:12490000,
+      entitlementSnapshot:JSON.stringify({category:"VIDEO_FACTORY",days:30,entitlements:{limits:{videoCount:1,videoSeconds:600,videoMaxSeconds:600}}})}});
+    const project=await createProject(buyer.id,{title:"Automatic film",brief:"Synthetic prepaid production",configuration:{...config,durationSeconds:600,budgetCap:100000}});
+    const estimate=await estimateProject(buyer.id,project.id);
+    expect(estimate.prepaidFilm).toBe(true);
+    const started=await startProject(buyer.id,project.id,"paid-automatic-film",estimate.credits);
+    const job=await prisma.videoFactoryJob.findUniqueOrThrow({where:{id:started.id}});
+    expect(JSON.parse(job.policy).packageUsage.paymentId).toBe(payment.id);
+    expect((await prisma.usageLog.findUniqueOrThrow({where:{id:job.usageLogId}})).credits).toBe(0);
+    await controlJob(buyer.id,project.id,"cancel");
+    expect((await prisma.user.findUniqueOrThrow({where:{id:buyer.id}})).credits).toBe(0);
   });
   it("enforces paid package count and restores quota and credits exactly once on failure",async()=>{
     await savePolicy(userId,{enabled:true,longFormEnabled:true,packageRequired:true,approvedModelId:"test-only",creditsPerChapter:3,creditsPerRenderMinute:2});
@@ -200,6 +295,104 @@ describe("Video Factory isolated durable workflow", () => {
     const job=await startProject(userId,p.id,"multimedia-two-gates",estimate.credits);await processFactoryTick();expect((await getProject(userId,p.id)).jobs[0].stage).toBe("SCRIPT_REVIEW");await controlJob(userId,p.id,"approve");expect((await getProject(userId,p.id)).jobs[0].stage).toBe("STORYBOARD_REVIEW");await controlJob(userId,p.id,"approve");
     for(let i=0;i<4;i++)await processFactoryTick();
     const done=await prisma.videoFactoryJob.findUniqueOrThrow({where:{id:job.id}});expect(done.status).toBe("DELIVERED");expect(done.spentCredits).toBe(estimate.credits);expect(request).toHaveBeenCalledTimes(2);expect((await prisma.user.findUniqueOrThrow({where:{id:userId}})).credits).toBe(balance-estimate.credits);expect(await prisma.videoFactoryApproval.count({where:{jobId:job.id}})).toBe(2);
+  });
+  it("continues an interrupted eight-image project with only two new provider calls",async()=>{
+    const providerId="test-interrupted-image";
+    await saveMediaProvider(userId,{id:providerId,name:"TEST ONLY interrupted images",kind:"IMAGE",adapter:"OPENAI_IMAGE",model:"test-model",enabled:true,secret:"test-only-key",settings:{commercialApproved:true,safetyReviewed:true},pricing:{unitUsd:null,unit:"image",verifiedAt:null}});
+    const policy=await savePolicy(userId,{enabled:true,approvedModelId:"test-only",creditsPerChapter:3,creditsPerRenderMinute:2,providers:{image:providerId},creditsPerImage:2,presets:{SMART:{imagePercent:100,videoPercent:0}}});
+    const configuration=configurationSchema.parse({...config,mode:"AUTOPILOT",mediaMode:"MULTIMEDIA",shotsPerChapter:8,narration:false});
+    const p=await createProject(userId,{title:"Interrupted production",brief:"Eight distinct shots for restart verification",configuration});
+    vi.mocked(generateChapter).mockResolvedValueOnce({
+      chapter:chapterSchema.parse({title:"Chapter",continuity:"Test",shots:Array.from({length:8},(_,i)=>({id:`s${i}`,title:`Shot ${i}`,narration:"",visualPrompt:`Synthetic scene ${i}`}))}),
+      provider:"test-only",model:"test-only",usage:null,
+    });
+    const cost=quote(configuration,policy).credits;
+    const first=await startProject(userId,p.id,"eight-image-first",cost);
+    const image=()=>Response.json({data:[{b64_json:Buffer.from("synthetic image").toString("base64")}]});
+    const request=vi.fn<typeof fetch>();
+    for(let i=0;i<6;i++)request.mockImplementationOnce(async()=>image());
+    request.mockRejectedValueOnce(new TypeError("Synthetic interrupted connection"));
+    vi.stubGlobal("fetch",request);
+    for(let i=0;i<8;i++)await processFactoryTick();
+    expect(await prisma.videoFactoryJob.findUnique({where:{id:first.id}})).toMatchObject({status:"FAILED",cursor:6});
+    expect(request).toHaveBeenCalledTimes(7);
+
+    // A provider settings refresh changes the provider fingerprint between attempts.
+    await prisma.videoFactoryProvider.update({where:{id:providerId},data:{version:{increment:1}}});
+    const second=await startProject(userId,p.id,"eight-image-continue",cost);
+    request.mockReset().mockImplementation(async()=>image());
+    for(let i=0;i<8;i++)await processFactoryTick();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(await prisma.videoFactoryStep.count({where:{jobId:second.id,status:"COMPLETED",credits:0}})).toBe(6);
+    expect(await prisma.videoFactoryJob.findUnique({where:{id:second.id}})).toMatchObject({stage:"SHOT_RENDERING",spentCredits:4});
+    const resumed=await prisma.videoFactoryJob.findUniqueOrThrow({where:{id:second.id}});
+    const plan=JSON.parse(resumed.plan);
+    const saved=await prisma.videoFactoryAsset.findUniqueOrThrow({where:{id:plan.assetIds[plan.tasks[0].key]}});
+    await unlink(storagePath(saved.storageKey));
+    await expect(produceMedia({...resumed,cursor:0,leaseToken:"test-lease"},AbortSignal.timeout(10000))).rejects.toThrow("SAVED_MEDIA_MISSING");
+    expect(request).toHaveBeenCalledTimes(2);
+    await controlJob(userId,p.id,"cancel");
+  });
+  it.each([false,true])("reuses finished narration after operational changes, but respects a changed voice: %s",async(changeVoice)=>{
+    const providerId=`retry-voice-${changeVoice}`;
+    await saveMediaProvider(userId,{id:providerId,name:"TEST ONLY voice resume",kind:"TTS",adapter:"ELEVENLABS_TTS",model:"test-model",enabled:true,secret:"test-only-key",settings:{commercialApproved:true,safetyReviewed:true,defaultVoiceId:"voice-original"},pricing:{unitUsd:null,unit:"request",verifiedAt:null}});
+    const policy=await savePolicy(userId,{enabled:true,approvedModelId:"test-only",creditsPerChapter:3,creditsPerRenderMinute:2,providers:{tts:providerId},creditsPerVoice:1,presets:{SMART:{imagePercent:0,videoPercent:0}}});
+    const configuration=configurationSchema.parse({...config,mode:"AUTOPILOT",mediaMode:"MULTIMEDIA",shotsPerChapter:2,narration:true});
+    const p=await createProject(userId,{title:"Narration resume",brief:"Two shots for voice checkpoint verification",configuration});
+    vi.mocked(generateChapter).mockResolvedValueOnce({chapter:chapterSchema.parse({title:"Test",continuity:"Test",shots:[0,1].map(i=>({id:`s${i}`,title:`Shot ${i}`,narration:`Test narration ${i}`,visualPrompt:"Synthetic"}))}),provider:"test-only",model:"test-only",usage:null});
+    const response=()=>Response.json({audio_base64:Buffer.from("synthetic speech").toString("base64"),alignment:{characters:["h","i"],character_start_times_seconds:[0,0.1],character_end_times_seconds:[0.1,0.2]}});
+    const request=vi.fn<typeof fetch>().mockImplementationOnce(async()=>response()).mockRejectedValueOnce(new TypeError("Synthetic disconnect"));
+    vi.stubGlobal("fetch",request);
+    const cost=quote(configuration,policy).credits;
+    const first=await startProject(userId,p.id,`voice-first-${changeVoice}`,cost);
+    for(let i=0;i<3;i++)await processFactoryTick();
+    expect(await prisma.videoFactoryJob.findUnique({where:{id:first.id}})).toMatchObject({status:"FAILED",cursor:1});
+    const row=await prisma.videoFactoryProvider.findUniqueOrThrow({where:{id:providerId}});
+    await prisma.videoFactoryProvider.update({where:{id:providerId},data:{version:{increment:1},settings:JSON.stringify({...JSON.parse(row.settings),requestsPerMinute:20,defaultVoiceId:changeVoice?"voice-new":"voice-original"})}});
+    const second=await startProject(userId,p.id,`voice-resume-${changeVoice}`,cost);
+    request.mockReset().mockImplementation(async()=>response());
+    for(let i=0;i<2;i++)await processFactoryTick();
+    expect(request).toHaveBeenCalledTimes(changeVoice?2:1);
+    const resumed=await prisma.videoFactoryJob.findUniqueOrThrow({where:{id:second.id}});
+    expect(resumed.spentCredits).toBe(changeVoice?2:1);
+    const plan=JSON.parse(resumed.plan);
+    expect(plan.assetIds[`alignment-${plan.tasks[0].shotId}`]).toBeTruthy();
+    if(changeVoice)expect(String(request.mock.calls[0][0])).toContain("voice-new");
+    await controlJob(userId,p.id,"cancel");
+  });
+  it("queues Flow images durably, fences workers and accepts duplicate delivery without a second debit",async()=>{
+    process.env.VIDEO_FACTORY_FLOW_WORKER_TOKEN="test-only-flow-worker-token-at-least-32-characters";
+    const denied=await flowWorkerRoute(new NextRequest("https://aifekr.test/api/video-factory/flow-worker?action=claim",{method:"POST",body:JSON.stringify({workerId:"windows-test"})}));
+    expect(denied.status).toBe(401);
+    const beforeHealth=await prisma.videoFactoryResource.findUnique({where:{id:"internal-flow-worker"}});
+    const health=await flowWorkerRoute(new NextRequest("https://aifekr.test/api/video-factory/flow-worker?action=health",{method:"POST",headers:{authorization:`Bearer ${process.env.VIDEO_FACTORY_FLOW_WORKER_TOKEN}`}}));
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ok:true,protocol:1,generationStarted:false});
+    expect(await prisma.videoFactoryResource.findUnique({where:{id:"internal-flow-worker"}})).toEqual(beforeHealth);
+    const providerId="test-flow-image";
+    await saveMediaProvider(userId,{id:providerId,name:"TEST ONLY Flow",kind:"IMAGE",adapter:"GOOGLE_FLOW_IMAGE",model:"flow-image",enabled:true,settings:{commercialApproved:true,safetyReviewed:true},pricing:{unitUsd:null,unit:"image",verifiedAt:null}});
+    const policy=await savePolicy(userId,{enabled:true,approvedModelId:"test-only",creditsPerChapter:3,creditsPerRenderMinute:2,providers:{image:providerId},creditsPerImage:2,presets:{SMART:{imagePercent:100,videoPercent:0}}});
+    const configuration=configurationSchema.parse({...config,mode:"AUTOPILOT",mediaMode:"MULTIMEDIA",shotsPerChapter:1,narration:false});
+    const p=await createProject(userId,{title:"Flow queue test",brief:"One synthetic image without external generation",configuration});
+    const job=await startProject(userId,p.id,"flow-queue-test",quote(configuration,policy).credits);
+    await processFactoryTick();await processFactoryTick();
+    expect((await prisma.videoFactoryJob.findUniqueOrThrow({where:{id:job.id}})).spentCredits).toBe(3);
+    const first=await claimFlowTask("windows-test");expect(first?.action).toBe("GENERATE");
+    await expect(claimFlowTask("other-machine")).rejects.toThrow("FLOW_WORKER_BUSY");
+    await startFlowTask(first!.id,"windows-test",first!.leaseToken!);
+    await startFlowTask(first!.id,"windows-test",first!.leaseToken!);
+    expect((await prisma.videoFactoryJob.findUniqueOrThrow({where:{id:job.id}})).spentCredits).toBe(5);
+    expect((await claimFlowTask("windows-test"))?.action).toBe("RECOVER_OUTPUT");
+    const bytes=await (await import("sharp")).default({create:{width:16,height:9,channels:3,background:"#f80"}}).png().toBuffer();
+    await expect(completeFlowTask(first!.id,"other-machine",first!.leaseToken!,bytes)).rejects.toThrow("FLOW_STALE_CLAIM");
+    const result=await completeFlowTask(first!.id,"windows-test",first!.leaseToken!,bytes);
+    expect(await completeFlowTask(first!.id,"windows-test",first!.leaseToken!,bytes)).toEqual(result);
+    expect(await prisma.videoFactoryAsset.count({where:{jobId:job.id,kind:"IMAGE"}})).toBe(1);
+    await prisma.videoFactoryJob.update({where:{id:job.id},data:{nextAttemptAt:null}});
+    await processFactoryTick();
+    expect(await prisma.videoFactoryJob.findUnique({where:{id:job.id}})).toMatchObject({stage:"SHOT_RENDERING",spentCredits:5});
+    await controlJob(userId,p.id,"cancel");
+    delete process.env.VIDEO_FACTORY_FLOW_WORKER_TOKEN;
   });
   it("does not debit a known rejected media call and schedules a bounded retry",async()=>{
     const policy=await savePolicy(userId,{enabled:true,longFormEnabled:true,approvedModelId:"test-only",creditsPerChapter:3,creditsPerRenderMinute:2,providers:{image:"test-image"},creditsPerImage:2,presets:{SMART:{imagePercent:100,videoPercent:0}}});

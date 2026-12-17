@@ -1,5 +1,8 @@
+import { fallbackReason } from "./fallbackReason";
 import { getDisabledProviders, refreshDisabledProviders } from "./providerConfig";
 import { PROVIDERS, getAvailableProviders, streamProvider, type ChatMessage, type Provider, type TokenUsage } from "./providers";
+import { getDynamicProviders, refreshDynamicProviders } from "./llmProviders/registry";
+import { llmContext } from "./llmProviders/context";
 
 const FIRST_TOKEN_TIMEOUT_MS = 8_000;
 const STREAM_GAP_TIMEOUT_MS = 30_000;
@@ -24,6 +27,12 @@ async function streamWithStallGuard(
     let receivedAny = false;
     let timer: ReturnType<typeof setTimeout>;
     const abort = new AbortController();
+    // The caller's cancel (user closed the chat) stops the upstream request too.
+    const outer = llmContext().signal;
+    if (outer) {
+      if (outer.aborted) abort.abort(outer.reason);
+      else outer.addEventListener("abort", () => abort.abort(outer.reason), { once: true });
+    }
 
     const fail = (e: Error) => {
       (e as Error & { partial?: boolean }).partial = receivedAny;
@@ -35,15 +44,15 @@ async function streamWithStallGuard(
       timer = setTimeout(() => {
         if (settled) return;
         settled = true;
-        abort.abort();
+        abort.abort(new Error("STALL_TIMEOUT"));
         fail(
           new Error(
             receivedAny
               ? `Timeout: stream stalled for ${STREAM_GAP_TIMEOUT_MS / 1000}s mid-response`
-              : `Timeout: no token within ${FIRST_TOKEN_TIMEOUT_MS / 1000}s`
+              : `Timeout: no token within ${(provider.firstTokenTimeoutMs ?? FIRST_TOKEN_TIMEOUT_MS) / 1000}s`
           )
         );
-      }, receivedAny ? STREAM_GAP_TIMEOUT_MS : FIRST_TOKEN_TIMEOUT_MS);
+      }, receivedAny ? STREAM_GAP_TIMEOUT_MS : provider.firstTokenTimeoutMs ?? FIRST_TOKEN_TIMEOUT_MS);
     };
 
     arm();
@@ -110,8 +119,29 @@ function coolDown(provider: Provider, error: Error) {
 const isCooling = (p: Provider) => (coolingUntil.get(p.id) ?? 0) > Date.now();
 /** Enabled providers minus those cooling down; if every one is cooling, all of them (never leave chat with nothing). */
 function usableProviders(): Provider[] {
-  const enabled = getEnabledProviders(), ready = enabled.filter(p => !isCooling(p));
+  // Dynamic models (Coarena) join automatic routing only as the admin's chosen last resort.
+  const enabled = [...getEnabledProviders(), ...getDynamicProviders().filter((p) => p.dynamic?.fallbackEligible)], ready = enabled.filter(p => !isCooling(p));
   return ready.length ? ready : enabled;
+}
+
+/**
+ * Everything a user may pick by name: enabled static providers plus every
+ * enabled, available model of an enabled dynamic provider. A disabled or
+ * unlisted model is simply not here, so naming it cannot reach it.
+ */
+export function getChatProviders(): Provider[] {
+  return [...getEnabledProviders(), ...getDynamicProviders()];
+}
+
+/** The provider a user's explicit `model` string names, or undefined (auto / unknown / disabled). */
+export function findChatProvider(model: unknown): Provider | undefined {
+  if (typeof model !== "string" || !model || model === "auto") return undefined;
+  return getChatProviders().find((p) => p.model === model);
+}
+
+/** True for model strings that name a dynamic provider's model ("coarena:<id>"). */
+export function isDynamicModelString(model: unknown): model is string {
+  return typeof model === "string" && !model.startsWith("custom:") && /^[a-z][a-z0-9-]{1,30}:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model);
 }
 
 /**
@@ -150,7 +180,7 @@ export function detectQueryType(message: string): QueryType {
 }
 
 // ─── Routing table: query type → provider priority list ─────────────────────
-const ROUTING_TABLE: Record<QueryType, string[]> = {
+export const ROUTING_TABLE: Record<QueryType, string[]> = {
   code:        ["claude", "deepseek-v3", "gpt5", "deepseek-direct", "groq", "cohere"],
   math:        ["claude", "deepseek-v3", "deepseek-direct", "gpt5", "groq", "cohere"],
   creative:    ["claude", "gpt5", "openrouter", "gemini", "groq", "cohere"],
@@ -168,7 +198,7 @@ export function selectProvider(message: string, userPreferredModel?: string): Pr
 
   // If user explicitly picked a specific claude model, respect it
   if (userPreferredModel && userPreferredModel !== "auto") {
-    const byModel = available.find((p) => p.model === userPreferredModel);
+    const byModel = available.find((p) => p.model === userPreferredModel) ?? getDynamicProviders().find((p) => p.model === userPreferredModel);
     if (byModel) return byModel;
   }
 
@@ -201,13 +231,13 @@ export async function routedStreamChat(
    * the message bubble) — otherwise the next provider's full response gets
    * silently concatenated onto the previous provider's half-finished one.
    */
-  onFallback?: (info: { from: Provider; partial: boolean }) => void,
+  onFallback?: (info: { from: Provider; partial: boolean; reason: string }) => void,
   /** Override each provider's default max_tokens — use for long-form generation (e.g. full website HTML) that would otherwise get truncated. */
   maxTokensOverride?: number,
   /** Fired once with real prompt/completion token counts, when the provider that succeeded reports usage. Not every provider returns usage on every request (e.g. no output at all) — in that case this is never called and callers should treat tokens as unknown, not zero. */
   onUsage?: (usage: TokenUsage) => void
 ): Promise<Provider> {
-  await refreshDisabledProviders();
+  await Promise.all([refreshDisabledProviders(), refreshDynamicProviders()]);
   const message = messages[messages.length - 1]?.content ?? "";
   const primary = selectProvider(message, userPreferredModel);
   onProviderSelected(primary);
@@ -220,9 +250,16 @@ export async function routedStreamChat(
   } catch (err) {
     const error = err instanceof Error ? err : new Error(String(err));
     const partial = (error as Error & { partial?: boolean }).partial ?? false;
+    // The user went away: stop here, do not spend a fallback provider on nobody.
+    if (llmContext().signal?.aborted) throw error;
     console.warn(`[Router] ${primary.name} failed:`, error.message);
     coolDown(primary, error);
-    onFallback?.({ from: primary, partial });
+    const reason = fallbackReason(error);
+    // A dynamic model the user picked falls back only when the admin allowed it;
+    // otherwise its safe, typed error goes to the caller.
+    if (primary.dynamic && !primary.dynamic.fallbackOnError) throw error;
+    recordFallback(primary, usableProviders().find((p) => p.id !== primary.id) ?? null, reason, message);
+    onFallback?.({ from: primary, partial, reason });
 
     // Prefer an available fallback immediately; only a sole provider gets
     // one short retry, so a rate limit does not add a 90-second wait.
@@ -239,7 +276,7 @@ export async function routedStreamChat(
           const retryError = retryErr instanceof Error ? retryErr : new Error(String(retryErr));
           const retryPartial = (retryError as Error & { partial?: boolean }).partial ?? false;
           console.warn(`[Router] ${primary.name} retry also failed:`, retryError.message);
-          onFallback?.({ from: primary, partial: retryPartial });
+          onFallback?.({ from: primary, partial: retryPartial, reason: fallbackReason(retryError) });
           if (!isRetryableRateLimitError(retryError)) break; // non-retryable failure — move to fallback chain
         }
       }
@@ -249,6 +286,7 @@ export async function routedStreamChat(
   // Fallback chain — try all other enabled providers
   const available = usableProviders().filter((p) => p.id !== primary.id);
   for (const fallback of available) {
+    if (llmContext().signal?.aborted) break;
     try {
       console.log(`[Router] Falling back to ${fallback.name}`);
       onProviderSelected(fallback);
@@ -260,9 +298,25 @@ export async function routedStreamChat(
       const partial = (error as Error & { partial?: boolean }).partial ?? false;
       console.warn(`[Router] ${fallback.name} also failed:`, error.message);
       coolDown(fallback, error);
-      onFallback?.({ from: fallback, partial });
+      const reason = fallbackReason(error);
+      const next = available[available.indexOf(fallback) + 1] ?? null;
+      recordFallback(fallback, next, reason, message);
+      onFallback?.({ from: fallback, partial, reason });
     }
   }
 
   throw new Error("All AI providers failed");
+}
+
+
+/**
+ * One row per failed provider in ProviderFallbackLog, which the admin fallback
+ * page reads; nothing wrote it before, so the page was always empty and the
+ * real upstream error lived only in pm2 stdout. Fire-and-forget: a logging
+ * failure must never affect the answer.
+ */
+function recordFallback(from: Provider, to: Provider | null, reason: string, prompt: string) {
+  void import("@/lib/db/prisma")
+    .then(({ prisma }) => prisma.providerFallbackLog.create({ data: { fromProvider: from.id, toProvider: to?.id ?? null, reason, category: detectQueryType(prompt) } }))
+    .catch(() => {});
 }

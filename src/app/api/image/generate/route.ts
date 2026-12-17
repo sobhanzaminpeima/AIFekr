@@ -9,6 +9,7 @@ import { assertPublicHttpUrl } from "@/lib/net/safeUrl";
 import { getLimitsForPlan } from "@/lib/utils/planLimits";
 import * as qwen from "@/lib/ai/qwen";
 import * as openaiImage from "@/lib/ai/openaiImage";
+import * as falImage from "@/lib/ai/fal";
 import { isCustomProviderModel } from "@/lib/ai/customProviders";
 import { generateCustomImage } from "@/lib/ai/customImageProvider";
 import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
@@ -125,16 +126,25 @@ async function generateImage(req: NextRequest) {
     // built-in provider table entirely and go through the generic
     // OpenAI-compatible /images/generations contract in customImageProvider.ts —
     // reference-image (image-to-image) isn't part of that contract.
+    const run = (p: typeof provider) => refUrls.length > 0
+      ? p.generateImageFromReference({ prompt, style, ratio, count, imageUrls: refUrls })
+      : quality === "hd" ? p.generateImagesHQ({ prompt, style, ratio, count }) : p.generateImages({ prompt, style, ratio, count });
+    let usedProvider = provider === openaiImage ? "openai-image" : "qwen-image";
     const rawUrls = isCustomProviderModel(requestedProvider)
       ? await generateCustomImage(requestedProvider.slice("custom:".length), prompt, {
           n: count,
           size: ratio === "16:9" ? "1792x1024" : ratio === "9:16" ? "1024x1792" : "1024x1024",
         })
-      : refUrls.length > 0
-      ? await provider.generateImageFromReference({ prompt, style, ratio, count, imageUrls: refUrls })
-      : quality === "hd"
-      ? await provider.generateImagesHQ({ prompt, style, ratio, count })
-      : await provider.generateImages({ prompt, style, ratio, count });
+      : await run(provider).catch(async (e) => {
+          // OpenAI refuses this server's region at times (403 unsupported_country) and can time out:
+          // the same request then goes to Fal instead of failing. A safety refusal is not retried.
+          if (e instanceof ImageSafetyError || provider !== openaiImage || !falImage.isFalImageAvailable || (e instanceof Error && /HTTP_4(00|01|02|29)$/.test(e.message))) throw e;
+          console.warn("image: OpenAI failed, falling back to Fal:", e instanceof Error ? e.message : e);
+          usedProvider = "fal-image";
+          return refUrls.length > 0
+            ? falImage.generateImageFromReference({ prompt, style, ratio, count, imageUrls: refUrls })
+            : falImage.generateImages({ prompt, style, ratio, count });
+        });
 
     // Upload to R2 storage (base64 data URI decoded directly, remote URL fetched then uploaded)
     const finalUrls = await Promise.all(
@@ -143,15 +153,15 @@ async function generateImage(req: NextRequest) {
           // If it's already a placeholder, skip upload
           if (url.includes("placehold.co") || url.includes("picsum.photos")) return url;
           const key = getStorageKey(user.id, "image", `${i}.webp`);
-          if (url.startsWith("data:")) {
-            const buf = Buffer.from(url.split(",")[1] || "", "base64");
-            return await uploadToStorage(buf, key, "image/webp");
-          }
-          const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
-          const buf = Buffer.from(await res.arrayBuffer());
-          return await uploadToStorage(buf, key, "image/webp");
-        } catch {
-          return url; // fallback to original URL
+          const buf = url.startsWith("data:")
+            ? Buffer.from(url.split(",")[1] || "", "base64")
+            : Buffer.from(await (await fetch(url, { signal: AbortSignal.timeout(30000) })).arrayBuffer());
+          const type = url.startsWith("data:image/png") ? "image/png" : url.startsWith("data:image/jpeg") ? "image/jpeg" : "image/webp";
+          // One retry: a transient storage error should not turn a paid image into a megabyte data string.
+          return await uploadToStorage(buf, key, type).catch(() => uploadToStorage(buf, key, type));
+        } catch (e) {
+          console.error("image upload failed:", e instanceof Error ? e.message : e);
+          return url; // the user still receives the image; a data: URL is not stored below
         }
       })
     );
@@ -164,7 +174,7 @@ async function generateImage(req: NextRequest) {
       type: "image",
       model: usageModelTag,
       metadata: { style, ratio, quality, count },
-      provider: provider === openaiImage ? "openai-image" : "qwen-image",
+      provider: usedProvider,
       mediaSeconds: count,
     });
     if (!charged) {
@@ -172,7 +182,7 @@ async function generateImage(req: NextRequest) {
     }
 
     const saved = await Promise.all(
-      finalUrls.map(url =>
+      finalUrls.map(url => url.startsWith("data:") ? Promise.resolve({ id: null, url, prompt, style }) :
         prisma.generatedImage.create({
           // GeneratedImage only has one sourceImageUrl column (predates
           // multi-reference support) -- first reference photo is stored for

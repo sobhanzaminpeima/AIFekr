@@ -1,3 +1,4 @@
+import { stayLines } from "@/lib/realEstate/bookingMoney";
 import { prisma } from "@/lib/db/prisma";
 import { bizScope } from "@/lib/accounting/scope";
 import { routedStreamChat } from "@/lib/ai/router";
@@ -296,6 +297,11 @@ export interface SuggestedStatementLine {
 /** AccountingAccount.code -> owner-statement category, for expenses already tracked against this property. Unmapped codes fall back to "other" rather than guessing wrong. */
 const EXPENSE_ACCOUNT_CATEGORY: Record<string, SuggestedStatementLine["category"]> = {
   "5300": "utilities",
+  "5310": "utilities",
+  "5320": "utilities",
+  "5400": "consumables",
+  "5410": "maintenance",
+  "5420": "consumables",
 };
 
 function overlapNights(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): number {
@@ -331,15 +337,21 @@ export async function suggestOwnerStatementLines(workspaceUserId: string, proper
     orderBy: { checkIn: "asc" },
   });
 
-  const lines: SuggestedStatementLine[] = bookings.map((b) => {
+  // Recorded booking money wins over the nightly-price estimate; taxes and deposits are never
+  // owner income (see lib/realEstate/bookingMoney.ts).
+  const WHAT: Record<string, string> = { stay: "اقامت مهمان", net_payout: "واریزی خالص پلتفرم", estimate: "اقامت مهمان (برآورد با قیمت هر شب)", cleaning: "هزینهٔ نظافت دریافتی از مهمان", platform_fee: "کارمزد پلتفرم" };
+  const lines: SuggestedStatementLine[] = bookings.flatMap((b) => {
     const nights = overlapNights(b.checkIn, b.checkOut, monthStart, monthEnd);
-    return {
-      date: (b.checkIn > monthStart ? b.checkIn : monthStart).toISOString(),
-      description: `اقامت مهمان${b.guestName ? ` — ${b.guestName}` : ""} (${nights} شب)`,
-      category: "guest_stay",
-      income: nights * nightlyPrice,
+    const total = Math.max(1, Math.round((b.checkOut.getTime() - b.checkIn.getTime()) / 86400000));
+    const date = (b.checkIn > monthStart ? b.checkIn : monthStart).toISOString();
+    const who = b.guestName ? ` — ${b.guestName}` : "";
+    return stayLines(b, nights, total, nightlyPrice).map((l): SuggestedStatementLine => ({
+      date,
+      description: `${WHAT[l.what]}${who} (${nights} شب)`,
+      category: l.what === "platform_fee" ? "other" : "guest_stay",
+      ...(l.kind === "income" ? { income: l.amount } : { expense: l.amount }),
       source: "booking",
-    };
+    }));
   });
 
   // Real tracked costs for this property/month — the exact gap that made

@@ -1,8 +1,11 @@
+import { commentFunnel } from "./commentFunnel";
+import { LIVE_CAMPAIGN, liveCampaignStatus } from "@/lib/followup/liveCampaign";
 import { prisma } from "@/lib/db/prisma";
 import { getGrowthSettings } from "./config";
 import { loadFacts } from "./facts";
 import { evaluate, isPaidActive, onboardingFinished, totalSuccesses, type Segment, type Stage } from "./lifecycle";
 import { growthModule } from "./modules";
+import { touchKey } from "./attribution";
 
 const DAY = 86_400_000;
 const ratio = (a: number, b: number) => b ? Math.round(a * 1000 / b) / 10 : null;
@@ -103,10 +106,18 @@ export async function campaignReport(complete = false) {
   const { rows } = await evaluatedUsers({}, complete);
   const firstTouchIds = rows.map(r => r.user.growthProfile?.firstTouchId).filter((x): x is string => !!x);
   const first = new Map((await prisma.growthTouch.findMany({ where: { id: { in: firstTouchIds } }, select: { id: true, utmCampaign: true, utmSource: true, referrerHost: true } })).map(t => [t.id, t]));
-  const keyFor = (r: typeof rows[number]) => { const t = first.get(r.user.growthProfile?.firstTouchId ?? ""); return t?.utmCampaign ?? (t?.referrerHost ? `ref:${t.referrerHost}` : t?.utmSource ? `src:${t.utmSource}` : "unknown"); };
+  const keyFor = (r: typeof rows[number]) => touchKey(first.get(r.user.growthProfile?.firstTouchId ?? ""));
   const by = new Map<string, typeof rows>();
   for (const r of rows) { const k = keyFor(r); by.set(k, [...(by.get(k) ?? []), r]); }
   const keys = new Set([...campaigns.map(c => c.utmCampaign), ...by.keys(), ...touches.map(t => t.utmCampaign!)]);
+  // The Live campaign's running state comes from the same place as its card.
+  const live = keys.has(LIVE_CAMPAIGN.utmCampaign) ? (await liveCampaignStatus()).activation : null;
+  // Top of the funnel (E9): comment campaigns whose link carries a campaign's UTM.
+  const [commentCampaigns, replyLogs] = await Promise.all([
+    prisma.instagramCommentCampaign.findMany({ select: { id: true, links: true, triggerCount: true } }),
+    prisma.instagramCommentReplyLog.groupBy({ by: ["campaignId", "status"], _count: { _all: true } }),
+  ]);
+  const logCounts = replyLogs.map((l) => ({ campaignId: l.campaignId, status: l.status, count: l._count._all }));
   return [...keys].map(key => {
     const c = campaigns.find(x => x.utmCampaign === key), us = by.get(key) ?? [];
     const paid = us.filter(r => r.facts.payments.success > 0).length, revenue = us.reduce((s, r) => s + r.facts.payments.revenueToman, 0);
@@ -119,6 +130,8 @@ export async function campaignReport(complete = false) {
       activationRate: ratio(us.filter(r => r.firstValueAt).length, us.length), conversionRate: ratio(paid, us.length),
       /** Only with admin-entered spend and at least one paying customer; otherwise null (never 0). */
       cacToman: c?.spendToman != null && paid > 0 ? Math.round(c.spendToman / paid) : null,
+      activation: key === LIVE_CAMPAIGN.utmCampaign ? live : null,
+      instagram: commentFunnel(key, commentCampaigns, logCounts),
     };
   }).sort((a, b) => b.signups - a.signups);
 }
@@ -157,13 +170,14 @@ export async function customerDetail(userId: string) {
   if (!user) return null;
   const facts = (await loadFacts([userId], settings.thresholds.scoringWindowDays, now)).get(userId)!;
   const ev = evaluate(facts, settings, now);
-  const [touches, events, payments, messages, notes, usage] = await Promise.all([
+  const [touches, events, payments, messages, notes, usage, jobs] = await Promise.all([
     prisma.growthTouch.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, take: 50 }),
     prisma.growthEvent.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 150, select: { id: true, name: true, moduleId: true, metadata: true, source: true, createdAt: true } }),
     prisma.payment.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, plan: true, amount: true, status: true, gateway: true, periodMonths: true, createdAt: true } }),
     prisma.growthMessage.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 50 }),
     prisma.growthNote.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 50 }),
     prisma.usageLog.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 60, select: { id: true, type: true, credits: true, createdAt: true } }),
+    prisma.followupJob.findMany({ where: { userId, status: { not: "sent" } }, orderBy: { createdAt: "desc" }, take: 50, select: { ruleKey: true, channel: true, mode: true, status: true, reason: true, processedAt: true, createdAt: true } }),
   ]);
   const timeline = [
     { at: user.createdAt, type: "signup", label: "user_signed_up", detail: null as string | null },
@@ -173,6 +187,8 @@ export async function customerDetail(userId: string) {
     ...payments.map(p => ({ at: p.createdAt, type: "billing", label: p.status === "SUCCESS" ? "payment_succeeded" : p.status === "FAILED" ? "checkout_failed" : "checkout_started", detail: `${p.plan} · ${p.amount.toLocaleString("en")} Toman · ${p.gateway}` })),
     ...usage.map(u => ({ at: u.createdAt, type: "credits", label: u.credits >= 0 ? "credits_consumed" : "credits_refunded", detail: `${u.type} · ${u.credits}` })),
     ...messages.map(m => ({ at: m.createdAt, type: "communication", label: `message_${m.status}`, detail: `${m.ruleKey} · ${m.channel}${m.reason ? ` · ${m.reason}` : ""}` })),
+    // Sent follow-ups already appear as GrowthMessage rows above; this adds dry runs, holdouts and suppressions.
+    ...jobs.map(j => ({ at: j.processedAt ?? j.createdAt, type: "communication", label: `followup_${j.status}`, detail: `${j.ruleKey} · ${j.channel} · ${j.mode}${j.reason ? ` · ${j.reason}` : ""}` })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
   return {
     user: { ...user, growthProfile: undefined }, profile: user.growthProfile, touches: { first: touches[0] ?? null, last: touches[touches.length - 1] ?? null, count: touches.length },

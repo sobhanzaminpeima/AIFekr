@@ -7,6 +7,7 @@ import { createInvoiceWithNumber, computeInvoiceTotals, InvoiceItemInput } from 
 import { resolveCrmWorkspace, hasCrmAccess, businessFilter } from "@/lib/crm/workspace";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
+import { INVOICE_CURRENCIES, liveStatus } from "@/lib/crm/invoiceMoney";
 
 export async function GET(req: NextRequest) {
   const user = await requireAuth(req);
@@ -18,6 +19,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const contactId = searchParams.get("contactId");
   const status = searchParams.get("status");
+  const kind = searchParams.get("kind");
 
   const invoices = await prisma.crmInvoice.findMany({
     where: {
@@ -25,13 +27,15 @@ export async function GET(req: NextRequest) {
       ...businessFilter(ws),
       ...(contactId ? { contactId } : {}),
       ...(status ? { status } : {}),
+      ...(kind === "quote" || kind === "invoice" ? { kind } : {}),
       ...(ws.isAgentRestricted ? { contact: { assignedToId: ws.actingUserId } } : {}),
     },
-    include: { contact: { select: { id: true, name: true } }, items: true },
+    include: { contact: { select: { id: true, name: true, phone: true, whatsapp: true } }, items: true, payments: { orderBy: { paidAt: "asc" } } },
     orderBy: { createdAt: "desc" },
     take: 500,
   });
-  return NextResponse.json({ invoices });
+  // "overdue" is shown from the due date even before the nightly job stores it.
+  return NextResponse.json({ invoices: invoices.map((i) => ({ ...i, status: liveStatus(i) })) });
 }
 
 export async function POST(req: NextRequest) {
@@ -45,6 +49,10 @@ export async function POST(req: NextRequest) {
   const { contactId, dealId, items, discount, dueDate, notes } = body as {
     contactId: string; dealId?: string; items: InvoiceItemInput[]; discount?: number; dueDate?: string; notes?: string;
   };
+  const kind = body.kind === "quote" ? "quote" : "invoice";
+  const currency = typeof body.currency === "string" && body.currency ? String(body.currency).toUpperCase() : "IRT";
+  if (!(INVOICE_CURRENCIES as readonly string[]).includes(currency)) return NextResponse.json({ error: tri(lang, "ارز نامعتبر است", "Invalid currency", "Ungültige Währung") }, { status: 400 });
+  const paymentInstructions = typeof body.paymentInstructions === "string" ? body.paymentInstructions.trim().slice(0, 1000) : "";
 
   if (!contactId) return NextResponse.json({ error: tri(lang, "contactId الزامی است", "contactId is required", "contactId ist erforderlich") }, { status: 400 });
   if (!Array.isArray(items) || items.length === 0) return NextResponse.json({ error: tri(lang, "حداقل یک آیتم فاکتور الزامی است", "At least one invoice item is required", "Mindestens eine Rechnungsposition ist erforderlich") }, { status: 400 });
@@ -73,8 +81,11 @@ export async function POST(req: NextRequest) {
       total,
       dueDate: dueDate ? new Date(dueDate) : undefined,
       notes: notes || undefined,
+      kind,
+      currency,
+      paymentInstructions: paymentInstructions || undefined,
       items: { create: itemsData },
-    }, 5, ws.businessId);
+    }, 5, ws.businessId, undefined, kind === "quote" ? "QUO" : "INV");
     return NextResponse.json({ invoice });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : tri(lang, "خطا در ساخت فاکتور", "Failed to create invoice", "Fehler beim Erstellen der Rechnung") }, { status: 400 });

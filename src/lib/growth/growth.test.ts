@@ -103,6 +103,20 @@ describe("lifecycle messages", () => {
     const paidCtx = { f: facts({ createdAt: daysAgo(12), credits: 0, successes: { image: { count: 5, first: daysAgo(9) } }, activeDaysWindow: 9 }), ev: { segments: ["engaged_free"], score: 99, firstValueAt: daysAgo(9) }, s, now, intendedModule: null, ageDays: 12, paid: true };
     for (const r of RULES.filter(x => x.kind === "promotional")) expect(r.eligible(paidCtx as never)).toBe(false);
   });
+  it("voice_trial_return: voice was the first result and the user has not come back", () => {
+    const s = defaultGrowthSettings(), rule = RULES.find(r => r.key === "voice_trial_return")!;
+    const ctx = (over: Partial<CustomerFacts> = {}, extra: Record<string, unknown> = {}) => ({ f: facts({ createdAt: daysAgo(3), successes: { "voice-studio": { count: 2, first: daysAgo(3) } }, activeDaysWindow: 1, lastActiveAt: daysAgo(3), ...over }), ev: { segments: [], score: 0, firstValueAt: daysAgo(3) }, s, now, intendedModule: null, ageDays: 3, paid: false, ...extra }) as never;
+    expect(rule.kind).toBe("guidance");
+    expect(rule.eligible(ctx())).toBe(true);
+    expect(rule.eligible(ctx({ lastActiveAt: daysAgo(1) }))).toBe(false); // active recently
+    expect(rule.eligible(ctx({ activeDaysWindow: 2 }))).toBe(false); // already came back another day
+    expect(rule.eligible(ctx({ successes: {} }))).toBe(false); // never made a voice
+    expect(rule.eligible(ctx({ successes: { image: { count: 1, first: daysAgo(3) }, "voice-studio": { count: 1, first: daysAgo(2) } } }))).toBe(false); // voice was not first
+    expect(rule.eligible(ctx({}, { paid: true }))).toBe(false);
+    expect(rule.eligible(ctx({}, { ageDays: 1 }))).toBe(false);
+    expect(rule.eligible(ctx({}, { ageDays: 10 }))).toBe(false);
+    expect(rule.link(ctx())).toBe("/voice-studio");
+  });
 });
 
 describe("upgrade recommendation", () => {

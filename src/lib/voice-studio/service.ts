@@ -5,6 +5,7 @@ import { resolveOrganizationContext } from "@/lib/organization/context";
 import { effectivePlan } from "@/lib/auth/planGuard";
 import { getAvailableCredits, reserveLoggedCredits, releaseLoggedCredits } from "@/lib/utils/teamCredits";
 import { privateStorageConfigured, signedPrivateObject } from "@/lib/storage/r2";
+import { isLocalKey, readLocalAudio } from "./localAudio";
 import { voicePolicy } from "./config";
 import { speechCatalog, voiceSettingsSchema } from "./provider";
 import { VoiceError, creditsFor, graphemes, splitProject, estimatedSeconds, projectText, trialRemaining, effectivePolicy, type VoicePolicy } from "./domain";
@@ -49,6 +50,14 @@ async function trialSamplesUsed(db: Pick<typeof prisma, "voiceStudioGeneration" 
     const others = ids.length ? await db.voiceStudioGeneration.count({ where: { id: { in: ids }, status: { in: TRIAL_COUNTED } } }) : 0;
     return own + others;
 }
+/** The voice studio's free samples for this account, counted exactly as generation enforces them (roadmap E4). */
+export async function voiceTrialStatus(userId: string, device?: string | null) {
+    const policy = await voicePolicy();
+    const account = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, plan: true, planExpiry: true } });
+    const planOk = await voiceAccess(userId, account, policy);
+    const used = planOk ? 0 : await trialSamplesUsed(prisma, userId, device);
+    return { enabled: policy.enabled && policy.trialGenerations > 0, total: policy.trialGenerations, remaining: trialRemaining(planOk, policy, used), maxSeconds: policy.trialMaxSeconds, coveredByPlan: planOk };
+}
 export async function bootstrap(userId: string, device?: string | null) { const policy = await voicePolicy();
     // Tell the screen up front whether this account may generate, so it can explain instead of failing on click.
     const account = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, plan: true, planExpiry: true } });
@@ -58,7 +67,7 @@ export async function bootstrap(userId: string, device?: string | null) { const 
 }
 catch (e) {
     catalogError = e instanceof VoiceError ? e.code : "CATALOG_UNAVAILABLE";
-} return { access, policy: { enabled: policy.enabled, paidAccess: policy.paidAccess, version: policy.version, maxCharacters: policy.maxCharacters, maxDurationSeconds: effectivePolicy(policy, trialLeft > 0).maxDurationSeconds, trialFree: policy.trialFree, creditsPerInterval: policy.creditsPerInterval, billingInterval: policy.billingInterval, allowedModels: policy.allowedModels, allowedVoices: policy.allowedVoices }, catalog, catalogError, presets: await presetsFor(userId), credits: await getAvailableCredits(userId), projects: await prisma.voiceStudioProject.findMany({ where: { ...await voiceScope(userId), deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 100 }) }; }
+} return { access, policy: { enabled: policy.enabled, paidAccess: policy.paidAccess, version: policy.version, maxCharacters: policy.maxCharacters, maxDurationSeconds: effectivePolicy(policy, trialLeft > 0).maxDurationSeconds, trialFree: policy.trialFree, creditsPerInterval: policy.creditsPerInterval, modelCreditsPerInterval: policy.modelCreditsPerInterval, billingInterval: policy.billingInterval, allowedModels: policy.allowedModels, allowedVoices: policy.allowedVoices }, catalog, catalogError, presets: await presetsFor(userId), credits: await getAvailableCredits(userId), projects: await prisma.voiceStudioProject.findMany({ where: { ...await voiceScope(userId), deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 100 }) }; }
 export async function saveProject(userId: string, input: {
     id?: string;
     name: string;
@@ -111,7 +120,7 @@ export async function enqueueSpeech(userId: string, input: GenerationInput, devi
     const segments = splitProject(project.text, project.language, policy.maxDurationSeconds, model.maxCharacters), text = segments[input.segmentIndex];
     if (!text)
         throw new VoiceError("INVALID_SEGMENT", 400);
-    const inputHash = createHash("sha256").update(JSON.stringify({ text, voice: voice.id, model: model.id, language: project.language, settings, segment: input.segmentIndex, project: project.id })).digest("hex"), id = randomUUID(), reserved = !planOk && policy.trialFree ? 0 : creditsFor(policy.maxDurationSeconds, policy);
+    const inputHash = createHash("sha256").update(JSON.stringify({ text, voice: voice.id, model: model.id, language: project.language, settings, segment: input.segmentIndex, project: project.id })).digest("hex"), id = randomUUID(), reserved = !planOk && policy.trialFree ? 0 : creditsFor(policy.maxDurationSeconds, policy, model.id);
     return prisma.$transaction(async (tx) => {
         // Acquire SQLite's write lock before checking the shared lifetime allowance.
         await tx.user.update({where:{id:userId},data:{credits:{increment:0}}});
@@ -158,7 +167,7 @@ export async function finishGeneration(id: string, status: "READY" | "FAILED" | 
         if (status === "READY" && (!details.storageKey || !details.durationMs || details.durationMs > policy.maxDurationSeconds * 1000))
             throw new VoiceError("INVALID_FINAL_AUDIO");
         const snapshot = JSON.parse(row.pricingSnapshot) as VoicePolicy & {trialSample?: boolean};
-        const charged = status === "READY" && !(snapshot.trialSample && snapshot.trialFree) ? creditsFor(details.durationMs! / 1000, policy) : 0;
+        const charged = status === "READY" && !(snapshot.trialSample && snapshot.trialFree) ? creditsFor(details.durationMs! / 1000, policy, row.modelId) : 0;
         if (charged > row.reservedCredits)
             throw new VoiceError("RESERVATION_EXCEEDED");
         const changed = await tx.voiceStudioGeneration.updateMany({ where: { id, status: row.status }, data: { status, chargedCredits: charged, refundedCredits: row.reservedCredits - charged, durationMs: details.durationMs, storageKey: details.storageKey, bytes: details.bytes, waveform: details.waveform ? JSON.stringify(details.waveform) : undefined, errorCode: details.errorCode, completedAt: new Date(), expiresAt: status === "READY" ? new Date(Date.now() + policy.retentionDays * 86400000) : null } });
@@ -169,7 +178,8 @@ export async function finishGeneration(id: string, status: "READY" | "FAILED" | 
         if (details.adminActor)
             await tx.auditLog.create({ data: { actorId: details.adminActor, action: "voice_studio.reconciled", targetId: id, metadata: JSON.stringify({ status, note: details.note }) } });
         return tx.voiceStudioGeneration.findUniqueOrThrow({ where: { id } });
-    });
+    // SQLite is shared by every process; under load the 5s default expired mid-settlement (P2028) and good audio went to REVIEW.
+    }, { maxWait: 15000, timeout: 20000 });
     if (settled && status !== "CANCELLED")
         await recordVoiceOutcome(result.userId, id, status);
     return result;
@@ -194,5 +204,8 @@ export async function cancelGeneration(userId: string, id: string) { const row =
     await releaseLoggedCredits(tx, row, row.reservedCredits, `voice:${id}:refund`, { generationId: id, status: "CANCELLED" }); return tx.voiceStudioGeneration.findUniqueOrThrow({ where: { id } }); }); }
 export async function audioUrl(userId: string, id: string, download = false) { const row = await ownedGeneration(userId, id); if (row.status !== "READY" || !row.storageKey || !row.expiresAt || row.expiresAt <= new Date())
     throw new VoiceError("AUDIO_EXPIRED_OR_UNAVAILABLE", 410); return signedPrivateObject(row.storageKey, download ? `aifekr-${row.id}.mp3` : undefined); }
+/** Audio kept on the server's disk (R2 fallback) is streamed by the route itself, with the same owner and expiry checks. */
+export async function localAudio(userId: string, id: string) { const row = await ownedGeneration(userId, id); if (row.status !== "READY" || !isLocalKey(row.storageKey) || !row.expiresAt || row.expiresAt <= new Date())
+    return null; return readLocalAudio(row.storageKey); }
 export function publicGeneration(row: VoiceStudioGeneration) { const output = { ...row }; for (const key of ["storageKey", "pricingSnapshot", "usageLogId", "payerTeamId", "mirroredAi", "inputHash"] as const)
     Reflect.deleteProperty(output, key); return output; }

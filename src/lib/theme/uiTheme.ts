@@ -36,20 +36,38 @@ export const V2_ROUTES: readonly string[] = ["/", "/pricing", "/about", "/contac
   // AIFekr Live: spoken conversation (lib/live/service.ts).
   "/live",
   // Packages inside the platform (activation prompts link here with ?category=).
-  "/plans"];
+  "/plans",
+  // Bank-transfer orders.
+  "/ai-chat", "/ai-team", "/industry", "/start", "/fit", "/explore", "/owner/login", "/startup/contact", "/verify-certificate", "/f", "/p", "/o", "/i", "/share", "/assistants", "/agent", "/s",
+  "/checkout", "/fitness/checkout", "/welcome/setup", "/fitness/credits", "/fitness/payments",
+  // Guided AI tools.
+  "/tools",
+  // Required mobile number step (lib/auth/phoneRequirement).
+  "/complete-phone",
+  // Admin pages, admins only (the proxy checks the role before forwarding).
+  "/admin/users"];
 
 export function isUiTheme(value: unknown): value is UiTheme {
   return value === "classic" || value === "v2";
 }
 
 /** App pages match only themselves: /home/anything is not a page the new design has. */
-const EXACT_ROUTES = new Set(["/", "/home", "/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate", "/voice-studio", "/video-factory", "/crm", "/welcome", "/privacy", "/terms", "/security", "/payments"]);
+const EXACT_ROUTES = new Set(["/", "/home", "/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate", "/voice-studio", "/video-factory", "/crm", "/welcome", "/privacy", "/terms", "/security", "/payments", "/complete-phone", "/admin/users"]);
 
 const SEO_V2 = ["/seo", "/seo/intelligence", "/seo/sites", "/seo/agent-pipeline"];
 
 export function v2Handles(path: string, routes: readonly string[] = V2_ROUTES) {
   const clean = path.split("?")[0].replace(/\/+$/, "") || "/";
+  // A public student profile; the signed-in tutor chat lives at /student/chat.
+  if(routes===V2_ROUTES&&/^\/student\/(?!chat$)[^/]+$/.test(clean))return true;
+  // The admin control center and payment register; other admin pages stay classic until rebuilt.
+  if(routes===V2_ROUTES&&["/admin","/admin/dashboard","/admin/trade","/admin/trade","/admin/sms","/admin/observability","/admin/crm","/admin/real-estate-catalog","/admin/connect","/admin/seo-intelligence","/admin/ai-visibility","/admin/play","/admin/financial","/admin/financial/customers","/admin/subscriptions","/admin/revenue","/admin/credit-tiers","/admin/billing/rates","/admin/billing/promotions","/admin/invites/manage","/admin/packages","/admin/analytics","/admin/provider-fallback","/admin/ai-chat","/admin/logs","/admin/system","/admin/prompts","/admin/categories","/admin/companies","/admin/modules","/admin/public-share","/admin/games","/admin/cloudflare","/admin/generated-websites","/admin/lead-connectors","/admin/admins","/admin/industry-packs","/admin/affiliate","/admin/referrals","/admin/customer-growth","/admin/invites","/admin/module-access","/admin/social-connections","/admin/usage","/admin/llm","/admin/academy","/admin/student","/admin/ai-courses","/admin/fitness","/admin/fitness/users","/admin/fitness/marketplace","/admin/voice-studio","/admin/voice-agent","/admin/video-factory"].includes(clean))return true;
+  // An account profile in the admin user directory (admins only, see the proxy).
+  if(routes===V2_ROUTES&&/^\/admin\/(users|customer-growth|financial\/invoices)\/[^/]+$/.test(clean))return true;
+  if(routes===V2_ROUTES&&/^\/admin\/ai-courses\/[^/]+\/preview$/.test(clean))return true;
   if(routes===V2_ROUTES&&["/fitness","/fitness/marketplace","/student","/play"].includes(clean))return process.env.UI_V2_FINAL_MODULES_ENABLED==="1";
+  // AIFekr Trade: off until the owner turns it on.
+  if(routes===V2_ROUTES&&clean==="/trade")return process.env.UI_V2_TRADE_ENABLED==="1";
   if(routes===V2_ROUTES&&["/credits","/wallet","/notifications"].includes(clean))return process.env.UI_V2_PROFILE_ENABLED==="1";
   if(routes===V2_ROUTES&&clean==="/settings")return process.env.UI_V2_PROFILE_ENABLED==="1";
   if(routes===V2_ROUTES&&clean==="/owner")return process.env.UI_V2_OWNER_ENABLED==="1";
@@ -67,7 +85,7 @@ export function v2Handles(path: string, routes: readonly string[] = V2_ROUTES) {
   if (routes === V2_ROUTES && (clean === "/social" || clean.startsWith("/social/"))) return clean === "/social" && process.env.UI_V2_SOCIAL_ENABLED === "1";
   // Roll back only this migration without changing the site's overall design.
   if (routes === V2_ROUTES && (clean === "/accounting" || clean.startsWith("/accounting/")) && process.env.UI_V2_ACCOUNTING_ENABLED !== "1") return false;
-  if (routes === V2_ROUTES && clean.startsWith("/accounting/") && !["overview", "journal", "accounts", "ledger-setup", "expenses", "bank", "payroll", "budgets", "tax", "close-period", "owner-statements", "assistant", "automation"].some(v => clean === `/accounting/${v}`) && !/^\/accounting\/accounts\/[^/]+$/.test(clean)) return false;
+  if (routes === V2_ROUTES && clean.startsWith("/accounting/") && !["overview", "journal", "accounts", "ledger-setup", "expenses", "inventory", "purchases", "cheques", "assets", "branches", "import", "bank", "payroll", "budgets", "tax", "close-period", "owner-statements", "assistant", "automation"].some(v => clean === `/accounting/${v}`) && !/^\/accounting\/accounts\/[^/]+$/.test(clean)) return false;
   return routes.some((route) => EXACT_ROUTES.has(route) ? clean === route : clean === route || clean.startsWith(route + "/"));
 }
 

@@ -4,7 +4,14 @@
 
 const OAUTH_BASE = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const SC_BASE = "https://www.googleapis.com/webmasters/v3";
+/**
+ * Google rejects www.googleapis.com from the production server's IP with an HTML 403
+ * (even unauthenticated requests), so production routes Search Console through the
+ * relay: GSC_API_BASE_URL = <relay>/googleapis/webmasters/v3 (the relay maps
+ * /googleapis/ to https://www.googleapis.com/). Unset = direct.
+ */
+const SC_BASE = (process.env.GSC_API_BASE_URL || "https://www.googleapis.com/webmasters/v3").replace(/\/+$/, "");
+const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 
 function getClientId(): string {
   return process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID || "";
@@ -20,10 +27,21 @@ export function getGscOAuthUrl(redirectUri: string, state: string): string {
     response_type: "code",
     scope: "https://www.googleapis.com/auth/webmasters.readonly",
     access_type: "offline",
-    prompt: "consent",
+    // select_account: always show Google's account chooser, so the owner can switch accounts.
+    prompt: "consent select_account",
     state,
   });
   return `${OAUTH_BASE}?${params}`;
+}
+
+/** Best effort: tell Google to drop the grant. Never throws; disconnecting locally does not depend on it. */
+export async function revokeGscToken(refreshToken: string): Promise<boolean> {
+  try {
+    const res = await fetch(REVOKE_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: refreshToken }), signal: AbortSignal.timeout(8000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function exchangeGscCode(code: string, redirectUri: string): Promise<{ accessToken: string; refreshToken: string | null }> {
@@ -88,7 +106,7 @@ async function parseJsonOrThrow(res: Response, label: string): Promise<GoogleJso
     // mode with this account not added as a tester) was shown raw to users.
     console.error(`GSC ${label} — non-JSON ${res.status} response:`, text.slice(0, 2000));
     if (res.status === 401 || res.status === 403) {
-      throw new GscApiUnavailableError(`${label} ${res.status}: Google rejected the request before reaching the API — most likely the Search Console API isn't enabled for this project, or the OAuth app is in Testing mode without this account as a tester.`);
+      throw new GscApiUnavailableError(`${label} ${res.status}: Google rejected the request before reaching the API — either Google blocks this server's IP (an unauthenticated request also gets this HTML 403; route through the relay with GSC_API_BASE_URL), the Search Console API isn't enabled for this project, or the OAuth app is in Testing mode without this account as a tester.`);
     }
     throw new Error(`${label} ${res.status}: unexpected non-JSON response from Google`);
   }

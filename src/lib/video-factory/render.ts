@@ -13,6 +13,9 @@ import {prisma} from "@/lib/db/prisma";
 import type {TimelineShot} from "./domain";
 import {productionCaptions} from "./alignedCaptions";
 import {renderRemotion} from "./remotion";
+import {youtubeMetadata} from "./youtubeMeta";
+import {checkFinalMedia} from "./finalMediaCheck";
+import {getChannelProfile} from "./channelProfile";
 
 export function artifactDirectory(jobId: string) {
   if (!/^[a-zA-Z0-9-]{1,100}$/.test(jobId)) throw new FactoryError("INVALID_JOB_ID", 400);
@@ -29,9 +32,18 @@ export function mediaCommand(binary: "ffmpeg" | "ffprobe", args: string[], signa
     child.once("close", code => code === 0 ? resolve(output) : reject(new FactoryError(signal.aborted ? "RENDER_ABORTED" : "RENDER_FAILED", 503)));
   });
 }
+let rendererCheckedUntil=0;
+/**
+ * FFmpeg's first start can take seconds on a busy server (e.g. while a release builds),
+ * so the check allows 20 s, retries once and remembers a success for 10 minutes.
+ */
 export async function rendererReady() {
-  try { await Promise.all([mediaCommand("ffmpeg", ["-version"], AbortSignal.timeout(5000)), mediaCommand("ffprobe", ["-version"], AbortSignal.timeout(5000))]); return true; }
-  catch { return false; }
+  if(Date.now()<rendererCheckedUntil)return true;
+  for(let attempt=0;attempt<2;attempt++){
+    try { await Promise.all([mediaCommand("ffmpeg", ["-version"], AbortSignal.timeout(20000)), mediaCommand("ffprobe", ["-version"], AbortSignal.timeout(20000))]); rendererCheckedUntil=Date.now()+600000; return true; }
+    catch { /* try once more */ }
+  }
+  return false;
 }
 const xml = (value: string) => value.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]!));
 export function dimensions(ratio: Configuration["ratio"],resolution="720p") { const base=ratio === "9:16" ? [720, 1280] : ratio === "1:1" ? [720, 720] : [1280, 720];return resolution==="1080p"?base.map(n=>Math.round(n*1.5)):base; }
@@ -62,9 +74,9 @@ export async function renderShot(jobId: string, index: number, manifest: Manifes
   const plate = path.join(directory, `plate-${index}.png`), output = path.join(directory, `shot-${index}.mp4`);
   const captions=await captionFilter(directory,index,edit,configuration,plan,userId);
   const localShot={...shot,startFrame:undefined,chapter:undefined};
-  const signature=createHash("sha256").update(JSON.stringify({shot:localShot,index,durationFrames:shot.durationFrames,configuration:{ratio:configuration.ratio,resolution:configuration.resolution,mediaMode:configuration.mediaMode,renderer:plan?.policy.commercial.renderer,voice:configuration.voice,narration:configuration.narration,captions:configuration.captions,captionStyle:configuration.captionStyle,language:configuration.language,transition:configuration.transition},assets:plan?Object.entries(plan.assetIds).filter(([key])=>key.endsWith(`-${shot.id}`)).sort():[]})).digest("hex");
+  const signature=createHash("sha256").update(JSON.stringify({shot:localShot,index,durationFrames:shot.durationFrames,configuration:{ratio:configuration.ratio,resolution:configuration.resolution,mediaMode:configuration.mediaMode,renderer:plan?.policy.commercial.renderer,voice:configuration.voice,narration:configuration.narration,captions:configuration.captions,captionStyle:configuration.captionStyle,language:configuration.language,transition:configuration.transition,...(configuration.logoAssetId?{logo:configuration.logoAssetId,logoPosition:configuration.logoPosition}:{})},assets:plan?Object.entries(plan.assetIds).filter(([key])=>key.endsWith(`-${shot.id}`)).sort():[]})).digest("hex");
   if(userId){
-    const previous=await prisma.videoFactoryStep.findFirst({where:{inputHash:signature,status:"COMPLETED",job:{userId,status:"DELIVERED"}},orderBy:{completedAt:"desc"},select:{jobId:true,output:true}});
+    const previous=await prisma.videoFactoryStep.findFirst({where:{inputHash:signature,status:"COMPLETED",job:{userId,status:{in:["DELIVERED","FAILED","CANCELLED"]}}},orderBy:{completedAt:"desc"},select:{jobId:true,output:true}});
     if(previous?.output){const saved=JSON.parse(previous.output) as {fileName?:string};if(saved.fileName && /^shot-\d+\.mp4$/.test(saved.fileName))try{await copyFile(path.join(artifactDirectory(previous.jobId),saved.fileName),output);return {reused:true,signature};}catch{/* Expired source media is rendered again. */}}
   }
   if(configuration.mediaMode==="MULTIMEDIA" && plan && userId){
@@ -91,14 +103,19 @@ export async function renderShot(jobId: string, index: number, manifest: Manifes
     if(voice){
       const info=JSON.parse(await mediaCommand("ffprobe",["-v","error","-show_entries","format=duration","-of","json",storagePath(voice.storageKey)],signal));
       const duration=Number(info.format?.duration);if(!Number.isFinite(duration)||duration<=0)throw new FactoryError("INVALID_VOICE_MEDIA");
-      const speed=Math.max(0.5,Math.min(2,duration/seconds));if(duration/seconds>2)throw new FactoryError("NARRATION_EXCEEDS_SHOT_DURATION",400);
+      // Never slow narration down (it sounds unnatural); a shorter clip is padded with silence. Longer clips are sped up, at most 2x.
+      const speed=Math.max(1,Math.min(2,duration/seconds));if(duration/seconds>2)throw new FactoryError("NARRATION_EXCEEDS_SHOT_DURATION",400);
       audioFilter=`atempo=${speed.toFixed(6)},apad,atrim=duration=${seconds},loudnorm=I=-16:TP=-1.5:LRA=11`;
       input.push("-i",storagePath(voice.storageKey));
     }else input.push("-f","lavfi","-i","anullsrc=channel_layout=stereo:sample_rate=48000");
     const scale=`scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1`;
     const motion=!remotionVideo && !visual?.mimeType.startsWith("video/") && shot.motion==="PUSH_IN"?`,zoompan=z='min(zoom+0.0005,1.12)':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=${width}x${height}:fps=24`:!remotionVideo && !visual?.mimeType.startsWith("video/") && shot.motion==="PAN"?`,zoompan=z=1.15:x='min(iw-iw/zoom,on*2)':y='(ih-ih/zoom)/2':d=1:s=${width}x${height}:fps=24`:"";
     const fade=configuration.transition==="FADE"?",fade=t=in:st=0:d=0.2":"";
-    await mediaCommand("ffmpeg",["-y","-threads","1",...input,"-vf",`${scale}${motion}${fade}${captions}`,"-map","0:v:0","-map","1:a:0","-af",audioFilter,"-frames:v",String(shot.durationFrames),"-t",String(seconds),"-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-r","24","-c:a","aac","-ar","48000","-ac","2","-threads","1",output],signal,false,directory);
+    const logo=configuration.logoAssetId?await logoPlate(userId,configuration.logoAssetId,directory,height):null;
+    const corner={TOP_LEFT:"24:24",TOP_RIGHT:"W-w-24:24",BOTTOM_LEFT:"24:H-h-24",BOTTOM_RIGHT:"W-w-24:H-h-24"}[configuration.logoPosition];
+    if(logo)input.push("-loop","1","-framerate","24","-i",logo);
+    const video=logo?["-filter_complex",`[0:v]${scale}${motion}${fade}${captions}[base];[2:v]format=rgba,colorchannelmixer=aa=0.85[logo];[base][logo]overlay=${corner}:shortest=1[v]`,"-map","[v]"]:["-vf",`${scale}${motion}${fade}${captions}`,"-map","0:v:0"];
+    await mediaCommand("ffmpeg",["-y","-threads","1",...input,...video,"-map","1:a:0","-af",audioFilter,"-frames:v",String(shot.durationFrames),"-t",String(seconds),"-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-r","24","-c:a","aac","-ar","48000","-ac","2","-threads","1",output],signal,false,directory);
     return {reused:false,signature};
   }
   const [width,height]=dimensions(configuration.ratio,configuration.resolution);
@@ -125,16 +142,22 @@ export async function assemble(jobId: string, manifest: Manifest, configuration:
   }
   await mediaCommand("ffmpeg",["-y","-f","concat","-safe","1","-i",path.join(directory,"concat.txt"),...input,...(filters.length?["-filter_complex",filters.join(";"),"-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-t",String(configuration.durationSeconds)]:["-c","copy"]),"-movflags","+faststart",path.join(directory,"film.mp4"),...stemFiles.flatMap(([label,file])=>["-map",`[${label}]`,"-c:a","aac","-t",String(configuration.durationSeconds),path.join(directory,file)])],signal);
   const info = JSON.parse(await mediaCommand("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height", "-of", "json", path.join(directory, "film.mp4")], signal));
-  if (Math.abs(Number(info.format?.duration) - configuration.durationSeconds) > 0.1 || !info.streams?.some((s: { codec_type: string }) => s.codec_type === "video")) throw new FactoryError("QC_DURATION_FAILED", 503);
+  checkFinalMedia(info,configuration.durationSeconds,configuration.mediaMode==="MULTIMEDIA" && configuration.narration && edit.shots.some(s=>s.narration.trim()));
   const cues=await productionCaptions(edit,configuration,plan,userId);
   await writeFile(path.join(directory, "manifest.json"), JSON.stringify({ output: configuration.mediaMode==="MULTIMEDIA"?"multimedia_film":"silent_storyboard_film", configuration, manifest, timeline: edit, qc: info,captions:cues,captionTiming:configuration.forcedAlignment?"forced-aligned words, adjusted by narration playback speed":"estimated phrase timing; not forced-aligned words" }, null, 2));
   await writeFile(path.join(directory, "captions.srt"), subtitles(edit, "srt", configuration.language,cues));
   await writeFile(path.join(directory, "captions.vtt"), subtitles(edit, "vtt", configuration.language,cues));
   await writeFile(path.join(directory, "transcript.txt"), edit.shots.map(s => s.narration).join("\n\n"));
-  await copyFile(path.join(directory,"plate-0.png"),path.join(directory,"thumbnail.png")).catch(async()=>{await sharp(Buffer.from(storyboardSvg(manifest.chapters[0].title,0,configuration.ratio,configuration.language==="fa"))).png().toFile(path.join(directory,"thumbnail.png"));});
+  const chosenThumbnail=configuration.thumbnailAssetId&&userId?await ownedAsset(userId,configuration.thumbnailAssetId).catch(()=>null):null;
+  if(chosenThumbnail?.kind==="IMAGE")await sharp(storagePath(chosenThumbnail.storageKey),{limitInputPixels:40000000}).resize({width:1280,height:1280,fit:"inside",withoutEnlargement:true}).png().toFile(path.join(directory,"thumbnail.png"));
+  else await copyFile(path.join(directory,"plate-0.png"),path.join(directory,"thumbnail.png")).catch(async()=>{await sharp(Buffer.from(storyboardSvg(manifest.chapters[0].title,0,configuration.ratio,configuration.language==="fa"))).png().toFile(path.join(directory,"thumbnail.png"));});
   const chapterStarts=manifest.chapters.map((chapter,index)=>{const s=edit.shots.find(shot=>shot.chapter===index)!;const total=Math.floor(s.startFrame/24);return `${Math.floor(total/60)}:${String(total%60).padStart(2,"0")} ${chapter.title}`;});
   await writeFile(path.join(directory,"chapters.txt"),chapterStarts.join("\n"));
-  const files = [["video", "film.mp4"], ["manifest", "manifest.json"], ["srt", "captions.srt"], ["vtt", "captions.vtt"], ["transcript", "transcript.txt"],["thumbnail","thumbnail.png"],["chapters","chapters.txt"]];
+  // Ready-to-paste upload text for creators who publish by hand.
+  const owner=await prisma.videoFactoryJob.findUnique({where:{id:jobId},select:{project:{select:{title:true,brief:true}}}}).catch(()=>null);
+  const channel=userId?await getChannelProfile(userId).catch(()=>null):null;
+  await writeFile(path.join(directory,"youtube.txt"),youtubeMetadata({title:owner?.project.title || manifest.chapters[0].title,brief:owner?.project.brief || edit.shots.map(s=>s.narration).join(" "),language:configuration.language,chapters:chapterStarts,keywords:channel?.keywords,genre:configuration.genre,channelName:channel?.name}));
+  const files = [["video", "film.mp4"], ["manifest", "manifest.json"], ["srt", "captions.srt"], ["vtt", "captions.vtt"], ["transcript", "transcript.txt"],["thumbnail","thumbnail.png"],["chapters","chapters.txt"],["youtube","youtube.txt"]];
   for(const [,file] of stemFiles)files.push([`stem_${file.split(".")[0]}`,file]);
   const archive=new JSZip();for(const [,fileName] of files)archive.file(fileName,createReadStream(path.join(directory,fileName)));
   await pipeline(archive.generateNodeStream({streamFiles:true,compression:"STORE"}),createWriteStream(path.join(directory,"project.zip")));
@@ -142,9 +165,14 @@ export async function assemble(jobId: string, manifest: Manifest, configuration:
   return Promise.all(files.map(async ([kind, fileName]) => ({ kind, fileName, bytes: (await stat(path.join(directory, fileName))).size })));
 }
 export function artifactPath(jobId: string, fileName: string) {
-  if (!["film.mp4", "manifest.json", "captions.srt", "captions.vtt", "transcript.txt","thumbnail.png","chapters.txt","project.zip","narration.m4a","music.m4a","layers.m4a"].includes(fileName)) throw new FactoryError("ARTIFACT_NOT_FOUND", 404);
+  if (!["film.mp4", "manifest.json", "captions.srt", "captions.vtt", "transcript.txt","thumbnail.png","chapters.txt","youtube.txt","project.zip","narration.m4a","music.m4a","layers.m4a"].includes(fileName)) throw new FactoryError("ARTIFACT_NOT_FOUND", 404);
   return path.join(artifactDirectory(jobId), fileName);
 }
-
-
-
+/** The channel logo scaled to 8% of the frame height, as a PNG with alpha. Only the owner's image assets are used. */
+async function logoPlate(userId:string,assetId:string,directory:string,frameHeight:number){
+  const asset=await ownedAsset(userId,assetId).catch(()=>null);
+  if(!asset || !asset.mimeType.startsWith("image/"))return null;
+  const file=path.join(directory,"logo.png");
+  await sharp(storagePath(asset.storageKey),{limitInputPixels:40000000}).resize({height:Math.max(24,Math.round(frameHeight*0.08)),withoutEnlargement:false}).png().toFile(file);
+  return file;
+}

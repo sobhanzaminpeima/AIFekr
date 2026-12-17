@@ -5,6 +5,7 @@ import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { randomBytes } from "crypto";
 import { sendEmail } from "@/lib/email/resend";
+import { sendEventSms } from "@/lib/sms/events";
 
 const INVITE_EXPIRY_DAYS = 7;
 
@@ -57,6 +58,10 @@ export async function POST(req: NextRequest) {
       <p style="color:#888;font-size:12px;margin-top:16px;">این دعوت تا ${INVITE_EXPIRY_DAYS} روز دیگر معتبر است.</p>
     </div>`
   ).catch(console.error);
+
+  // Existing users with a mobile number also get an SMS pointing them to sign in.
+  const invitee = await prisma.user.findUnique({ where: { email: email.trim() }, select: { phone: true } });
+  void sendEventSms("team_invite", invitee?.phone, [user.name || "یکی از اعضا", team.name], invite.id);
 
   return NextResponse.json({ success: true, invite: { id: invite.id, email: invite.email, expiresAt: invite.expiresAt } });
 }

@@ -28,7 +28,16 @@ describe("goal search", () => {
   it("finds tools by what the user wants to do (en)", () => {
     expect(top("I want to make a Reel")).toMatch(/\/video-factory|\/social/);
     expect(top("create a quiz from my PDF")).toBe("/student?view=courses&tool=practice");
-    expect(top("connect Instagram")).toBe("/social");
+    expect(top("connect Instagram")).toBe("/social?tab=connections");
+  });
+
+  it("lands on the exact tab the tester asked for (UX QA 2026-12-03)", () => {
+    const fa = (q: string) => searchDestinations(q, "fa").map(h => h.href);
+    expect(fa("فاکتور")[0]).toBe("/crm?tab=invoices");
+    expect(fa("فاکتور")).toContain("/accounting");
+    expect(fa("کامنت به دایرکت")[0]).toBe("/social?tab=campaigns");
+    expect(fa("مشتری")[0]).toBe("/crm?tab=contacts");
+    expect(searchDestinations("zzqqxx", "fa")).toEqual([]);
     expect(top("manage customers")).toBe("/crm");
     expect(top("create a workout plan")).toBe("/fitness");
     expect(top("generate an AI voice")).toBe("/voice-studio");

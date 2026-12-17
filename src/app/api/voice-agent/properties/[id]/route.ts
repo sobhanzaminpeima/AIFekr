@@ -5,6 +5,7 @@ import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
 import { prisma } from "@/lib/db/prisma";
 import { serializeVoiceProperty } from "@/lib/voice/workspace";
+import { recordPriceChange } from "@/lib/realEstate/priceHistory";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireAuth(req);
@@ -24,7 +25,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   for(const key of ["bedrooms","bathrooms"]){const v=body[key];if(v!==undefined&&v!==null&&(!Number.isInteger(v)||v<0||v>1000))return NextResponse.json({error:`Invalid ${key}`},{status:400});}
   if(areaSqm!==undefined&&areaSqm!==null&&(typeof areaSqm!=="number"||!Number.isFinite(areaSqm)||areaSqm<=0||areaSqm>1e9))return NextResponse.json({error:"Invalid area"},{status:400});
 
-  const updated = await prisma.property.update({
+  const updated = await prisma.$transaction(async (tx) => {
+  const row = await tx.property.update({
     where: { id },
     data: {
       title: typeof title === "string" && title.trim() ? title.trim() : undefined,
@@ -37,6 +39,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       description: description === undefined ? undefined : description || null,
       status: typeof status === "string" ? status : undefined,
     },
+  });
+  await recordPriceChange(tx, {
+    propertyId: row.id, businessId: row.businessId, actorId: user.id, source: "manual",
+    before: { price: existing.price, currency: existing.currency, status: existing.status, updatedAt: existing.updatedAt },
+    after: { price: row.price, currency: row.currency, status: row.status },
+  });
+  return row;
   });
   return NextResponse.json({ property: serializeVoiceProperty(updated) });
 }

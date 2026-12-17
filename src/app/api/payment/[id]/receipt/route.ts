@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { createHash } from "crypto";
 import { notifyReceipt } from "@/lib/payment/bank";
 import { rateLimit } from "@/lib/utils/rateLimit";
+import { notifyPaymentSms } from "@/lib/sms/events";
 export const dynamic="force-dynamic";
 const MAX=5*1024*1024;
 function mime(b:Buffer){if(b.subarray(0,5).toString()==="%PDF-")return "application/pdf";if(b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return "image/png";if(b[0]===255&&b[1]===216&&b[2]===255)return "image/jpeg";return null;}
@@ -36,5 +37,6 @@ export async function POST(req:NextRequest, props:{params: Promise<{id:string}>}
  if(!result.count)return bankError(req,"Receipt already submitted or payment unavailable",409);
  }catch(e){if((e as {code?:string}).code==="P2002")return bankError(req,"This receipt was already submitted",409);throw e;}
  await notifyReceipt(params.id);
+ void notifyPaymentSms(params.id);
  return NextResponse.json({success:true});
 }

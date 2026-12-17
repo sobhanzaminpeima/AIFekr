@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { rateLimit } from "@/lib/utils/rateLimit";
-import { bootstrap, saveProject, deleteProject, ownedProject, ownedGeneration, enqueueSpeech, cancelGeneration, audioUrl, voiceScope, publicGeneration, savePreset, deletePreset } from "@/lib/voice-studio/service";
+import { bootstrap, saveProject, deleteProject, ownedProject, ownedGeneration, enqueueSpeech, cancelGeneration, audioUrl, localAudio, voiceScope, publicGeneration, savePreset, deletePreset } from "@/lib/voice-studio/service";
 import { VoiceError } from "@/lib/voice-studio/domain";
 import { prisma } from "@/lib/db/prisma";
 import { boundedJson } from "@/lib/voice-studio/request";
 import { randomUUID } from "node:crypto";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 /** Browser id for the free-sample limit (lib/voice-studio/service trialSamplesUsed); set on the first visit. */
 const DEVICE_COOKIE = "aifekr_did";
 const deviceOf = (req: NextRequest) => { const v = req.cookies.get(DEVICE_COOKIE)?.value; return v && /^[0-9a-f-]{36}$/.test(v) ? v : null; };
@@ -16,6 +17,18 @@ function failure(e: unknown) { return NextResponse.json({ code: e instanceof Voi
 export async function GET(req: NextRequest) { const user = await requireAuth(req); if (!user)
     return unauthorizedResponse(req); try {
     const id = req.nextUrl.searchParams.get("audio");
+    const download = req.nextUrl.searchParams.get("download") === "1";
+    if (id && req.nextUrl.searchParams.get("stream") === "1") {
+        const bytes = await localAudio(user.id, id);
+        if (!bytes) return NextResponse.json({ code: "AUDIO_EXPIRED_OR_UNAVAILABLE" }, { status: 410 });
+        return new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "audio/mpeg", "Content-Length": String(bytes.length), "Cache-Control": "private, no-store", ...(download ? { "Content-Disposition": `attachment; filename="aifekr-${id.replace(/[^a-zA-Z0-9-]/g, "")}.mp3"` } : {}) } });
+    }
+    // Audio on the server's disk (R2 fallback) is served by this route instead of a signed R2 link.
+    if (id && await localAudio(user.id, id).catch(() => null)) {
+        const own = new URL("/api/voice-studio", publicAppUrl()); own.searchParams.set("audio", id); own.searchParams.set("stream", "1"); if (download) own.searchParams.set("download", "1");
+        if (req.nextUrl.searchParams.get("format") === "json") return NextResponse.json({ url: own.toString() }, { headers: { "Cache-Control": "private, no-store" } });
+        return NextResponse.redirect(own, { headers: { "Cache-Control": "private, no-store" } });
+    }
     // The native app fetches with redirects disabled, so it asks for the signed link as JSON.
     if (id && req.nextUrl.searchParams.get("format") === "json")
         return NextResponse.json({ url: await audioUrl(user.id, id, req.nextUrl.searchParams.get("download") === "1") }, { headers: { "Cache-Control": "private, no-store" } });

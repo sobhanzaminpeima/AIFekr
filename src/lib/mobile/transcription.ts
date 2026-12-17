@@ -9,7 +9,7 @@ import {reserveLoggedCredits,refundLoggedReservation} from "@/lib/utils/teamCred
 export const TRANSCRIPTION_MAX_BYTES=25*1024*1024;
 const audioTypes=new Set(["audio/mpeg","audio/mp4","audio/mp4a-latm","audio/wav","audio/x-wav","audio/webm","audio/ogg","audio/flac"]);
 export function validAudio(file:{type:string;size:number}){return audioTypes.has(file.type)&&file.size>0&&file.size<=TRANSCRIPTION_MAX_BYTES;}
-export async function transcriptionQuote(){const costs=await getCreditCosts();const provider=PROVIDERS.find(p=>p.id==="openai-direct");return {credits:costs[toolCostKey("mobile.transcribe")]??costs.tool,available:!!provider?.apiKey&&provider.apiKey.length>=10,maxBytes:TRANSCRIPTION_MAX_BYTES};}
+export async function transcriptionQuote(){const costs=await getCreditCosts();const provider=PROVIDERS.find(p=>p.id==="openai-direct");return {credits:costs[toolCostKey("mobile.transcribe")]??costs.tool,available:(!!provider?.apiKey&&provider.apiKey.length>=10)||!!process.env.GROQ_API_KEY,maxBytes:TRANSCRIPTION_MAX_BYTES};}
 export async function transcribeMobile(userId:string,file:File,requestKey:string,acceptedCredits:number,locale:string){
  const quote=await transcriptionQuote();if(!quote.available)return {status:503,body:{error:"Transcription provider is not configured"}};
  if(acceptedCredits<quote.credits)return {status:409,body:{error:"Cost changed; review the estimate",quote}};
@@ -27,8 +27,10 @@ export async function transcribeMobile(userId:string,file:File,requestKey:string
  let text:string;
  try{
   const provider=PROVIDERS.find(p=>p.id==="openai-direct")!;const body=new FormData();body.set("file",new File([bytes],file.name,{type:file.type}));body.set("model",process.env.OPENAI_TRANSCRIPTION_MODEL||"gpt-4o-mini-transcribe");body.set("response_format","json");if(["fa","en","tr"].includes(locale))body.set("language",locale);
-  const response=await fetch(`${provider.baseURL}/audio/transcriptions`,{method:"POST",body,headers:{Authorization:`Bearer ${provider.apiKey}`},signal:AbortSignal.timeout(90000)});
-  if(!response.ok)throw new Error("TRANSCRIPTION_FAILED");const result=await response.json();if(typeof result.text!=="string"||!result.text.trim())throw new Error("TRANSCRIPTION_EMPTY");text=result.text.trim().slice(0,100000);
+  let response=await fetch(`${provider.baseURL}/audio/transcriptions`,{method:"POST",body,headers:{Authorization:`Bearer ${provider.apiKey}`},signal:AbortSignal.timeout(90000)}).catch(()=>null);
+  // OpenAI refuses this server's region at times: the same audio then goes to Groq's Whisper (OpenAI-compatible API).
+  if((!response||!response.ok)&&process.env.GROQ_API_KEY){const g=new FormData();g.set("file",new File([bytes],file.name,{type:file.type}));g.set("model",process.env.GROQ_TRANSCRIPTION_MODEL||"whisper-large-v3-turbo");g.set("response_format","json");if(["fa","en","tr"].includes(locale))g.set("language",locale);response=await fetch("https://api.groq.com/openai/v1/audio/transcriptions",{method:"POST",body:g,headers:{Authorization:`Bearer ${process.env.GROQ_API_KEY}`},signal:AbortSignal.timeout(90000)}).catch(()=>null);}
+  if(!response||!response.ok)throw new Error("TRANSCRIPTION_FAILED");const result=await response.json();if(typeof result.text!=="string"||!result.text.trim())throw new Error("TRANSCRIPTION_EMPTY");text=result.text.trim().slice(0,100000);
  }catch{
   await prisma.$transaction(async tx=>{const claim=await tx.mobileRequest.updateMany({where:{id:admitted.job.id,status:"RUNNING"},data:{status:"REFUNDED"}});if(claim.count)await refundLoggedReservation(tx,{...admitted.reservation,userId,credits:quote.credits},{feature:"mobile.transcribe",requestKey},"tool");});
   return {status:502,body:{error:"Transcription failed; reserved credits refunded",status:"REFUNDED"}};

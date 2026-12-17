@@ -57,6 +57,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
       taxRate: typeof taxRate === "number" ? taxRate : undefined,
       isActive: typeof isActive === "boolean" ? isActive : undefined,
       imageUrl: imageUrl !== undefined ? imageUrl : undefined,
+      trackStock: typeof body.trackStock === "boolean" ? body.trackStock : undefined,
+      reorderLevel: body.reorderLevel === null ? null : typeof body.reorderLevel === "number" && body.reorderLevel >= 0 ? body.reorderLevel : undefined,
     },
   });
   return NextResponse.json({ product });

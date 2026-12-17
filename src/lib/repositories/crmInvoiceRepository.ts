@@ -48,14 +48,16 @@ export async function createInvoiceWithNumber(
   maxAttempts = 5,
   businessId?: string | null,
   client: Prisma.TransactionClient = prisma,
+  prefix: "INV" | "QUO" = "INV",
 ) {
+  void businessId; // numbering is per account (unique on userId+invoiceNumber), across its businesses
   const year = new Date().getFullYear();
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const countThisYear = await client.crmInvoice.count({
-      where: { userId, ...(businessId ? { businessId } : {}), invoiceNumber: { startsWith: `INV-${year}-` } },
+      where: { userId, invoiceNumber: { startsWith: `${prefix}-${year}-` } },
     });
     const seq = String(countThisYear + 1 + attempt).padStart(4, "0");
-    const invoiceNumber = `INV-${year}-${seq}`;
+    const invoiceNumber = `${prefix}-${year}-${seq}`;
     try {
       return await client.crmInvoice.create({
         data: { ...data, invoiceNumber, user: { connect: { id: userId } } },

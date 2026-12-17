@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { routedStreamChat } from "@/lib/ai/router";
 import { isCustomProviderModel, streamCustomProvider } from "@/lib/ai/customProviders";
 import { withToolCredits } from "@/lib/utils/withToolCredits";
+import { brandPromptFor } from "@/lib/social/brandProfile";
 
 const SYSTEM = `شما یک استراتژیست شبکه‌های اجتماعی حرفه‌ای هستید. پست‌های جذاب، پرتعامل و بهینه برای هر پلتفرم می‌نویسید. پاسخ‌ها را به زبانی که کاربر مشخص می‌کند بنویسید.`;
 
@@ -98,7 +99,8 @@ async function handlePost(req: NextRequest) {
   try {
     const body = await req.json();
     const { type = "posts", model } = body;
-    const prompt = type === "calendar" ? buildCalendarPrompt(body) : buildPrompt(body);
+    // The saved brand memory (voice, offer, sample posts, next step) is read server-side, never trusted from the client.
+    const prompt = (type === "calendar" ? buildCalendarPrompt(body) : buildPrompt(body)) + (await brandPromptFor(user.id));
     let fullContent = "";
 
     const stream = new ReadableStream({

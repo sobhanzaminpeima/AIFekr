@@ -8,334 +8,350 @@ datasource db {
 }
 
 model AiChatGuest {
- id String @id
- ipHash String
- used Int @default(0)
- transcript String @default("[]")
- mergedUserId String?
- mergedConversationId String?
- expiresAt DateTime
- createdAt DateTime @default(now())
- @@index([ipHash,createdAt])
- @@index([expiresAt])
+  id                   String   @id
+  ipHash               String
+  used                 Int      @default(0)
+  transcript           String   @default("[]")
+  mergedUserId         String?
+  mergedConversationId String?
+  expiresAt            DateTime
+  createdAt            DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+  @@index([expiresAt])
 }
+
 model AiChatDiscoveryPreference {
- ownerKey String @id
- disabled Boolean @default(false)
- dismissed String @default("[]")
+  ownerKey  String  @id
+  disabled  Boolean @default(false)
+  dismissed String  @default("[]")
 }
+
 model AiChatDiscoveryEvent {
- id String @id
- ownerKey String
- requestId String
- moduleId String
- action String
- createdAt DateTime @default(now())
- @@index([ownerKey,createdAt])
- @@index([action,createdAt])
+  id        String   @id
+  ownerKey  String
+  requestId String
+  moduleId  String
+  action    String
+  createdAt DateTime @default(now())
+
+  @@index([ownerKey, createdAt])
+  @@index([action, createdAt])
 }
+
 model AiChatQuota {
- id String @id
- used Int @default(0)
- updatedAt DateTime @updatedAt
+  id        String   @id
+  used      Int      @default(0)
+  updatedAt DateTime @updatedAt
 }
+
 model AiChatRequest {
- id String @id
- ownerKey String
- userId String?
- guestId String?
- conversationId String?
- assistantMessageId String?
- status String @default("PENDING")
- input String
- output String @default("")
- model String
- credits Int @default(0)
- reservation String?
- usage String @default("{}")
- costUsd Float @default(0.05)
- feedback Int?
- errorCode String?
- createdAt DateTime @default(now())
- completedAt DateTime?
- @@index([ownerKey,createdAt])
- @@index([status,createdAt])
+  id                 String    @id
+  ownerKey           String
+  userId             String?
+  guestId            String?
+  conversationId     String?
+  assistantMessageId String?
+  status             String    @default("PENDING")
+  input              String
+  output             String    @default("")
+  model              String
+  credits            Int       @default(0)
+  reservation        String?
+  usage              String    @default("{}")
+  costUsd            Float     @default(0.05)
+  feedback           Int?
+  errorCode          String?
+  createdAt          DateTime  @default(now())
+  completedAt        DateTime?
+
+  @@index([ownerKey, createdAt])
+  @@index([status, createdAt])
 }
 
 /// Shared, administrator-reviewed course catalog. JSON content is strictly validated.
 model AiCourse {
-  id           String   @id @default(cuid())
-  creatorId    String
-  fieldOfStudy String
-  title        String
-  description  String
-  language     String   @default("en")
-  status       String   @default("DRAFT")
-  content      String?
-  version      Int      @default(0)
-  activeJobId  String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  publishedAt DateTime?
-  jobs         AiCourseGenerationJob[]
-  progress     AiCourseProgress[]
-  difficulty   String @default("BEGINNER")
-  durationMinutes Int @default(60)
-  topic        String @default("")
-  skills       String @default("[]")
-  prerequisites String @default("")
-  coverUrl     String?
-  configuration String @default("{}")
-  blueprint    String?
+  id                  String                  @id @default(cuid())
+  creatorId           String
+  fieldOfStudy        String
+  title               String
+  description         String
+  language            String                  @default("en")
+  status              String                  @default("DRAFT")
+  content             String?
+  version             Int                     @default(0)
+  activeJobId         String?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  publishedAt         DateTime?
+  jobs                AiCourseGenerationJob[]
+  progress            AiCourseProgress[]
+  difficulty          String                  @default("BEGINNER")
+  durationMinutes     Int                     @default(60)
+  topic               String                  @default("")
+  skills              String                  @default("[]")
+  prerequisites       String                  @default("")
+  coverUrl            String?
+  configuration       String                  @default("{}")
+  blueprint           String?
   blueprintApprovedAt DateTime?
-  majors       AiCourseMajor[]
-  publishedVersionId String?
-  publishedVersion AiCourseVersion? @relation("PublishedAcademyVersion",fields:[publishedVersionId],references:[id],onDelete:Restrict)
-  revisions AiCourseRevision[]
-  versions     AiCourseVersion[] @relation("AcademyCourseVersions")
+  majors              AiCourseMajor[]
+  publishedVersionId  String?
+  publishedVersion    AiCourseVersion?        @relation("PublishedAcademyVersion", fields: [publishedVersionId], references: [id], onDelete: Restrict)
+  revisions           AiCourseRevision[]
+  versions            AiCourseVersion[]       @relation("AcademyCourseVersions")
+
   @@index([status, language])
 }
 
 /// Idempotency and lease record; credits are held in the existing User/Team wallets.
 model AiCourseGenerationJob {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   courseId       String
   userId         String
   idempotencyKey String
   requestHash    String
-  status         String   @default("GENERATING")
+  status         String    @default("GENERATING")
   credits        Int
-  usageLogId     String   @unique
+  usageLogId     String    @unique
   payerTeamId    String?
-  mirroredAi     Float    @default(0)
+  mirroredAi     Float     @default(0)
   previousStatus String
   failureCode    String?
   provider       String?
   model          String?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
   expiresAt      DateTime
   completedAt    DateTime?
-  course         AiCourse @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  phase          String @default("FULL")
-  checkpoint     String @default("{}")
+  course         AiCourse  @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  phase          String    @default("FULL")
+  checkpoint     String    @default("{}")
+
   @@unique([userId, idempotencyKey])
   @@index([status, expiresAt])
 }
 
 model AiCourseProgress {
-  id             String   @id @default(cuid())
-  userId         String
-  courseId       String
-  version        Int
-  completed      String   @default("[]")
-  quizPassed     String   @default("[]")
-  completedAt    DateTime?
-  certificateId  String?  @unique
+  id               String    @id @default(cuid())
+  userId           String
+  courseId         String
+  version          Int
+  completed        String    @default("[]")
+  quizPassed       String    @default("[]")
+  completedAt      DateTime?
+  certificateId    String?   @unique
   certificateTitle String?
-  certificateName String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  versionId      String?
-  startedAt      DateTime?
-  lastActivityAt DateTime?
-  state          String @default("NOT_STARTED")
-  finalPassed    Boolean @default(false)
-  course         AiCourse @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  certificateName  String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  versionId        String?
+  startedAt        DateTime?
+  lastActivityAt   DateTime?
+  state            String    @default("NOT_STARTED")
+  finalPassed      Boolean   @default(false)
+  course           AiCourse  @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
   @@unique([userId, courseId, version])
 }
 
 model AcademicMajor {
-  id String @id @default(cuid())
-  name String
-  slug String @unique
-  description String @default("")
-  faculty String @default("")
-  status String @default("ACTIVE")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id              String                   @id @default(cuid())
+  name            String
+  slug            String                   @unique
+  description     String                   @default("")
+  faculty         String                   @default("")
+  status          String                   @default("ACTIVE")
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
   specializations AcademicSpecialization[]
-  profiles StudentAcademicProfile[]
-  courses AiCourseMajor[]
+  profiles        StudentAcademicProfile[]
+  courses         AiCourseMajor[]
 }
 
 model AcademicSpecialization {
-  id String @id @default(cuid())
+  id      String        @id @default(cuid())
   majorId String
-  name String
-  status String @default("ACTIVE")
-  major AcademicMajor @relation(fields:[majorId], references:[id], onDelete:Restrict)
-  @@unique([majorId,name])
+  name    String
+  status  String        @default("ACTIVE")
+  major   AcademicMajor @relation(fields: [majorId], references: [id], onDelete: Restrict)
+
+  @@unique([majorId, name])
 }
 
 model StudentAcademicProfile {
-  userId String @id
-  majorId String?
-  specializationId String?
-  educationLevel String @default("")
-  institution String @default("")
-  faculty String @default("")
-  academicYear Int?
+  userId                 String         @id
+  majorId                String?
+  specializationId       String?
+  educationLevel         String         @default("")
+  institution            String         @default("")
+  faculty                String         @default("")
+  academicYear           Int?
   expectedGraduationYear Int?
-  interests String @default("[]")
-  learningGoals String @default("")
-  updatedAt DateTime @updatedAt
-  major AcademicMajor? @relation(fields:[majorId],references:[id],onDelete:Restrict)
+  interests              String         @default("[]")
+  learningGoals          String         @default("")
+  updatedAt              DateTime       @updatedAt
+  major                  AcademicMajor? @relation(fields: [majorId], references: [id], onDelete: Restrict)
 }
 
 model AiCourseMajor {
-  id String @id @default(cuid())
-  courseId String
-  majorId String
-  relevance String @default("PRIMARY")
+  id               String        @id @default(cuid())
+  courseId         String
+  majorId          String
+  relevance        String        @default("PRIMARY")
   specializationId String?
-  course AiCourse @relation(fields:[courseId],references:[id],onDelete:Restrict)
-  major AcademicMajor @relation(fields:[majorId],references:[id],onDelete:Restrict)
-  @@unique([courseId,majorId])
+  course           AiCourse      @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  major            AcademicMajor @relation(fields: [majorId], references: [id], onDelete: Restrict)
+
+  @@unique([courseId, majorId])
 }
 
 /// Immutable published educational and assessment requirements.
 model AiCourseVersion {
-  publishedFor AiCourse[] @relation("PublishedAcademyVersion")
-  difficulty String @default("BEGINNER")
-  durationMinutes Int @default(0)
-  topic String @default("")
-  skills String @default("[]")
-  coverUrl String?
-  prerequisites String @default("")
-  majorIds String @default("[]")
-  notes AiCourseLessonNote[]
-  id String @id @default(cuid())
-  courseId String
-  version Int
-  title String
-  description String
-  language String
-  content String
-  requirements String
-  metadata String @default("{}")
-  publishedAt DateTime @default(now())
-  course AiCourse @relation("AcademyCourseVersions",fields:[courseId],references:[id],onDelete:Restrict)
-  @@unique([courseId,version])
+  publishedFor    AiCourse[]           @relation("PublishedAcademyVersion")
+  difficulty      String               @default("BEGINNER")
+  durationMinutes Int                  @default(0)
+  topic           String               @default("")
+  skills          String               @default("[]")
+  coverUrl        String?
+  prerequisites   String               @default("")
+  majorIds        String               @default("[]")
+  notes           AiCourseLessonNote[]
+  id              String               @id @default(cuid())
+  courseId        String
+  version         Int
+  title           String
+  description     String
+  language        String
+  content         String
+  requirements    String
+  metadata        String               @default("{}")
+  publishedAt     DateTime             @default(now())
+  course          AiCourse             @relation("AcademyCourseVersions", fields: [courseId], references: [id], onDelete: Restrict)
+
+  @@unique([courseId, version])
 }
 
 model AiCourseAssessmentAttempt {
-  id String @id @default(cuid())
+  id           String   @id @default(cuid())
   enrollmentId String
-  userId String
-  versionId String
+  userId       String
+  versionId    String
   assessmentId String
-  requestKey String
-  answers String
-  score Float
-  passed Boolean
-  createdAt DateTime @default(now())
-  @@unique([enrollmentId,requestKey])
-  @@index([userId,createdAt])
-  @@index([enrollmentId,assessmentId])
+  requestKey   String
+  answers      String
+  score        Float
+  passed       Boolean
+  createdAt    DateTime @default(now())
+
+  @@unique([enrollmentId, requestKey])
+  @@index([userId, createdAt])
+  @@index([enrollmentId, assessmentId])
 }
 
 model AiCourseCompletion {
-  id String @id @default(cuid())
-  enrollmentId String @unique
-  userId String
-  courseId String
-  versionId String
-  score Float?
-  completedAt DateTime @default(now())
-  certificate AiCourseCertificate?
+  id           String               @id @default(cuid())
+  enrollmentId String               @unique
+  userId       String
+  courseId     String
+  versionId    String
+  score        Float?
+  completedAt  DateTime             @default(now())
+  certificate  AiCourseCertificate?
 }
 
 model AiCourseCertificate {
-  verificationCount Int @default(0)
-  lastVerifiedAt DateTime?
-  id String @id @default(cuid())
-  completionId String @unique
-  verificationCode String @unique
-  studentName String
-  courseTitle String
-  version Int
-  learningArea String
-  durationMinutes Int
-  skills String
-  status String @default("ACTIVE")
-  issuedAt DateTime @default(now())
-  revokedAt DateTime?
-  revokedBy String?
-  revocationReason String?
-  completion AiCourseCompletion @relation(fields:[completionId],references:[id],onDelete:Restrict)
-  @@index([status,issuedAt])
+  verificationCount Int                @default(0)
+  lastVerifiedAt    DateTime?
+  id                String             @id @default(cuid())
+  completionId      String             @unique
+  verificationCode  String             @unique
+  studentName       String
+  courseTitle       String
+  version           Int
+  learningArea      String
+  durationMinutes   Int
+  skills            String
+  status            String             @default("ACTIVE")
+  issuedAt          DateTime           @default(now())
+  revokedAt         DateTime?
+  revokedBy         String?
+  revocationReason  String?
+  completion        AiCourseCompletion @relation(fields: [completionId], references: [id], onDelete: Restrict)
+
+  @@index([status, issuedAt])
 }
 
 model AcademyLearningPath {
-  id String @id @default(cuid())
-  title String
-  description String @default("")
-  majorId String?
-  status String @default("DRAFT")
-  courses String @default("[]")
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  title       String
+  description String   @default("")
+  majorId     String?
+  status      String   @default("DRAFT")
+  courses     String   @default("[]")
+  updatedAt   DateTime @updatedAt
 }
 
 model User {
-  playProfile PlayProfile?
-  playSessions PlaySession[]
-  mobileSessions MobileSession[]
-  mobileRequests MobileRequest[]
+  playProfile         PlayProfile?
+  playSessions        PlaySession[]
+  mobileSessions      MobileSession[]
+  mobileRequests      MobileRequest[]
   fitnessAccessExpiry DateTime?
-  fitnessProfile FitnessProfile?
-  fitnessSessions FitnessSession[]
-  fitnessDiary FitnessDiary[]
-  fitnessTrainer FitnessTrainer?
-  fitnessApplication FitnessTrainerApplication?
-  fitnessOrders FitnessMarketOrder[]
-  fitnessBookings FitnessBooking[]
-  billingQuotes BillingQuote[]
+  fitnessProfile      FitnessProfile?
+  fitnessSessions     FitnessSession[]
+  fitnessDiary        FitnessDiary[]
+  fitnessTrainer      FitnessTrainer?
+  fitnessApplication  FitnessTrainerApplication?
+  fitnessOrders       FitnessMarketOrder[]
+  fitnessBookings     FitnessBooking[]
+  billingQuotes       BillingQuote[]
 
-  referralCodeAliases ReferralCodeAlias[]
-  growthProfile  GrowthProfile?
-  growthEvents   GrowthEvent[]
-  growthTouches  GrowthTouch[]
-  growthMessages GrowthMessage[]
-  growthNotes    GrowthNote[]
-  @@index([signupNotifiedAt, createdAt])
-  id                        String    @id @default(cuid())
-  email                     String?   @unique
+  referralCodeAliases         ReferralCodeAlias[]
+  growthProfile               GrowthProfile?
+  growthEvents                GrowthEvent[]
+  growthTouches               GrowthTouch[]
+  growthMessages              GrowthMessage[]
+  followupJobs                FollowupJob[]
+  followupSuppressions        FollowupSuppression[]
+  growthNotes                 GrowthNote[]
+  id                          String                @id @default(cuid())
+  email                       String?               @unique
   /// Durable new-account alert to support; historical users are marked in migration.
-  signupNotifiedAt           DateTime?
+  signupNotifiedAt            DateTime?
   signupNotificationClaimedAt DateTime?
-  signupNotificationAttempts Int       @default(0)
-  signupNotificationError    String?
-  phone                     String?   @unique
-  passwordHash              String?
-  name                      String?
+  signupNotificationAttempts  Int                   @default(0)
+  signupNotificationError     String?
+  phone                       String?               @unique
+  passwordHash                String?
+  name                        String?
   /// Split out from `name` so registration/admin can collect them separately.
   /// `name` stays in sync (firstName + " " + lastName) so every existing
   /// caller that reads `user.name` keeps working unchanged.
-  firstName                 String?
-  lastName                  String?
+  firstName                   String?
+  lastName                    String?
   /// ISO 3166-1 alpha-2 country code (e.g. "IR", "DE", "US") — collected at
   /// registration and editable from the admin panel.
-  country                   String?
+  country                     String?
   /// Registration audience; independent from paid entitlements.
-  accountType               String    @default("PERSONAL")
+  accountType                 String                @default("PERSONAL")
   /// "fa" | "en" | "de" — chosen at registration. The `lang` cookie is the
   /// live, changeable-anytime preference (LanguageSwitcher), but it's just a
   /// browser cookie: gone on a new device/browser or if cleared. This column
   /// is what login uses to re-set that cookie, so the choice actually
   /// survives across logins instead of silently reverting to the site default.
-  language                  String?
+  language                    String?
   /// User's preferred display currency for fixed-amount displays (referral
   /// wallet, etc.) outside the accounting module, which already has its own
   /// per-property currency. Null means "derive from UI language" (existing
   /// behavior, unchanged for anyone who hasn't picked one explicitly).
   /// "IRT" | "USD" | "EUR".
-  currency                  String?
-  avatar                    String?
-  studentPublicSlug         String?   @unique
-  studentProfilePublic      Boolean   @default(false)
-  role                      String    @default("USER")
-  plan                      String    @default("FREE")
-  credits                   Int       @default(100)
+  currency                    String?
+  avatar                      String?
+  studentPublicSlug           String?               @unique
+  studentProfilePublic        Boolean               @default(false)
+  role                        String                @default("USER")
+  plan                        String                @default("FREE")
+  credits                     Int                   @default(100)
   // Phase 2 of the monetization overhaul: the single `credits` pool is being
   // split into three separately-tracked wallets, matching how the master
   // prompt's pricing model actually meters usage (AI chat tokens, media
@@ -348,58 +364,61 @@ model User {
   // each user's existing `credits` balance into these three proportionally
   // to their real historical usage mix from UsageLog, per the user's
   // explicit decision to migrate this way rather than an even 3-way split.
-  aiCredits                 Float     @default(0)
-  mediaCredits              Float     @default(0)
-  voiceMinutes              Float     @default(0)
-  planExpiry                DateTime?
+  aiCredits                   Float                 @default(0)
+  mediaCredits                Float                 @default(0)
+  voiceMinutes                Float                 @default(0)
+  planExpiry                  DateTime?
   /// Voice Agent add-on tier, purchased and billed separately from `plan` —
   /// same pattern as crmPlan. "NONE" | "ACTIVE".
-  voicePlan                 String    @default("NONE")
-  voicePlanExpiry           DateTime?
+  voicePlan                   String                @default("NONE")
+  voicePlanExpiry             DateTime?
   /// CRM add-on tier, purchased and billed separately from `plan` (the AI-usage
   /// tier) — buying CRM must never overwrite a user's AI plan. "NONE" | "SOLO" | "TEAM".
-  crmPlan                   String    @default("NONE")
-  crmPlanExpiry             DateTime?
-  createdAt                 DateTime  @default(now())
-  updatedAt                 DateTime  @updatedAt
-  lastLoginAt               DateTime?
-  isBlocked                 Boolean   @default(false)
-  industryPackId            String?
+  crmPlan                     String                @default("NONE")
+  crmPlanExpiry               DateTime?
+  /// AIFekr Trade add-on: NONE | PRO. Separate from the AI plan, like crmPlan.
+  tradePlan                   String                @default("NONE")
+  tradePlanExpiry             DateTime?
+  createdAt                   DateTime              @default(now())
+  updatedAt                   DateTime              @updatedAt
+  lastLoginAt                 DateTime?
+  isBlocked                   Boolean               @default(false)
+  industryPackId              String?
   /// Google OAuth subject id — set when the user signs in with Google
-  googleId                  String?   @unique
+  googleId                    String?               @unique
   /// How this account authenticates: "password" | "google"
-  authProvider              String    @default("password")
+  authProvider                String                @default("password")
   /// If true, the CEO orchestrator runs automatically once a day (via cron) and emails a digest — opt-in, off by default.
-  ceoAutoRunEnabled         Boolean   @default(false)
+  ceoAutoRunEnabled           Boolean               @default(false)
   /// Language for the unattended daily CEO briefing. The cron has no request,
   /// so it cannot read the `lang` cookie the interactive route uses — without
   /// this column every scheduled briefing went out in Persian regardless of
   /// the user's language. Captured from the UI language when auto-run is
   /// switched on. Same pattern as AccountingScheduledReport.lang.
-  ceoAutoRunLang            String    @default("fa")
+  ceoAutoRunLang              String                @default("fa")
   /// Onboarding wizard completed
-  onboardingDone            Boolean   @default(false)
+  onboardingDone              Boolean               @default(false)
   /// Standalone AI Chat capability; never removes existing paid entitlements.
-  chatOnly                  Boolean   @default(false)
-  chatPlanExpiry            DateTime?
-  platformEntry             String @default("")
+  chatOnly                    Boolean               @default(false)
+  chatPlanExpiry              DateTime?
+  platformEntry               String                @default("")
   /// Referral system
-  referralDiscountPercent   Int       @default(0)
-  referralCode              String?   @unique
-  referredBy                String?
+  referralDiscountPercent     Int                   @default(0)
+  referralCode                String?               @unique
+  referredBy                  String?
   /// True once the referral signup bonus has been granted to both this user and their referrer — prevents double-granting on plan renewals.
-  referralRewarded          Boolean   @default(false)
+  referralRewarded            Boolean               @default(false)
   /// Affiliate wallet balance in Toman — earned as a configurable % commission
   /// (see SiteSetting key "referral_commission_percent", src/lib/utils/referralWallet.ts)
   /// whenever a user this account referred makes a purchase. Never moved by
   /// automated code beyond the transactions in WalletTransaction — cash
   /// payouts always go through a WalletPayoutRequest an admin resolves
   /// manually after actually sending the money outside this app.
-  walletBalance             Int       @default(0)
+  walletBalance               Int                   @default(0)
   /// Per-user referral commission override, in percent (0-100) — takes
   /// priority over the global `referral_commission_percent` site setting.
   /// Null means "use the global default."
-  commissionPercentOverride Int?
+  commissionPercentOverride   Int?
 
   /// Admin "Invite to AIfekr" tool (src/app/admin/invites). A trial
   /// activation ALSO sets the real plan/planExpiry fields above (those are
@@ -419,87 +438,90 @@ model User {
   invitedByAdminId   String?
   invitedAt          DateTime?
 
-  conversations            Conversation[]
-  projects                 Project[]
-  images                   GeneratedImage[]
-  videos                   GeneratedVideo[]
-  musics                   GeneratedMusic[]
-  payments                 Payment[]
-  walletTransactions       WalletTransaction[]
-  walletPayoutRequests     WalletPayoutRequest[]
-  usageLogs                UsageLog[]
-  otpCodes                 OtpCode[]
-  crmContacts              CrmContact[]
-  crmContactsAssigned      CrmContact[]          @relation("CrmContactAssignee")
-  inviteCards              InviteCard[]
-  crmPipelines             CrmPipeline[]
-  crmDealsOwned            CrmDeal[]             @relation("CrmDealOwnerUser")
-  crmDealsAssigned         CrmDeal[]             @relation("CrmDealAssignee")
-  propertyViewingsAssigned PropertyViewing[]     @relation("PropertyViewingAssignee")
-  crmDocuments             CrmDocument[]
-  crmAutomationRules       CrmAutomationRule[]
-  crmActivities            CrmActivity[]
-  crmTasks                 CrmTask[]
-  crmInsights              CrmInsight[]
-  crmAnalysisRuns          CrmAnalysisRun[]
-  leadForms                LeadForm[]
-  leadSources              LeadSource[]
-  socialBrandProfile       SocialBrandProfile?
-  socialCompetitors        SocialCompetitor[]
-  crmProducts              CrmProduct[]
-  crmInvoices              CrmInvoice[]
-  crmContracts             CrmContract[]
-  crmContractTemplates     CrmContractTemplate[]
-  crmNotes                 CrmNote[]
-  crmProjects              CrmProject[]
-  businessAnalyses         BusinessAnalysis[]
-  socialPosts              SocialPost[]
-  generatedWebsites        GeneratedWebsite[]
-  industryPack             IndustryPack?         @relation(fields: [industryPackId], references: [id])
-  company                  Company?
-  ownedTeam                Team?                 @relation("TeamOwner")
-  teamMembership           TeamMember?
-  seoConnection            SeoConnection?
-  gscConnection            GscConnection?
-  seoSites                 SeoSite[]
-  instagramConnections     InstagramConnection[]
-  scheduledPosts           ScheduledPost[]
-  pipelineRuns             ContentPipelineRun[]
-  agentLessons             ContentAgentLesson[]
-  contentPosts             ContentPost[]
-  businessMemories         BusinessMemory[]
-  startupProjects          StartupProject[]
-  startupInquiries         StartupInquiry[]
-  ceoTasks                 CeoTask[]
-  boardroomSessions        BoardroomSession[]
-  voiceAgents              VoiceAgent[]
-  voiceProperties          Property[]
-  moduleOverrides          UserModuleOverride[]
-  voiceCallLogs            VoiceCallLog[]
-  voiceAppointments        VoiceAppointment[]
-  voiceKnowledgeBase       VoiceKnowledgeBase[]
-  notifications            Notification[]
-  ownedOrganizations       Organization[]        @relation("OrganizationOwner")
-  organizationMemberships  OrganizationMember[]
-  businessMemberships      BusinessMember[]
-  businessesCreated        BusinessWorkspace[]   @relation("BusinessCreator")
-  activeBusinessId         String?
-  activeBusiness           BusinessWorkspace?    @relation("ActiveBusiness", fields: [activeBusinessId], references: [id])
+  conversations             Conversation[]
+  projects                  Project[]
+  images                    GeneratedImage[]
+  videos                    GeneratedVideo[]
+  musics                    GeneratedMusic[]
+  payments                  Payment[]
+  walletTransactions        WalletTransaction[]
+  walletPayoutRequests      WalletPayoutRequest[]
+  usageLogs                 UsageLog[]
+  otpCodes                  OtpCode[]
+  crmContacts               CrmContact[]
+  crmContactsAssigned       CrmContact[]               @relation("CrmContactAssignee")
+  inviteCards               InviteCard[]
+  crmPipelines              CrmPipeline[]
+  crmDealsOwned             CrmDeal[]                  @relation("CrmDealOwnerUser")
+  crmDealsAssigned          CrmDeal[]                  @relation("CrmDealAssignee")
+  propertyViewingsAssigned  PropertyViewing[]          @relation("PropertyViewingAssignee")
+  crmDocuments              CrmDocument[]
+  crmAutomationRules        CrmAutomationRule[]
+  crmActivities             CrmActivity[]
+  crmTasks                  CrmTask[]
+  crmInsights               CrmInsight[]
+  crmAnalysisRuns           CrmAnalysisRun[]
+  leadForms                 LeadForm[]
+  leadSources               LeadSource[]
+  socialBrandProfile        SocialBrandProfile?
+  socialCompetitors         SocialCompetitor[]
+  crmProducts               CrmProduct[]
+  crmInvoices               CrmInvoice[]
+  crmContracts              CrmContract[]
+  crmContractTemplates      CrmContractTemplate[]
+  crmNotes                  CrmNote[]
+  crmProjects               CrmProject[]
+  businessAnalyses          BusinessAnalysis[]
+  socialPosts               SocialPost[]
+  contentProjects           ContentProject[]
+  generatedWebsites         GeneratedWebsite[]
+  industryPack              IndustryPack?              @relation(fields: [industryPackId], references: [id])
+  company                   Company?
+  ownedTeam                 Team?                      @relation("TeamOwner")
+  teamMembership            TeamMember?
+  seoConnection             SeoConnection?
+  gscConnection             GscConnection?
+  seoSites                  SeoSite[]
+  seoGenerations            SeoGeneration[]
+  instagramConnections      InstagramConnection[]
+  scheduledPosts            ScheduledPost[]
+  pipelineRuns              ContentPipelineRun[]
+  agentLessons              ContentAgentLesson[]
+  contentPosts              ContentPost[]
+  businessMemories          BusinessMemory[]
+  startupProjects           StartupProject[]
+  startupInquiries          StartupInquiry[]
+  ceoTasks                  CeoTask[]
+  boardroomSessions         BoardroomSession[]
+  voiceAgents               VoiceAgent[]
+  voiceProperties           Property[]
+  moduleOverrides           UserModuleOverride[]
+  voiceCallLogs             VoiceCallLog[]
+  voiceAppointments         VoiceAppointment[]
+  voiceKnowledgeBase        VoiceKnowledgeBase[]
+  notifications             Notification[]
+  ownedOrganizations        Organization[]             @relation("OrganizationOwner")
+  organizationMemberships   OrganizationMember[]
+  businessMemberships       BusinessMember[]
+  businessesCreated         BusinessWorkspace[]        @relation("BusinessCreator")
+  activeBusinessId          String?
+  activeBusiness            BusinessWorkspace?         @relation("ActiveBusiness", fields: [activeBusinessId], references: [id])
   organizationLedgerEntries OrganizationCreditLedger[] @relation("OrganizationLedgerActor")
-  organizationAuditEvents  OrganizationAuditLog[] @relation("OrganizationAuditActor")
-  studentCourses           StudentCourse[]
-  studentMaterials         StudentMaterial[]
-  studentNotes             StudentNote[]
-  studentFlashcards        StudentFlashcard[]
-  studentQuizAttempts      StudentQuizAttempt[]
-  studentExams             StudentExam[]
-  studentTasks             StudentTask[]
-  studentStudySessions     StudentStudySession[]
-  ownedStudentGroups       StudentStudyGroup[] @relation("StudentStudyGroupOwner")
-  studentGroupMemberships  StudentStudyGroupMember[]
-  studentGroupMessages     StudentStudyGroupMessage[]
-  gameSessions             GameSession[]
+  organizationAuditEvents   OrganizationAuditLog[]     @relation("OrganizationAuditActor")
+  studentCourses            StudentCourse[]
+  studentMaterials          StudentMaterial[]
+  studentNotes              StudentNote[]
+  studentFlashcards         StudentFlashcard[]
+  studentQuizAttempts       StudentQuizAttempt[]
+  studentExams              StudentExam[]
+  studentTasks              StudentTask[]
+  studentStudySessions      StudentStudySession[]
+  ownedStudentGroups        StudentStudyGroup[]        @relation("StudentStudyGroupOwner")
+  studentGroupMemberships   StudentStudyGroupMember[]
+  studentGroupMessages      StudentStudyGroupMessage[]
+  gameSessions              GameSession[]
 
+  @@index([signupNotifiedAt, createdAt])
   @@index([industryPackId])
   @@index([activeBusinessId])
 }
@@ -509,30 +531,30 @@ model User {
 /// normal product continues to behave as it did until another workspace is
 /// explicitly added.
 model Organization {
-  id                    String   @id @default(cuid())
-  name                  String
-  slug                  String   @unique
-  logoUrl               String?
-  industry              String?
-  country               String?
-  timezone              String   @default("UTC")
-  currency              String   @default("USD")
-  language              String   @default("fa")
-  brandSettings         String?
-  resourceStrategy      String   @default("SHARED") // SHARED | ALLOCATED
-  planType              String   @default("PERSONAL")
-  status                String   @default("ACTIVE") // ACTIVE | GRACE | SUSPENDED | ARCHIVED
-  subscriptionStartsAt  DateTime?
-  subscriptionEndsAt    DateTime?
-  renewalStatus         String?
-  aiCredits             Float    @default(0)
-  mediaCredits          Float    @default(0)
-  voiceMinutes          Float    @default(0)
-  ownerId               String
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                   String    @id @default(cuid())
+  name                 String
+  slug                 String    @unique
+  logoUrl              String?
+  industry             String?
+  country              String?
+  timezone             String    @default("UTC")
+  currency             String    @default("USD")
+  language             String    @default("fa")
+  brandSettings        String?
+  resourceStrategy     String    @default("SHARED") // SHARED | ALLOCATED
+  planType             String    @default("PERSONAL")
+  status               String    @default("ACTIVE") // ACTIVE | GRACE | SUSPENDED | ARCHIVED
+  subscriptionStartsAt DateTime?
+  subscriptionEndsAt   DateTime?
+  renewalStatus        String?
+  aiCredits            Float     @default(0)
+  mediaCredits         Float     @default(0)
+  voiceMinutes         Float     @default(0)
+  ownerId              String
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
-  owner        User                     @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  owner        User                       @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   members      OrganizationMember[]
   businesses   BusinessWorkspace[]
   ledger       OrganizationCreditLedger[]
@@ -547,38 +569,39 @@ model Organization {
 /// module records will attach here; legacy records remain available through a
 /// user's default workspace until their module-specific migration is applied.
 model BusinessWorkspace {
-  id                String   @id @default(cuid())
-  organizationId    String
-  name              String
-  slug              String   @unique
-  logoUrl           String?
-  businessType      String?
-  industry          String?
-  description       String?
-  website           String?
-  email             String?
-  phone             String?
-  country           String?
-  timezone          String   @default("UTC")
-  currency          String   @default("USD")
+  id               String   @id @default(cuid())
+  organizationId   String
+  name             String
+  slug             String   @unique
+  logoUrl          String?
+  businessType     String?
+  industry         String?
+  description      String?
+  website          String?
+  email            String?
+  phone            String?
+  country          String?
+  timezone         String   @default("UTC")
+  currency         String   @default("USD")
   /// The business's own working language (fa | en | de | tr) -- distinct from a viewer's personal UI-language cookie.
-  language          String   @default("fa")
-  brandSettings     String?
-  aiInstructions    String?
-  modules           String?  // JSON configuration; module access is server-checked.
-  status            String   @default("ACTIVE") // ACTIVE | ARCHIVED
-  createdById       String?
-  aiCreditLimit     Float?
-  mediaCreditLimit  Float?
-  voiceMinuteLimit  Float?
-  limitMode         String   @default("NONE") // NONE | SOFT | HARD
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  language         String   @default("fa")
+  brandSettings    String?
+  aiInstructions   String?
+  modules          String? // JSON configuration; module access is server-checked.
+  status           String   @default("ACTIVE") // ACTIVE | ARCHIVED
+  createdById      String?
+  aiCreditLimit    Float?
+  mediaCreditLimit Float?
+  voiceMinuteLimit Float?
+  limitMode        String   @default("NONE") // NONE | SOFT | HARD
+  realEstateType   String? // INDEPENDENT_AGENT | AGENCY | DEVELOPER (Real Estate OS)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  organization Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdBy    User?                        @relation("BusinessCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  organization Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?                      @relation("BusinessCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members      BusinessMember[]
-  activeUsers  User[]                       @relation("ActiveBusiness")
+  activeUsers  User[]                     @relation("ActiveBusiness")
   ledger       OrganizationCreditLedger[]
   auditLogs    OrganizationAuditLog[]
 
@@ -589,17 +612,17 @@ model BusinessWorkspace {
 /// Organization-level identity and role. `allBusinesses` is an explicit
 /// grant; it is never inferred from a client-provided business id.
 model OrganizationMember {
-  id            String   @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
-  userId        String
-  role          String   @default("MEMBER") // OWNER | ADMIN | MANAGER | MEMBER | VIEWER
-  allBusinesses Boolean  @default(false)
-  status        String   @default("ACTIVE") // ACTIVE | INVITED | SUSPENDED
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  userId         String
+  role           String   @default("MEMBER") // OWNER | ADMIN | MANAGER | MEMBER | VIEWER
+  allBusinesses  Boolean  @default(false)
+  status         String   @default("ACTIVE") // ACTIVE | INVITED | SUSPENDED
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   businesses   BusinessMember[]
 
   @@unique([organizationId, userId])
@@ -634,20 +657,20 @@ model BusinessMember {
 /// manual adjustments. idempotencyKey prevents retried jobs from charging
 /// twice.
 model OrganizationCreditLedger {
-  id             String   @id @default(cuid())
-  organizationId String
-  businessId     String?
-  userId         String?
-  resourceType   String   // AI_CREDIT | MEDIA_CREDIT | VOICE_MINUTE
-  direction      String   // GRANT | USAGE | REFUND | ADJUSTMENT
-  amount         Float
-  feature        String?
-  provider       String?
-  model          String?
+  id              String   @id @default(cuid())
+  organizationId  String
+  businessId      String?
+  userId          String?
+  resourceType    String // AI_CREDIT | MEDIA_CREDIT | VOICE_MINUTE
+  direction       String // GRANT | USAGE | REFUND | ADJUSTMENT
+  amount          Float
+  feature         String?
+  provider        String?
+  model           String?
   providerCostUsd Float?
-  metadata       String?
-  idempotencyKey String?  @unique
-  createdAt      DateTime @default(now())
+  metadata        String?
+  idempotencyKey  String?  @unique
+  createdAt       DateTime @default(now())
 
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   business     BusinessWorkspace? @relation(fields: [businessId], references: [id], onDelete: SetNull)
@@ -697,21 +720,21 @@ model OrganizationAuditLog {
 /// post published/failed, etc). `type` is kept an open string (not an enum)
 /// so new notification kinds can be added without a migration.
 model Notification {
-  emailPending Boolean @default(false)
-  emailSentAt DateTime?
-  emailAttempts Int @default(0)
+  emailPending   Boolean   @default(false)
+  emailSentAt    DateTime?
+  emailAttempts  Int       @default(0)
   emailClaimedAt DateTime?
-  emailError String?
+  emailError     String?
   telegramSentAt DateTime?
-  telegramError String?
-  id        String   @id @default(cuid())
-  userId    String
-  type      String
-  title     String
-  body      String?
-  link      String?
-  isRead    Boolean  @default(false)
-  createdAt DateTime @default(now())
+  telegramError  String?
+  id             String    @id @default(cuid())
+  userId         String
+  type           String
+  title          String
+  body           String?
+  link           String?
+  isRead         Boolean   @default(false)
+  createdAt      DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -722,18 +745,18 @@ model Notification {
 /// pooled here instead of on each User.credits once someone joins as a
 /// member — see src/lib/utils/teamCredits.ts.
 model Team {
-  id         String    @id @default(cuid())
-  name       String
-  ownerId    String    @unique
-  credits    Int       @default(0)
+  id           String    @id @default(cuid())
+  name         String
+  ownerId      String    @unique
+  credits      Int       @default(0)
   // Same three-wallet split as User -- see User.aiCredits's schema comment.
   aiCredits    Float     @default(0)
   mediaCredits Float     @default(0)
   voiceMinutes Float     @default(0)
-  planExpiry DateTime?
-  maxSeats   Int       @default(5)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  planExpiry   DateTime?
+  maxSeats     Int       @default(5)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   owner   User         @relation("TeamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   members TeamMember[]
@@ -809,11 +832,11 @@ model OtpCode {
 }
 
 model Conversation {
-  id        String   @id @default(cuid())
-  userId    String
-  title     String?
-  tool      String?
-  model     String   @default("claude-haiku-4-5-20251001")
+  id           String   @id @default(cuid())
+  userId       String
+  title        String?
+  tool         String?
+  model        String   @default("claude-haiku-4-5-20251001")
   /// Bounded JSON state the /chat orchestrator carries between turns: the
   /// last business domain discussed, plus a short LRU of entity ids it
   /// surfaced (see src/lib/orchestrator/routing.ts). Bounded on purpose so
@@ -821,11 +844,11 @@ model Conversation {
   /// trusted on the way back in — every tool re-validates them against the
   /// workspace before use.
   routingState String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  projectId String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  projectId    String?
   /// Business this conversation belongs to (nullable: legacy rows, and workspaces with no provisioned business).
-  businessId String?
+  businessId   String?
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   project  Project?  @relation(fields: [projectId], references: [id])
@@ -914,9 +937,9 @@ model GeneratedMusic {
 }
 
 model Payment {
-  promoCode String?
-  promoPercent Int @default(0)
-  originalAmount Int?
+  promoCode           String?
+  promoPercent        Int      @default(0)
+  originalAmount      Int?
   id                  String   @id @default(cuid())
   userId              String
   amount              Int
@@ -937,23 +960,23 @@ model Payment {
   /// annual price but activation only ever granted one month.
   periodMonths        Int      @default(1)
 
-  transferCurrency String @default("TRY")
-  transferMinor Int @default(0)
-  bankSnapshot String @default("{}")
-  entitlementSnapshot String @default("{}")
-  receiptData Bytes?
-  receiptMime String?
-  receiptHash String? @unique
-  receiptAt DateTime?
-  reviewBy String?
-  reviewAt DateTime?
-  reviewNote String?
-  telegramSentAt DateTime?
-  telegramError String?
-  notificationSentAt DateTime?
-  notificationAttempts Int @default(0)
-  notificationError String?
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transferCurrency     String    @default("TRY")
+  transferMinor        Int       @default(0)
+  bankSnapshot         String    @default("{}")
+  entitlementSnapshot  String    @default("{}")
+  receiptData          Bytes?
+  receiptMime          String?
+  receiptHash          String?   @unique
+  receiptAt            DateTime?
+  reviewBy             String?
+  reviewAt             DateTime?
+  reviewNote           String?
+  telegramSentAt       DateTime?
+  telegramError        String?
+  notificationSentAt   DateTime?
+  notificationAttempts Int       @default(0)
+  notificationError    String?
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -1114,19 +1137,19 @@ model CustomAiProvider {
 }
 
 model UsageLog {
-  id        String   @id @default(cuid())
-  userId    String
-  type      String
-  model     String?
-  tokens    Int?
-  credits   Int      @default(1)
-  metadata  String?
-  createdAt DateTime @default(now())
+  id               String   @id @default(cuid())
+  userId           String
+  type             String
+  model            String?
+  tokens           Int?
+  credits          Int      @default(1)
+  metadata         String?
+  createdAt        DateTime @default(now())
   /// Provider id from src/lib/ai/providers.ts (e.g. "claude", "gpt5") — the
   /// PROVIDERS registry, not a separate FK table, since it's a code catalog
   /// (adding a model is a code change either way; see AiModelPricing's own
   /// comment for why pricing still gets its own admin-editable table).
-  provider  String?
+  provider         String?
   /// Token/media/voice breakdown, kept separate from the single `tokens`
   /// total above (which predates this and stays for backward compat) so
   /// cost math can use the actual input/output split instead of guessing a
@@ -1174,19 +1197,19 @@ model UsageLog {
 // (e.g. "qwen-image", "replicate-video") since those aren't in that
 // registry. One row per (providerId, kind).
 model AiModelPricing {
-  id                     String   @id @default(cuid())
-  providerId             String
+  id                    String   @id @default(cuid())
+  providerId            String
   /// "chat" | "image" | "video" | "music" | "voice"
-  kind                   String
+  kind                  String
   /// Chat only: USD per 1,000,000 input/output tokens.
-  inputPricePerMillion   Float?
-  outputPricePerMillion  Float?
+  inputPricePerMillion  Float?
+  outputPricePerMillion Float?
   /// image: USD per generated image. video/music: USD per second.
   /// voice: USD per minute. Whichever applies to `kind`.
-  pricePerUnit           Float?
-  isActive               Boolean  @default(true)
-  updatedAt              DateTime @updatedAt
-  createdAt              DateTime @default(now())
+  pricePerUnit          Float?
+  isActive              Boolean  @default(true)
+  updatedAt             DateTime @updatedAt
+  createdAt             DateTime @default(now())
 
   @@unique([providerId, kind])
 }
@@ -1280,6 +1303,64 @@ model ErrorLog {
 
   @@index([createdAt])
   @@index([level, createdAt])
+}
+
+model GamingShortsOrder {
+  id                String    @id @default(uuid())
+  userId            String
+  requestKey        String
+  paymentId         String?   @unique
+  status            String    @default("DRAFT")
+  sourceName        String
+  sourceFingerprint String
+  sourceBytes       Int
+  uploadedBytes     Int       @default(0)
+  sourceSeconds     Float?
+  sourceSha256      String?
+  sourceKey         String
+  channel           String
+  language          String
+  rightsConfirmedAt DateTime
+  uploadLease       String?
+  uploadLeaseUntil  DateTime?
+  delivery          String    @default("[]")
+  deliveryKey       String?
+  approvedAt        DateTime?
+  deliveredAt       DateTime?
+  notifiedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, requestKey])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model EconomyVideoOrder {
+  id                           String    @id
+  userId                       String
+  idempotencyKey               String
+  topic                        String
+  channel                      String
+  credits                      Int
+  standardCredits              Int
+  durationSeconds              Int
+  discountPercent              Int
+  status                       String    @default("PENDING")
+  createdAt                    DateTime  @default(now())
+  deliveredAt                  DateTime?
+  deliveredBy                  String?
+  title                        String?
+  description                  String?
+  tags                         String    @default("[]")
+  deliveryKey                  String?
+  approvedAt                   DateTime?
+  deliveryNotificationQueuedAt DateTime?
+  paymentId                    String?   @unique
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }
 
 model SiteSetting {
@@ -1405,29 +1486,29 @@ model CrmContact {
   user       User? @relation(fields: [userId], references: [id])
   assignedTo User? @relation("CrmContactAssignee", fields: [assignedToId], references: [id])
 
-  deals             CrmDeal[]
-  activities        CrmActivity[]
-  tasks             CrmTask[]
-  documents         CrmDocument[]
-  invoices          CrmInvoice[]
-  contracts         CrmContract[]
-  notesList         CrmNote[]
-  projects          CrmProject[]
-  voiceCallLogs     VoiceCallLog[]
+  deals                 CrmDeal[]
+  activities            CrmActivity[]
+  tasks                 CrmTask[]
+  documents             CrmDocument[]
+  invoices              CrmInvoice[]
+  contracts             CrmContract[]
+  notesList             CrmNote[]
+  projects              CrmProject[]
+  voiceCallLogs         VoiceCallLog[]
   /// Sale/rent-side link (Property.crmContactId) — a contact IS an owner by
   /// being linked here; see /api/crm/owners. Named explicitly because a
   /// second, separate link (below) also points Property -> CrmContact.
-  properties        Property[]         @relation("PropertyCrmContact")
-  viewings          PropertyViewing[]
-  bookings          PropertyBooking[]
-  propertyInterests PropertyInterest[]
+  properties            Property[]         @relation("PropertyCrmContact")
+  viewings              PropertyViewing[]
+  bookings              PropertyBooking[]
+  propertyInterests     PropertyInterest[]
   /// Accounting module's rental-income owner (Property.ownerContactId) —
   /// was a plain unrelated string column, which meant a contact who was
   /// ONLY ever set as a rental owner (never the sale/rent crmContactId)
   /// never appeared in /api/crm/owners at all, and never showed a name on
   /// the owner-statements page. Named separately from `properties` above
   /// since both are Property -> CrmContact links.
-  ownedRentalProperties Property[]      @relation("PropertyOwnerContact")
+  ownedRentalProperties Property[]         @relation("PropertyOwnerContact")
 
   @@index([userId])
   @@index([businessId])
@@ -1495,6 +1576,8 @@ model CrmDeal {
   stageId                 String
   title                   String
   value                   Float     @default(0)
+  /// The currency of `value` (IRT, USD, EUR, GBP, TRY, AED). Older deals were all Toman.
+  currency          String    @default("IRT")
   probability             Int       @default(50)
   expectedCloseDate       DateTime?
   /// Industry-specific fields (e.g. propertyType, area) as a JSON string.
@@ -1603,14 +1686,14 @@ model CrmAutomationRule {
 }
 
 model CrmActivity {
-  id        String   @id @default(cuid())
-  userId    String
+  id         String   @id @default(cuid())
+  userId     String
   businessId String?
-  contactId String?
-  dealId    String?
-  type      String // call | email | meeting | note | whatsapp | telegram
-  content   String
-  createdAt DateTime @default(now())
+  contactId  String?
+  dealId     String?
+  type       String // call | email | meeting | note | whatsapp | telegram
+  content    String
+  createdAt  DateTime @default(now())
 
   user    User        @relation(fields: [userId], references: [id])
   contact CrmContact? @relation(fields: [contactId], references: [id])
@@ -1673,13 +1756,13 @@ model CrmInsight {
 /// shown once and discarded, with no way to look back at last week's
 /// analysis or see how the read on the pipeline changed over time.
 model CrmAnalysisRun {
-  id        String   @id @default(cuid())
-  userId    String
+  id         String   @id @default(cuid())
+  userId     String
   businessId String?
   /// The full markdown report, memory-notes section already stripped (that
   /// section is for the next run's prompt, not a human reader).
-  content   String
-  createdAt DateTime @default(now())
+  content    String
+  createdAt  DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id])
 
@@ -1690,23 +1773,33 @@ model CrmAnalysisRun {
 /// A company's product/service catalog — attached to deals (CrmDealProduct)
 /// and invoice line items (CrmInvoiceItem).
 model CrmProduct {
-  id          String   @id @default(cuid())
-  userId      String
-  businessId  String?
-  name        String
-  sku         String?
-  description String?
-  price       Float
-  unit        String?
-  taxRate     Float    @default(0)
-  isActive    Boolean  @default(true)
-  imageUrl    String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(cuid())
+  userId       String
+  businessId   String?
+  name         String
+  sku          String?
+  description  String?
+  price        Float
+  unit         String?
+  taxRate      Float    @default(0)
+  isActive     Boolean  @default(true)
+  imageUrl     String?
+  /// Inventory (phase 3): only products with trackStock move stock and post cost of goods sold.
+  trackStock   Boolean  @default(false)
+  /// On-hand quantity, kept in step with StockMovement rows inside the same transaction.
+  stockQty     Float    @default(0)
+  /// Weighted-average unit cost, recalculated on every stock-in.
+  costPrice    Float    @default(0)
+  /// Below this the product shows as "low stock" (null = no alert).
+  reorderLevel Float?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  user         User             @relation(fields: [userId], references: [id])
-  invoiceItems CrmInvoiceItem[]
-  dealProducts CrmDealProduct[]
+  user           User                @relation(fields: [userId], references: [id])
+  invoiceItems   CrmInvoiceItem[]
+  dealProducts   CrmDealProduct[]
+  stockMovements StockMovement[]
+  purchaseItems  PurchaseOrderItem[]
 
   @@index([userId])
   @@index([businessId])
@@ -1729,33 +1822,47 @@ model CrmDealProduct {
 }
 
 model CrmInvoice {
-  id            String    @id @default(cuid())
-  userId        String
-  businessId    String?
-  contactId     String
-  dealId        String?
+  id                  String    @id @default(cuid())
+  userId              String
+  businessId          String?
+  contactId           String
+  dealId              String?
   /// Per-user sequential number (e.g. INV-2026-0001), minted atomically —
   /// see mintInvoiceNumber() in src/lib/repositories/crmInvoiceRepository.ts.
-  invoiceNumber String    @unique
-  status        String    @default("draft") // draft | sent | paid | overdue | cancelled
-  issueDate     DateTime  @default(now())
-  dueDate       DateTime?
-  paidAt        DateTime?
-  subtotal      Float     @default(0)
-  taxTotal      Float     @default(0)
-  discount      Float     @default(0)
-  total         Float     @default(0)
-  currency      String    @default("IRT")
-  notes         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  /// Unique per workspace owner, not site-wide: every account numbers its own invoices from INV-YYYY-0001.
+  invoiceNumber       String
+  status              String    @default("draft") // invoice: draft | sent | partial | paid | overdue | cancelled; quote: draft | sent | accepted | declined | converted
+  issueDate           DateTime  @default(now())
+  dueDate             DateTime?
+  paidAt              DateTime?
+  subtotal            Float     @default(0)
+  taxTotal            Float     @default(0)
+  discount            Float     @default(0)
+  total               Float     @default(0)
+  currency            String    @default("IRT")
+  notes               String?
+  /// "invoice" or "quote" (پیش‌فاکتور). A quote never touches the ledger and cannot take payments; convert it first.
+  kind                String    @default("invoice")
+  /// Sum of CrmInvoicePayment rows; status becomes "partial" until it reaches total.
+  amountPaid          Float     @default(0)
+  /// Random token for the customer's public view (/i/<token>); null = not shared or revoked.
+  shareToken          String?   @unique
+  /// How to pay (bank account, IBAN, card…), shown on the public page.
+  paymentInstructions String?
+  /// The quote this invoice was converted from.
+  convertedFromId     String?
+  lastReminderAt      DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
+  payments  CrmInvoicePayment[]
   user      User                 @relation(fields: [userId], references: [id])
   contact   CrmContact           @relation(fields: [contactId], references: [id])
   deal      CrmDeal?             @relation(fields: [dealId], references: [id])
   items     CrmInvoiceItem[]
   revisions CrmInvoiceRevision[]
 
+  @@unique([userId, invoiceNumber])
   @@index([userId])
   @@index([businessId])
   @@index([contactId])
@@ -1824,14 +1931,14 @@ model CrmContract {
 }
 
 model CrmNote {
-  id        String   @id @default(cuid())
-  userId    String
+  id         String   @id @default(cuid())
+  userId     String
   businessId String?
-  contactId String
-  content   String
-  isPinned  Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  contactId  String
+  content    String
+  isPinned   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   user    User       @relation(fields: [userId], references: [id])
   contact CrmContact @relation(fields: [contactId], references: [id])
@@ -1902,58 +2009,59 @@ model CrmProject {
 /// stored on User.plan (currently BASIC | PRO | TEAM — FREE has no row
 /// here since it isn't purchasable).
 model ReferralCodeAlias {
-  code String @id
-  userId String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code      String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
   @@index([userId])
 }
 
 model Package {
-  category String @default("PERSONAL")
-  publicationStatus String @default("PUBLISHED")
-  publicVisible Boolean @default(true)
-  description String @default("")
-  baseCurrency String @default("USD")
-  termPrices String @default("{}")
-  entitlements String @default("{}")
-  badge String @default("")
-  studentEligibility String @default("ACCOUNT_TYPE")
-  creditAllocation String @default("TERM")
-  mediaCredits Int @default(0)
-  voiceMinutes Int @default(0)
-  crmContactLimit Int @default(0)
-  trialEligible Boolean @default(false)
-  promoEligible Boolean @default(false)
+  category           String  @default("PERSONAL")
+  publicationStatus  String  @default("PUBLISHED")
+  publicVisible      Boolean @default(true)
+  description        String  @default("")
+  baseCurrency       String  @default("USD")
+  termPrices         String  @default("{}")
+  entitlements       String  @default("{}")
+  badge              String  @default("")
+  studentEligibility String  @default("ACCOUNT_TYPE")
+  creditAllocation   String  @default("TERM")
+  mediaCredits       Int     @default(0)
+  voiceMinutes       Int     @default(0)
+  crmContactLimit    Int     @default(0)
+  trialEligible      Boolean @default(false)
+  promoEligible      Boolean @default(false)
 
-  id           String   @id @default(cuid())
-  planCode     String   @unique
-  name         String
-  nameEn       String
+  id            String   @id @default(cuid())
+  planCode      String   @unique
+  name          String
+  nameEn        String
   /// Price in Rial (IRR). toman = price/10. Used for ZarinPal (Iran).
-  price        Int
+  price         Int
   /// Price in USD cents (e.g. 1900 = $19.00). Null means Iran-only plan.
-  priceUsd     Int?
+  priceUsd      Int?
   /// Optional TRY base in kurus. Other currencies use current FX rates.
-  priceTry     Int?
+  priceTry      Int?
   /// Market segment: "IR" (Iran only) | "INTL" (international only) | "BOTH"
-  market       String   @default("IR")
-  duration     Int      @default(30)
-  credits      Int
-  features     String
-  featuresEn   String?
-  isActive     Boolean  @default(true)
-  isFeatured   Boolean  @default(false)
-  color        String   @default("#ea580c")
-  sortOrder    Int      @default(0)
+  market        String   @default("IR")
+  duration      Int      @default(30)
+  credits       Int
+  features      String
+  featuresEn    String?
+  isActive      Boolean  @default(true)
+  isFeatured    Boolean  @default(false)
+  color         String   @default("#ea580c")
+  sortOrder     Int      @default(0)
   /// Seat count included for CRM_TEAM-type packages (null for non-CRM or
   /// solo packages). Enforced against Team.maxSeats when this package is purchased.
-  crmSeatLimit Int?
+  crmSeatLimit  Int?
   /// Seat count included for an AI workspace package. Kept separate from the
   /// CRM add-on limit: a business may buy either product independently.
   teamSeatLimit Int?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model LlmModel {
@@ -1981,6 +2089,35 @@ model BusinessAnalysis {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// Content studio (social): one idea taken through angle -> approved script -> channel versions -> review.
+/// JSON fields are stored as text and validated in src/lib/social/contentProject.ts.
+model ContentProject {
+  id           String   @id @default(cuid())
+  userId       String
+  mode         String   @default("idea") // idea | repurpose | campaign
+  title        String
+  topic        String   @default("")
+  sourceUrl    String?
+  sourceText   String?
+  tone         String   @default("")
+  stage        String   @default("idea") // idea | angle | script | channels | review | done
+  status       String   @default("draft") // draft | approved | queued | archived
+  angles       String   @default("[]")
+  pickedAngle  Int?
+  script       String   @default("")
+  hashtags     String   @default("")
+  versions     String   @default("{}")
+  reviews      String   @default("{}")
+  campaign     String?
+  /// JSON map channel -> generated image URL (post 1:1, story 9:16).
+  images       String   @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
 }
 
 model SocialPost {
@@ -2123,23 +2260,23 @@ model InstagramCommentReplyLog {
 /// a messaging event, while a comment uses the private-reply endpoint and its own
 /// delivery window.
 model InstagramDirectRule {
-  id           String   @id @default(cuid())
-  userId       String
-  businessId   String?
-  name         String
+  id                     String   @id @default(cuid())
+  userId                 String
+  businessId             String?
+  name                   String
   /// keyword | all_messages | ai_fallback. A single fallback rule is permitted per workspace.
-  triggerType  String   @default("keyword")
+  triggerType            String   @default("keyword")
   /// Comma/Persian-comma separated keywords. Empty only for all_messages.
-  keywords     String
-  response     String
-  followGateEnabled Boolean @default(false)
-  typingIndicatorEnabled Boolean @default(false)
-  delayMinSeconds Int @default(0)
-  delayMaxSeconds Int @default(0)
-  isActive     Boolean  @default(true)
-  triggerCount Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  keywords               String
+  response               String
+  followGateEnabled      Boolean  @default(false)
+  typingIndicatorEnabled Boolean  @default(false)
+  delayMinSeconds        Int      @default(0)
+  delayMaxSeconds        Int      @default(0)
+  isActive               Boolean  @default(true)
+  triggerCount           Int      @default(0)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   @@index([userId, businessId])
   @@index([businessId, isActive])
@@ -2148,18 +2285,18 @@ model InstagramDirectRule {
 /// Audit trail for inbound/outbound Auto Direct messages. `eventId` makes webhook
 /// processing idempotent, so Meta retries cannot send the same automated reply twice.
 model InstagramDirectMessageLog {
-  id          String   @id @default(cuid())
-  userId      String
-  businessId  String?
-  ruleId      String?
-  eventId     String   @unique
-  senderId    String
-  direction   String   // inbound | outbound
-  text        String?
-  replyText   String?
-  status      String   @default("received") // received | awaiting_follow | unlocking | sent | skipped | failed
-  error       String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  userId     String
+  businessId String?
+  ruleId     String?
+  eventId    String   @unique
+  senderId   String
+  direction  String // inbound | outbound
+  text       String?
+  replyText  String?
+  status     String   @default("received") // received | awaiting_follow | unlocking | sent | skipped | failed
+  error      String?
+  createdAt  DateTime @default(now())
 
   @@index([userId, businessId, createdAt])
   @@index([ruleId])
@@ -2184,6 +2321,8 @@ model ScheduledPost {
   status       String   @default("PENDING") // PENDING | PUBLISHED | FAILED
   igMediaId    String?
   errorMessage String?
+  /// Publish attempts so far; one automatic retry after an Instagram failure (roadmap E8).
+  attempts     Int      @default(0)
   /// Rule-based content-quality score (0-100) at generation time, plus the
   /// fixes suggested then — kept so a post's predicted score can later be
   /// compared against its real reach/engagement and the rules tuned against
@@ -2224,33 +2363,94 @@ model GscConnection {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+/// One admin SMS send (to picked users, typed numbers or a segment). Numbers are not stored, only counts.
+model SmsBroadcast {
+  id         String    @id @default(cuid())
+  actorId    String
+  text       String
+  /// JSON of the audience as chosen: {type, userIds count | phones count | segment}
+  audience   String
+  recipients Int
+  sent       Int       @default(0)
+  failed     Int       @default(0)
+  cost       Float?
+  /// "sending" | "done" | "failed"
+  status     String    @default("sending")
+  error      String?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([createdAt])
+}
+
+/// A saved result of a paid SEO tool, so a closed dialog never loses what was paid for.
+/// Every signal that reached the platform from outside (roadmap E6): kind, account, outcome and latency. Never message or comment text.
+model InboundEvent {
+  id         String   @id @default(cuid())
+  /// "instagram" for now
+  source     String
+  /// "comment" | "message" | "postback" | "invalid_signature" | ...
+  type       String
+  /// The external account it was for (e.g. the Instagram user id)
+  accountRef String?
+  /// "processed" | "failed" | "ignored" | "rejected"
+  status     String
+  error      String?
+  latencyMs  Int?
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
+  @@index([source, status, receivedAt])
+  @@index([accountRef, receivedAt])
+}
+
+model SeoGeneration {
+  id        String   @id @default(cuid())
+  userId    String
+  /// "keyword" | "content" | "meta" | "url" | "improve" | "suggest"
+  tool      String
+  keyword   String?
+  url       String?
+  /// JSON of what the user submitted
+  input     String
+  output    String
+  credits   Int      @default(0)
+  /// "complete", or "partial" when the model stopped midway
+  status    String   @default("complete")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
 /// A website a user tracks in the SEO Command Center. Audits are saved per site
 /// so progress can be compared over time and re-run automatically.
 model SeoSite {
-  id          String    @id @default(cuid())
-  userId      String
-  businessId  String?
+  id                String    @id @default(cuid())
+  userId            String
+  businessId        String?
   /// Normalised origin, e.g. "https://mysite.com/"
-  url         String
-  name        String?
+  url               String
+  name              String?
   /// Re-audit automatically on a schedule (see /api/cron/seo-audits)
-  autoAudit   Boolean   @default(true)
+  autoAudit         Boolean   @default(true)
   /// "daily" | "weekly" | "monthly"
-  frequency   String    @default("weekly")
-  lastAuditAt DateTime?
-  nextAuditAt DateTime?
-  lastScore   Int?
+  frequency         String    @default("weekly")
+  lastAuditAt       DateTime?
+  nextAuditAt       DateTime?
+  lastScore         Int?
   verificationToken String?
-  verifiedAt DateTime?
-  archivedAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  verifiedAt        DateTime?
+  archivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  audits      SeoAudit[]
-  contentPlan SeoContentPlan?
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  audits        SeoAudit[]
+  contentPlan   SeoContentPlan?
   rankSnapshots SeoRankSnapshot[]
-  researchJobs SeoResearchJob[]
+  researchJobs  SeoResearchJob[]
 
   @@unique([userId, url])
   @@index([userId])
@@ -2260,36 +2460,37 @@ model SeoSite {
 
 /// Durable SEO provider work using the existing User/Team credit wallet.
 model SeoResearchJob {
-  id String @id
-  siteId String
-  userId String
-  businessId String?
-  organizationId String?
-  idempotencyKey String
-  inputHash String
-  action String
-  input String
-  status String @default("QUEUED")
-  result String?
-  errorCode String?
-  credits Int
-  estimatedCostUsd Float
-  actualCostUsd Float?
-  providerTaskId String?
-  payerTeamId String?
-  mirroredAi Int
-  usageLogId String
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  startedAt DateTime?
-  completedAt DateTime?
-  refundedAt DateTime?
-  notificationSentAt DateTime?
-  notificationAttempts Int @default(0)
-  notificationError String?
+  id                    String    @id
+  siteId                String
+  userId                String
+  businessId            String?
+  organizationId        String?
+  idempotencyKey        String
+  inputHash             String
+  action                String
+  input                 String
+  status                String    @default("QUEUED")
+  result                String?
+  errorCode             String?
+  credits               Int
+  estimatedCostUsd      Float
+  actualCostUsd         Float?
+  providerTaskId        String?
+  payerTeamId           String?
+  mirroredAi            Int
+  usageLogId            String
+  expiresAt             DateTime
+  createdAt             DateTime  @default(now())
+  startedAt             DateTime?
+  completedAt           DateTime?
+  refundedAt            DateTime?
+  notificationSentAt    DateTime?
+  notificationAttempts  Int       @default(0)
+  notificationError     String?
   notificationClaimedAt DateTime?
   notificationCreatedAt DateTime?
-  site SeoSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  site                  SeoSite   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
   @@unique([userId, idempotencyKey])
   @@index([businessId, createdAt])
   @@index([siteId, createdAt])
@@ -2672,39 +2873,39 @@ model BoardroomSession {
 /// assistant + phone number. See src/lib/voice/workspace.ts for the gate and
 /// src/lib/voice/vapiClient.ts for the Vapi API wrapper.
 model VoiceAgent {
-  id                String   @id @default(cuid())
-  userId            String
-  businessId String?
-  name              String
+  id                 String    @id @default(cuid())
+  userId             String
+  businessId         String?
+  name               String
   /// "buy" | "sell" | "rent" | "general" — shapes the default system prompt.
-  focus             String   @default("general")
+  focus              String    @default("general")
   /// "real_estate" | "general" — which Vapi tool set gets registered for this
   /// agent (see buildVoiceAgentTools() in src/lib/voice/vapiClient.ts).
   /// "real_estate" keeps the existing search_properties/book_appointment
   /// tools; "general" swaps in a business-agnostic tool set so the Voice
   /// Agent add-on works for any business, not just real estate. Extensible
   /// to future verticals without a schema change (plain string, not an enum).
-  vertical          String   @default("real_estate")
+  vertical           String    @default("real_estate")
   /// Free-text business type/description, only used when vertical="general"
   /// (e.g. "Dental clinic", "Law firm") — interpolated into the default
   /// system prompt so the assistant knows what business it represents.
-  businessType      String?
-  systemPrompt      String
+  businessType       String?
+  systemPrompt       String
   /// Vapi voice id (e.g. "jennifer") — cosmetic, defaults server-side if unset.
-  voiceId           String?
-  language          String   @default("fa")
-  timezone          String   @default("Europe/Istanbul")
-  appointmentMinutes Int     @default(30)
-  openingHour       Int      @default(9)
-  closingHour       Int      @default(18)
-  provisioningAt    DateTime?
+  voiceId            String?
+  language           String    @default("fa")
+  timezone           String    @default("Europe/Istanbul")
+  appointmentMinutes Int       @default(30)
+  openingHour        Int       @default(9)
+  closingHour        Int       @default(18)
+  provisioningAt     DateTime?
   /// E.164 phone number assigned to this agent once provisioned via Vapi.
-  phoneNumber       String?
-  vapiAssistantId   String?
-  vapiPhoneNumberId String?  @unique
-  isActive          Boolean  @default(true)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  phoneNumber        String?
+  vapiAssistantId    String?
+  vapiPhoneNumberId  String?   @unique
+  isActive           Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   properties    Property[]
@@ -2722,14 +2923,14 @@ model VoiceAgent {
 /// base, not a vector index. `agentId` null means it applies to every one of
 /// the user's agents; set means it's specific to that one agent.
 model VoiceKnowledgeBase {
-  id        String   @id @default(cuid())
-  userId    String
+  id         String   @id @default(cuid())
+  userId     String
   businessId String?
-  agentId   String?
-  title     String
-  content   String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  agentId    String?
+  title      String
+  content    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   agent VoiceAgent? @relation(fields: [agentId], references: [id], onDelete: Cascade)
@@ -2750,7 +2951,7 @@ model VoiceKnowledgeBase {
 /// (e.g. a future VehicleRecord for a car dealership would follow the same
 /// shape: its own table, optional FKs into CRM, zero changes to CRM core).
 model Property {
-  id                      String    @id @default(cuid())
+  id                      String                  @id @default(cuid())
   userId                  String
   businessId              String?
   agentId                 String?
@@ -2775,7 +2976,7 @@ model Property {
   title                   String
   /// "buy" | "sell" | "rent" | "short_term_rent"
   listingType             String
-  propertyType            String    @default("apartment")
+  propertyType            String                  @default("apartment")
   /// Price in Toman. For listingType "short_term_rent" this is unused —
   /// nightlyPrice is the relevant figure instead.
   /// BigInt, not Int — Toman real-estate prices routinely exceed 2.1B (Int32 max).
@@ -2790,6 +2991,9 @@ model Property {
   /// values are a warning in the UI, not a save-blocking error, since an
   /// agent may want to create the project before the listing link exists.
   bookingLink             String?
+  /// Airbnb/Booking.com iCal export URL — one-way import of booked dates.
+  icalUrl                 String?
+  icalLastSyncAt          DateTime?
   address                 String
   city                    String?
   bedrooms                Int?
@@ -2805,8 +3009,15 @@ model Property {
   /// doesn't handle sub-unit precision anywhere else either). Defaults to
   /// IRT since every existing row was priced in Toman before this field
   /// existed.
-  currency                String    @default("IRT")
-  status                  String    @default("available") // available | pending | sold | rented
+  currency                String                  @default("IRT")
+  status                  String                  @default("available") // available | pending | sold | rented
+  lifecycle               String                  @default("published") // draft | review | published | archived (separate from availability)
+  /// off_plan | new_build | resale | rental. Null = not set (legacy rows).
+  marketCategory          String?
+  /// Developer-catalog project this listing was copied from ("add to my properties"). Plain id, no FK:
+  /// the public page shows that project's price list only while it stays approved and visible to the business.
+  catalogProjectId        String?
+  priceRevisions          PropertyPriceRevision[]
   /// Owner-representation terms (Section 1, item 2) — deliberately kept on
   /// Property rather than on CrmContact, since a single owner contact can
   /// have different representation dates/commission per listing. "Owner"
@@ -2818,8 +3029,8 @@ model Property {
   /// meaning 2.5%) — distinct from CrmDeal's eventual closing commission
   /// (item 5), which is the actual amount once a deal closes.
   agreedCommissionRate    Float?
-  createdAt               DateTime  @default(now())
-  updatedAt               DateTime  @updatedAt
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
 
   user              User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   agent             VoiceAgent?                @relation(fields: [agentId], references: [id], onDelete: SetNull)
@@ -2899,28 +3110,51 @@ model PropertyViewing {
 /// in-app scheduling — bookingLink stays a manual reference for the agent
 /// to cross-check, not an automated sync target.
 model PropertyBooking {
-  id         String   @id @default(cuid())
+  id              String   @id @default(cuid())
   /// Workspace owner's id, same scoping convention as every other CRM model.
-  userId     String
-  businessId String?
-  propertyId String
-  checkIn    DateTime
-  checkOut   DateTime
-  guestName  String?
+  userId          String
+  businessId      String?
+  propertyId      String
+  checkIn         DateTime
+  checkOut        DateTime
+  guestName       String?
   /// Optional link to the CRM lead who booked, if known.
-  contactId  String?
+  contactId       String?
   /// manual | airbnb_ical | booking_ical — free-text today since only
   /// "manual" is actually wired up; kept open for when iCal import lands.
-  source     String   @default("manual")
+  source          String   @default("manual")
   /// confirmed | cancelled
-  status     String   @default("confirmed")
-  notes      String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  status          String   @default("confirmed")
+  notes           String?
+  /// Money for this stay, in `currency` (falls back to the property's currency). All optional:
+  /// without them the owner statement estimates income as nights x the property's nightly price.
+  /// grossAmount = accommodation charged to the guest, excluding cleaning fee and taxes.
+  grossAmount     Float?
+  /// The platform's commission/service fee (Airbnb, Booking.com...), an expense of the stay.
+  platformFee     Float?
+  /// Cleaning fee charged to the guest (income); the cleaning cost itself is an expense record.
+  cleaningFee     Float?
+  /// Occupancy/tourist tax collected for the authorities: passed through, never owner income.
+  taxAmount       Float?
+  /// Security deposit held for the guest: a liability until returned, never income.
+  securityDeposit Float?
+  /// What the platform actually paid out, when known.
+  payoutAmount    Float?
+  currency        String?
+  /// The platform's confirmation code; lets a re-imported payout file update instead of duplicate.
+  externalRef     String?
+  guestPhone      String?
+  guestCount      Int?
+  /// iCal UID for rows imported from the platform calendar feed, so a re-sync updates instead of duplicating.
+  externalUid     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   property Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   contact  CrmContact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
 
+  @@unique([propertyId, externalRef])
+  @@unique([propertyId, externalUid])
   @@index([userId])
   @@index([businessId])
   @@index([propertyId])
@@ -2932,33 +3166,33 @@ model PropertyBooking {
 /// One row per phone call handled by a VoiceAgent, populated from Vapi's
 /// end-of-call-report webhook (see src/app/api/webhooks/vapi/route.ts).
 model VoiceCallLog {
-  id           String    @id @default(cuid())
-  userId       String
-  businessId String?
-  agentId      String
+  id               String    @id @default(cuid())
+  userId           String
+  businessId       String?
+  agentId          String
   /// Best-effort match to a CRM contact by phone number (see matchCrmContactByPhone()
   /// in src/lib/voice/crmLink.ts) — null when no match was found. Never
   /// auto-creates a new CrmContact; that stays a manual/user decision.
-  contactId    String?
-  vapiCallId   String?   @unique
-  callerPhone  String?
-  direction    String    @default("inbound") // inbound | outbound
-  status       String    @default("in_progress") // in_progress | completed | failed | no_answer
+  contactId        String?
+  vapiCallId       String?   @unique
+  callerPhone      String?
+  direction        String    @default("inbound") // inbound | outbound
+  status           String    @default("in_progress") // in_progress | completed | failed | no_answer
   /// qualified | not_interested | appointment_booked | callback_requested | unknown
-  outcome      String?
-  transcript   String?
-  summary      String?
-  durationSec  Int?
-  recordingUrl String?
+  outcome          String?
+  transcript       String?
+  summary          String?
+  durationSec      Int?
+  recordingUrl     String?
   /// Call cost in USD, as reported by Vapi.
-  cost         Float?
-  reservedCredits Int       @default(0)
-  creditsCharged Int        @default(0)
-  billingStatus String      @default("pending")
-  creditTeamId String?
-  creditsPerMinute Int      @default(10)
-  createdAt    DateTime  @default(now())
-  endedAt      DateTime?
+  cost             Float?
+  reservedCredits  Int       @default(0)
+  creditsCharged   Int       @default(0)
+  billingStatus    String    @default("pending")
+  creditTeamId     String?
+  creditsPerMinute Int       @default(10)
+  createdAt        DateTime  @default(now())
+  endedAt          DateTime?
 
   user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   agent       VoiceAgent        @relation(fields: [agentId], references: [id], onDelete: Cascade)
@@ -2975,7 +3209,7 @@ model VoiceCallLog {
 model VoiceAppointment {
   id          String   @id @default(cuid())
   userId      String
-  businessId String?
+  businessId  String?
   agentId     String
   propertyId  String?
   callLogId   String?  @unique
@@ -3162,10 +3396,82 @@ model AccountingVendor {
   notes           String?
   createdAt       DateTime @default(now())
 
-  expenses AccountingExpense[]
+  expenses       AccountingExpense[]
+  purchaseOrders PurchaseOrder[]
 
   @@index([workspaceUserId])
   @@index([businessId])
+}
+
+/// Every change to a tracked product's on-hand quantity (phase 3). Append-only: a mistake is
+/// corrected by a new "adjust" row, never by editing an old one, so the stock card stays auditable.
+model StockMovement {
+  id         String   @id @default(cuid())
+  userId     String
+  businessId String?
+  productId  String
+  /// Signed: + in, - out.
+  quantity   Float
+  /// Unit cost of this movement (purchase cost for "in", average cost at the time for "out").
+  unitCost   Float    @default(0)
+  /// "opening" | "purchase" | "sale" | "adjust"
+  type       String
+  /// "invoice" | "purchase" | null
+  refType    String?
+  refId      String?
+  note       String?
+  createdBy  String
+  createdAt  DateTime @default(now())
+
+  product CrmProduct @relation(fields: [productId], references: [id])
+
+  @@index([userId])
+  @@index([productId])
+  @@index([refType, refId])
+}
+
+/// Purchase order to a supplier (phase 3): draft -> ordered -> received (creates stock-in rows
+/// and a supplier bill in Expenses) or cancelled.
+model PurchaseOrder {
+  id         String    @id @default(cuid())
+  userId     String
+  businessId String?
+  vendorId   String
+  number     String
+  /// "draft" | "ordered" | "received" | "cancelled"
+  status     String    @default("draft")
+  currency   String    @default("GBP")
+  total      Float     @default(0)
+  notes      String?
+  expectedAt DateTime?
+  receivedAt DateTime?
+  /// The supplier bill created on receipt (AccountingExpense kind "bill").
+  expenseId  String?
+  createdBy  String
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  vendor AccountingVendor    @relation(fields: [vendorId], references: [id])
+  items  PurchaseOrderItem[]
+
+  @@unique([userId, number])
+  @@index([vendorId])
+  @@index([businessId])
+}
+
+model PurchaseOrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  productId   String?
+  description String
+  quantity    Float
+  unitCost    Float
+  lineTotal   Float
+
+  order   PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product CrmProduct?   @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
 }
 
 /// Covers both spec ۳.۳ concepts — a supplier bill and a standalone cash
@@ -3585,7 +3891,7 @@ model AccountingAiProposal {
 model LeadForm {
   id             String   @id @default(cuid())
   userId         String
-  businessId String?
+  businessId     String?
   /// Public URL segment: /f/<slug>. Globally unique, slugified from title + short random suffix.
   slug           String   @unique
   title          String
@@ -3644,7 +3950,7 @@ model LeadFormSubmission {
 model LeadSource {
   id            String    @id @default(cuid())
   userId        String
-  businessId String?
+  businessId    String?
   /// "meta" | "google"
   provider      String
   /// Meta: the Facebook Page id. Google: "default" (one per tenant).
@@ -3695,6 +4001,14 @@ model SocialBrandProfile {
   /// competitor-derived suggestion as off-brand, so the next one is better.
   avoidTopics    String?
   positioning    String?
+  /// Brand memory (content studio): what is sold, voice rules, sample posts, the next step to ask for.
+  offer          String?
+  voiceDo        String?
+  voiceDont      String?
+  /// JSON array of up to 3 sample posts the owner likes.
+  examples       String?
+  primaryCta     String?
+  ctaLink        String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -3752,19 +4066,19 @@ model SocialCompetitorSnapshot {
 /// re-syncing costs one admin click rather than a redeploy, and only the
 /// chunks whose text actually changed get re-embedded (see KbChunk.hash).
 model KbDocument {
-  id    String @id @default(cuid())
+  id            String   @id @default(cuid())
   /// Matches the markdown filename and `Capability.docSlug` in src/lib/orchestrator/registry.ts.
-  slug  String
+  slug          String
   /// "fa" | "en" | "de" — one row per language block of the source file.
-  lang  String
-  title String
+  lang          String
+  title         String
   /// Capability key this document describes, when it describes exactly one.
   /// Null for cross-cutting docs (navigation, troubleshooting, account).
   capabilityKey String?
   /// SHA-256 of this language block's raw source, so an unchanged block is skipped entirely.
-  hash      String
-  updatedAt DateTime @updatedAt
-  createdAt DateTime @default(now())
+  hash          String
+  updatedAt     DateTime @updatedAt
+  createdAt     DateTime @default(now())
 
   chunks KbChunk[]
 
@@ -3776,7 +4090,7 @@ model KbDocument {
 /// thought ("How to use it", "Common problems"), which is what makes a short
 /// grounded answer possible.
 model KbChunk {
-  id         String @id @default(cuid())
+  id         String  @id @default(cuid())
   documentId String
   /// Position within the document, for stable ordering and citation.
   ordinal    Int
@@ -3810,30 +4124,30 @@ model KbChunk {
 /// It doubles as the audit trail for "what did the AI actually do on my
 /// account", which AuditLog does not cover for chat-initiated writes.
 model OrchestratorAction {
-  id             String  @id @default(cuid())
-  conversationId String
+  id              String    @id @default(cuid())
+  conversationId  String
   /// The workspace the action operates in — the CRM workspace owner, not
   /// necessarily the session user (see src/lib/crm/workspace.ts).
   workspaceUserId String
   /// The logged-in user who asked for it. Kept separately from
   /// workspaceUserId so a team member's action is attributable to them.
-  actingUserId   String
+  actingUserId    String
   /// Tool key from src/lib/orchestrator/tools — e.g. "crm.updateDealStage".
-  toolKey        String
+  toolKey         String
   /// JSON of the validated arguments. The confirmation card and the
   /// execution both read from here, never from model text.
-  argsJson       String
+  argsJson        String
   /// Short human-readable summary built server-side at propose time, for the card.
-  summary        String
+  summary         String
   /// PENDING | EXECUTED | REJECTED | EXPIRED | FAILED
-  status         String   @default("PENDING")
+  status          String    @default("PENDING")
   /// JSON result or error text once executed.
-  resultJson     String?
+  resultJson      String?
   /// PENDING actions past this point are refused — a stale confirmation
   /// button in an old tab must not fire a write hours later.
-  expiresAt      DateTime
-  confirmedAt    DateTime?
-  createdAt      DateTime @default(now())
+  expiresAt       DateTime
+  confirmedAt     DateTime?
+  createdAt       DateTime  @default(now())
 
   @@index([conversationId])
   @@index([workspaceUserId, status])
@@ -3842,115 +4156,117 @@ model OrchestratorAction {
 /// Personal study workspace. Student data is intentionally scoped to the
 /// owning user rather than the currently selected business workspace.
 model StudentCourse {
-  id          String   @id @default(cuid())
-  userId      String
-  name        String
-  courseCode  String?
-  institution String?
-  term        String?
-  instructor  String?
-  description String?
-  color       String   @default("#f97316")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  materials   StudentMaterial[]
-  notes       StudentNote[]
-  flashcards  StudentFlashcard[]
-  quizzes     StudentQuiz[]
-  exams       StudentExam[]
-  tasks       StudentTask[]
+  id            String                @id @default(cuid())
+  userId        String
+  name          String
+  courseCode    String?
+  institution   String?
+  term          String?
+  instructor    String?
+  description   String?
+  color         String                @default("#f97316")
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  materials     StudentMaterial[]
+  notes         StudentNote[]
+  flashcards    StudentFlashcard[]
+  quizzes       StudentQuiz[]
+  exams         StudentExam[]
+  tasks         StudentTask[]
   studySessions StudentStudySession[]
-  studyGroups StudentStudyGroup[]
+  studyGroups   StudentStudyGroup[]
 
   @@index([userId, updatedAt])
 }
 
 model StudentMaterial {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   userId    String
   courseId  String
   title     String
   content   String
-  source    String   @default("text")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source    String        @default("text")
+  /// Optional student-chosen folder name for organising sources (null = unfiled).
+  folder    String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   course    StudentCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([userId, courseId, createdAt])
 }
 
 model StudentNote {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   userId    String
   courseId  String
   title     String
   content   String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   course    StudentCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([userId, courseId, updatedAt])
 }
 
 model StudentFlashcard {
-  id            String   @id @default(cuid())
-  userId        String
-  courseId      String
-  question      String
-  answer        String
-  masteryLevel  Int      @default(0)
-  reviewCount   Int      @default(0)
+  id             String        @id @default(cuid())
+  userId         String
+  courseId       String
+  question       String
+  answer         String
+  masteryLevel   Int           @default(0)
+  reviewCount    Int           @default(0)
   lastReviewedAt DateTime?
-  nextReviewAt  DateTime?
-  createdAt     DateTime @default(now())
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course    StudentCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  nextReviewAt   DateTime?
+  createdAt      DateTime      @default(now())
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course         StudentCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([userId, courseId, createdAt])
 }
 
 model StudentQuiz {
-  id        String   @id @default(cuid())
-  courseId  String
-  title     String
-  questions String
+  id               String               @id @default(cuid())
+  courseId         String
+  title            String
+  questions        String
   timeLimitSeconds Int?
-  createdAt DateTime @default(now())
-  course    StudentCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  attempts  StudentQuizAttempt[]
+  createdAt        DateTime             @default(now())
+  course           StudentCourse        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  attempts         StudentQuizAttempt[]
 
   @@index([courseId, createdAt])
 }
 
 model StudentQuizAttempt {
-  id          String   @id @default(cuid())
-  userId      String
-  quizId      String
-  answers     String
-  score       Int
-  total       Int
-  weakTopics  String?
-  completedAt DateTime @default(now())
-  startedAt DateTime?
-  attemptToken String? @unique
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  quiz        StudentQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  id           String      @id @default(cuid())
+  userId       String
+  quizId       String
+  answers      String
+  score        Int
+  total        Int
+  weakTopics   String?
+  completedAt  DateTime    @default(now())
+  startedAt    DateTime?
+  attemptToken String?     @unique
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz         StudentQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
 
   @@index([userId, completedAt])
   @@index([quizId, completedAt])
 }
 
 model StudentExam {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   userId    String
   courseId  String
   title     String
   examAt    DateTime
-  createdAt DateTime @default(now())
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   course    StudentCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([userId, examAt])
@@ -3959,20 +4275,20 @@ model StudentExam {
 
 /// Personal assignment/deadline and editable study-plan item.
 model StudentTask {
-  id          String        @id @default(cuid())
+  id          String         @id @default(cuid())
   userId      String
   courseId    String?
   title       String
-  description String        @default("")
-  taskType    String        @default("assignment") // assignment | study
+  description String         @default("")
+  taskType    String         @default("assignment") // assignment | study
   dueAt       DateTime?
-  priority    Int           @default(2) // 1 low, 2 normal, 3 high
+  priority    Int            @default(2) // 1 low, 2 normal, 3 high
   completedAt DateTime?
-  generated   Boolean       @default(false)
-  dedupeKey   String?       @unique
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  generated   Boolean        @default(false)
+  dedupeKey   String?        @unique
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   course      StudentCourse? @relation(fields: [courseId], references: [id], onDelete: SetNull)
 
   @@index([userId, completedAt, dueAt])
@@ -3983,19 +4299,19 @@ model StudentTask {
 /// activeUserKey is set only while a session is running; the nullable unique
 /// index guarantees one active timer per student without blocking history.
 model StudentStudySession {
-  id             String    @id @default(cuid())
-  userId         String
-  courseId       String?
-  startedAt      DateTime  @default(now())
-  endedAt        DateTime?
-  durationSeconds Int      @default(0)
-  activeUserKey  String?   @unique
-  pausedAt       DateTime?
-  lastResumedAt  DateTime?
-  pauseHistory   String    @default("[]")
-  createdAt      DateTime  @default(now())
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course         StudentCourse? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  id              String         @id @default(cuid())
+  userId          String
+  courseId        String?
+  startedAt       DateTime       @default(now())
+  endedAt         DateTime?
+  durationSeconds Int            @default(0)
+  activeUserKey   String?        @unique
+  pausedAt        DateTime?
+  lastResumedAt   DateTime?
+  pauseHistory    String         @default("[]")
+  createdAt       DateTime       @default(now())
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course          StudentCourse? @relation(fields: [courseId], references: [id], onDelete: SetNull)
 
   @@index([userId, startedAt])
   @@index([courseId, startedAt])
@@ -4004,756 +4320,823 @@ model StudentStudySession {
 /// Small opt-in study groups. A high-entropy invite code grants membership;
 /// all group reads and messages are scoped to active membership.
 model StudentStudyGroup {
-  id         String   @id @default(cuid())
+  id         String                     @id @default(cuid())
   name       String
-  inviteCode String   @unique
+  inviteCode String                     @unique
   ownerId    String
   courseId   String?
-  createdAt  DateTime @default(now())
-  owner      User     @relation("StudentStudyGroupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  course     StudentCourse? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  createdAt  DateTime                   @default(now())
+  owner      User                       @relation("StudentStudyGroupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  course     StudentCourse?             @relation(fields: [courseId], references: [id], onDelete: SetNull)
   members    StudentStudyGroupMember[]
   messages   StudentStudyGroupMessage[]
+
   @@index([courseId, createdAt])
   @@index([ownerId, createdAt])
 }
 
 model StudentStudyGroupMember {
-  id        String   @id @default(cuid())
-  groupId   String
-  userId    String
-  joinedAt  DateTime @default(now())
-  group     StudentStudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       String            @id @default(cuid())
+  groupId  String
+  userId   String
+  joinedAt DateTime          @default(now())
+  group    StudentStudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([groupId, userId])
   @@index([userId, joinedAt])
 }
 
 model StudentStudyGroupMessage {
-  id        String   @id @default(cuid())
+  id        String            @id @default(cuid())
   groupId   String
   userId    String
   content   String
-  createdAt DateTime @default(now())
+  createdAt DateTime          @default(now())
   group     StudentStudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([groupId, createdAt])
 }
 
 /// Private notes scoped to an enrolled immutable academy lesson.
 model AiCourseLessonNote {
-  version AiCourseVersion @relation(fields:[versionId],references:[id],onDelete:Restrict)
-  id String @id @default(cuid())
-  userId String
+  version   AiCourseVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  id        String          @id @default(cuid())
+  userId    String
   versionId String
-  lessonId String
-  content String @default("")
-  updatedAt DateTime @updatedAt
+  lessonId  String
+  content   String          @default("")
+  updatedAt DateTime        @updatedAt
+
   @@unique([userId, versionId, lessonId])
 }
+
 /// Immutable administrator draft revisions, separate from published learning versions.
 model AiCourseRevision {
-  course AiCourse @relation(fields:[courseId],references:[id],onDelete:Restrict)
-  id String @id @default(cuid())
-  courseId String
-  version Int
-  actorId String
-  reason String
-  metadata String
-  content String
+  course    AiCourse @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  id        String   @id @default(cuid())
+  courseId  String
+  version   Int
+  actorId   String
+  reason    String
+  metadata  String
+  content   String
   createdAt DateTime @default(now())
+
   @@unique([courseId, version])
 }
 
 model BillingExchangeRate {
-  id String @id @default(cuid())
-  source String @default("USD")
-  target String
-  rate String
-  provider String
-  rateType String
+  id         String   @id @default(cuid())
+  source     String   @default("USD")
+  target     String
+  rate       String
+  provider   String
+  rateType   String
   approvedBy String?
   validUntil DateTime
-  createdAt DateTime @default(now())
-  @@index([target,createdAt])
+  createdAt  DateTime @default(now())
+
+  @@index([target, createdAt])
 }
+
 model BillingQuote {
-  id String @id @default(cuid())
-  userId String
-  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
-  planCode String
-  period String
-  currency String
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planCode    String
+  period      String
+  currency    String
   amountMinor Int
   amountToman Int
-  snapshot String
-  paymentId String? @unique
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  @@index([userId,expiresAt])
+  snapshot    String
+  paymentId   String?  @unique
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([userId, expiresAt])
 }
+
 model FitnessProfile {
-  userId String @id
-  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
-  age Int
-  heightCm Int?
-  weightKg Float?
-  targetWeightKg Float?
-  daysPerWeek Int @default(3)
-  sessionMinutes Int @default(45)
-  trainingLocation String @default("GYM")
-  goal String
-  level String @default("BEGINNER")
-  equipment String @default("[]")
-  limitations String @default("")
+  userId             String    @id
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  age                Int
+  heightCm           Int?
+  weightKg           Float?
+  targetWeightKg     Float?
+  daysPerWeek        Int       @default(3)
+  sessionMinutes     Int       @default(45)
+  trainingLocation   String    @default("GYM")
+  goal               String
+  level              String    @default("BEGINNER")
+  equipment          String    @default("[]")
+  limitations        String    @default("")
   preferredProgramId String?
-  selectedCoachId String?
-  dietaryPreferences String @default("")
-  allergens String @default("")
-  consentAt DateTime
-  entitlementExpiry DateTime?
-  updatedAt DateTime @updatedAt
+  selectedCoachId    String?
+  dietaryPreferences String    @default("")
+  allergens          String    @default("")
+  consentAt          DateTime
+  entitlementExpiry  DateTime?
+  updatedAt          DateTime  @updatedAt
 }
+
 model FitnessTrainer {
-  id String @id @default(cuid())
-  slug String @unique
-  userId String? @unique
-  user User? @relation(fields:[userId],references:[id],onDelete:SetNull)
-  name String
-  type String @default("HUMAN")
-  status String @default("DEMO")
-  biography String
-  specializations String @default("[]")
-  languages String @default("[]")
-  country String @default("")
-  timezone String @default("UTC")
-  image String
-  certifications String @default("[]")
-  consentAt DateTime?
-  priceMinor Int @default(0)
-  currency String @default("USD")
-  capacity Int @default(0)
-  programs FitnessProgram[]
-  products FitnessProduct[]
-  slots FitnessAvailability[]
-  bookings FitnessBooking[]
-  application FitnessTrainerApplication?
-  createdAt DateTime @default(now())
+  id              String                     @id @default(cuid())
+  slug            String                     @unique
+  userId          String?                    @unique
+  user            User?                      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name            String
+  type            String                     @default("HUMAN")
+  status          String                     @default("DEMO")
+  biography       String
+  specializations String                     @default("[]")
+  languages       String                     @default("[]")
+  country         String                     @default("")
+  timezone        String                     @default("UTC")
+  image           String
+  certifications  String                     @default("[]")
+  consentAt       DateTime?
+  priceMinor      Int                        @default(0)
+  currency        String                     @default("USD")
+  capacity        Int                        @default(0)
+  programs        FitnessProgram[]
+  products        FitnessProduct[]
+  slots           FitnessAvailability[]
+  bookings        FitnessBooking[]
+  application     FitnessTrainerApplication?
+  createdAt       DateTime                   @default(now())
 }
+
 model FitnessExercise {
-  id String @id @default(cuid())
-  slug String @unique
-  name String
+  id           String  @id @default(cuid())
+  slug         String  @unique
+  name         String
   instructions String
-  equipment String
-  category String
-  videoUrl String?
-  imageUrl String?
-  active Boolean @default(true)
+  equipment    String
+  category     String
+  videoUrl     String?
+  imageUrl     String?
+  active       Boolean @default(true)
 }
+
 model FitnessProgram {
-  id String @id @default(cuid())
-  trainerId String?
+  id          String           @id @default(cuid())
+  trainerId   String?
   ownerUserId String?
-  trainer FitnessTrainer? @relation(fields:[trainerId],references:[id],onDelete:SetNull)
-  title String
+  trainer     FitnessTrainer?  @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  title       String
   description String
-  level String
-  status String @default("DRAFT")
-  version Int @default(1)
-  content String
-  minutes Int @default(30)
-  sessions FitnessSession[]
-  createdAt DateTime @default(now())
+  level       String
+  status      String           @default("DRAFT")
+  version     Int              @default(1)
+  content     String
+  minutes     Int              @default(30)
+  sessions    FitnessSession[]
+  createdAt   DateTime         @default(now())
 }
+
 model FitnessSession {
-  id String @id @default(cuid())
-  userId String
-  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
-  programId String
-  program FitnessProgram @relation(fields:[programId],references:[id])
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  programId       String
+  program         FitnessProgram  @relation(fields: [programId], references: [id])
   programSnapshot String
-  clientKey String
-  status String @default("IN_PROGRESS")
-  revision Int @default(0)
-  recovery Int @default(3)
-  sets FitnessSetLog[]
-  startedAt DateTime @default(now())
-  completedAt DateTime?
-  @@unique([userId,clientKey])
-  @@index([userId,startedAt])
+  clientKey       String
+  status          String          @default("IN_PROGRESS")
+  revision        Int             @default(0)
+  recovery        Int             @default(3)
+  sets            FitnessSetLog[]
+  startedAt       DateTime        @default(now())
+  completedAt     DateTime?
+
+  @@unique([userId, clientKey])
+  @@index([userId, startedAt])
 }
+
 model FitnessSetLog {
-  id String @id @default(cuid())
-  sessionId String
-  session FitnessSession @relation(fields:[sessionId],references:[id],onDelete:Cascade)
-  exerciseId String
-  setNumber Int
+  id          String         @id @default(cuid())
+  sessionId   String
+  session     FitnessSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exerciseId  String
+  setNumber   Int
   repetitions Int
-  weightGrams Int @default(0)
-  rpe Int?
-  rir Int?
-  completed Boolean @default(true)
-  @@unique([sessionId,exerciseId,setNumber])
+  weightGrams Int            @default(0)
+  rpe         Int?
+  rir         Int?
+  completed   Boolean        @default(true)
+
+  @@unique([sessionId, exerciseId, setNumber])
 }
+
 model FitnessDiary {
-  id String @id @default(cuid())
-  userId String
-  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
-  day DateTime
-  kind String
-  content String
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day       DateTime
+  kind      String
+  content   String
   createdAt DateTime @default(now())
-  @@index([userId,day])
+
+  @@index([userId, day])
 }
+
 model FitnessProduct {
-  id String @id @default(cuid())
-  trainerId String
-  trainer FitnessTrainer @relation(fields:[trainerId],references:[id])
-  title String
-  kind String
-  status String @default("DRAFT")
-  priceMinor Int
-  currency String @default("USD")
-  inventory Int @default(0)
-  description String
+  id           String               @id @default(cuid())
+  trainerId    String
+  trainer      FitnessTrainer       @relation(fields: [trainerId], references: [id])
+  title        String
+  kind         String
+  status       String               @default("DRAFT")
+  priceMinor   Int
+  currency     String               @default("USD")
+  inventory    Int                  @default(0)
+  description  String
   digitalAsset String?
-  orders FitnessMarketOrder[]
-  createdAt DateTime @default(now())
+  orders       FitnessMarketOrder[]
+  createdAt    DateTime             @default(now())
 }
 
 model BillingPromotion {
-  id String @id @default(cuid())
-  name String
-  enabled Boolean @default(false)
-  configuration String
-  startsAt DateTime
-  endsAt DateTime
-  maxRedemptions Int @default(1000)
-  redemptions BillingPromotionRedemption[]
+  id             String                       @id @default(cuid())
+  name           String
+  enabled        Boolean                      @default(false)
+  configuration  String
+  startsAt       DateTime
+  endsAt         DateTime
+  maxRedemptions Int                          @default(1000)
+  redemptions    BillingPromotionRedemption[]
 }
+
 model BillingPromotionRedemption {
-  id String @id @default(cuid())
+  id          String           @id @default(cuid())
   promotionId String
-  promotion BillingPromotion @relation(fields:[promotionId],references:[id])
-  userId String
-  paymentId String @unique
-  createdAt DateTime @default(now())
-  @@unique([promotionId,userId])
+  promotion   BillingPromotion @relation(fields: [promotionId], references: [id])
+  userId      String
+  paymentId   String           @unique
+  createdAt   DateTime         @default(now())
+
+  @@unique([promotionId, userId])
 }
 
 model FitnessTrainerApplication {
- id String @id @default(cuid())
- userId String @unique
- user User @relation(fields:[userId],references:[id])
- trainerId String? @unique
- trainer FitnessTrainer? @relation(fields:[trainerId],references:[id])
- status String @default("PENDING")
- name String
- biography String
- qualifications String
- credentials String @default("[]")
- languages String
- specialties String
- country String
- timezone String
- consentAt DateTime
- reviewNote String?
- reviewedBy String?
- reviewedAt DateTime?
- createdAt DateTime @default(now())
+  id             String          @id @default(cuid())
+  userId         String          @unique
+  user           User            @relation(fields: [userId], references: [id])
+  trainerId      String?         @unique
+  trainer        FitnessTrainer? @relation(fields: [trainerId], references: [id])
+  status         String          @default("PENDING")
+  name           String
+  biography      String
+  qualifications String
+  credentials    String          @default("[]")
+  languages      String
+  specialties    String
+  country        String
+  timezone       String
+  consentAt      DateTime
+  reviewNote     String?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  createdAt      DateTime        @default(now())
 }
+
 model FitnessAvailability {
- id String @id @default(cuid())
- trainerId String
- trainer FitnessTrainer @relation(fields:[trainerId],references:[id])
- startsAt DateTime
- endsAt DateTime
- status String @default("OPEN")
- priceMinor Int
- currency String @default("USD")
- bookings FitnessBooking[]
- @@unique([trainerId,startsAt])
+  id         String           @id @default(cuid())
+  trainerId  String
+  trainer    FitnessTrainer   @relation(fields: [trainerId], references: [id])
+  startsAt   DateTime
+  endsAt     DateTime
+  status     String           @default("OPEN")
+  priceMinor Int
+  currency   String           @default("USD")
+  bookings   FitnessBooking[]
+
+  @@unique([trainerId, startsAt])
 }
+
 model FitnessBooking {
- id String @id @default(cuid())
- userId String
- user User @relation(fields:[userId],references:[id])
- trainerId String
- trainer FitnessTrainer @relation(fields:[trainerId],references:[id])
- slotId String
- slot FitnessAvailability @relation(fields:[slotId],references:[id])
- status String @default("AWAITING_PAYMENT")
- paymentId String? @unique
- order FitnessMarketOrder?
- review FitnessVerifiedReview?
- createdAt DateTime @default(now())
- @@index([userId,createdAt])
+  id        String                 @id @default(cuid())
+  userId    String
+  user      User                   @relation(fields: [userId], references: [id])
+  trainerId String
+  trainer   FitnessTrainer         @relation(fields: [trainerId], references: [id])
+  slotId    String
+  slot      FitnessAvailability    @relation(fields: [slotId], references: [id])
+  status    String                 @default("AWAITING_PAYMENT")
+  paymentId String?                @unique
+  order     FitnessMarketOrder?
+  review    FitnessVerifiedReview?
+  createdAt DateTime               @default(now())
+
+  @@index([userId, createdAt])
 }
+
 model FitnessMarketOrder {
- id String @id @default(cuid())
- userId String
- user User @relation(fields:[userId],references:[id])
- trainerId String
- productId String?
- product FitnessProduct? @relation(fields:[productId],references:[id])
- bookingId String? @unique
- booking FitnessBooking? @relation(fields:[bookingId],references:[id])
- paymentId String @unique
- clientKey String
- status String @default("AWAITING_PAYMENT")
- quantity Int @default(1)
- totalMinor Int
- currency String
- snapshot String
- shippingAddress String?
- fulfillmentReference String?
- refundReason String?
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- ledger FitnessSellerLedger[]
- @@unique([userId,clientKey])
+  id                   String                @id @default(cuid())
+  userId               String
+  user                 User                  @relation(fields: [userId], references: [id])
+  trainerId            String
+  productId            String?
+  product              FitnessProduct?       @relation(fields: [productId], references: [id])
+  bookingId            String?               @unique
+  booking              FitnessBooking?       @relation(fields: [bookingId], references: [id])
+  paymentId            String                @unique
+  clientKey            String
+  status               String                @default("AWAITING_PAYMENT")
+  quantity             Int                   @default(1)
+  totalMinor           Int
+  currency             String
+  snapshot             String
+  shippingAddress      String?
+  fulfillmentReference String?
+  refundReason         String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  ledger               FitnessSellerLedger[]
+
+  @@unique([userId, clientKey])
 }
+
 model FitnessSellerLedger {
- id String @id @default(cuid())
- orderId String
- order FitnessMarketOrder @relation(fields:[orderId],references:[id])
- trainerId String
- kind String
- amountToman Int
- status String @default("HELD")
- reference String?
- createdAt DateTime @default(now())
- @@unique([orderId,kind])
+  id          String             @id @default(cuid())
+  orderId     String
+  order       FitnessMarketOrder @relation(fields: [orderId], references: [id])
+  trainerId   String
+  kind        String
+  amountToman Int
+  status      String             @default("HELD")
+  reference   String?
+  createdAt   DateTime           @default(now())
+
+  @@unique([orderId, kind])
 }
+
 model FitnessVerifiedReview {
- id String @id @default(cuid())
- bookingId String @unique
- booking FitnessBooking @relation(fields:[bookingId],references:[id])
- userId String
- trainerId String
- rating Int
- body String
- status String @default("PENDING")
- createdAt DateTime @default(now())
+  id        String         @id @default(cuid())
+  bookingId String         @unique
+  booking   FitnessBooking @relation(fields: [bookingId], references: [id])
+  userId    String
+  trainerId String
+  rating    Int
+  body      String
+  status    String         @default("PENDING")
+  createdAt DateTime       @default(now())
 }
 
 model MobileSession {
-  id String @id
-  userId String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  refreshTokenHash String
+  id                       String    @id
+  userId                   String
+  user                     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash         String
   previousRefreshTokenHash String?
-  deviceName String
-  createdAt DateTime @default(now())
-  lastUsedAt DateTime @default(now())
-  expiresAt DateTime
-  revokedAt DateTime?
-  pushToken String?
-  pushEnabledAt DateTime?
+  deviceName               String
+  createdAt                DateTime  @default(now())
+  lastUsedAt               DateTime  @default(now())
+  expiresAt                DateTime
+  revokedAt                DateTime?
+  pushToken                String?
+  pushEnabledAt            DateTime?
 
   @@index([userId, revokedAt])
   @@index([expiresAt])
 }
 
 model MobileRequest {
-  id String @id @default(cuid())
-  userId String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  requestKey String
-  inputHash String
-  status String @default("RUNNING")
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestKey   String
+  inputHash    String
+  status       String   @default("RUNNING")
   responseJson String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
   @@unique([userId, requestKey])
   @@index([status, createdAt])
 }
 
 model MobileStorePurchase {
-  id String @id @default(cuid())
-  tokenHash String @unique
-  orderId String @unique
-  userId String
-  productId String
-  credits Int
-  state String @default("GRANTED")
+  id           String   @id @default(cuid())
+  tokenHash    String   @unique
+  orderId      String   @unique
+  userId       String
+  productId    String
+  credits      Int
+  state        String   @default("GRANTED")
   testPurchase Boolean
-  createdAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+
   @@index([userId, createdAt])
 }
 
-
 model PlayProfile {
-  userId String @id
-  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
-  xp Int @default(0)
-  sessions Int @default(0)
-  points Int @default(0)
-  publicName Boolean @default(false)
-  suspended Boolean @default(false)
-  moderationReason String @default("")
-  lastActivity DateTime?
-  createdAt DateTime @default(now())
-  grants PlayAchievementGrant[]
+  userId             String                 @id
+  user               User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  xp                 Int                    @default(0)
+  sessions           Int                    @default(0)
+  points             Int                    @default(0)
+  publicName         Boolean                @default(false)
+  suspended          Boolean                @default(false)
+  moderationReason   String                 @default("")
+  lastActivity       DateTime?
+  createdAt          DateTime               @default(now())
+  grants             PlayAchievementGrant[]
   competitionEntries PlayTournamentEntry[]
-  rewards PlayRewardGrant[]
+  rewards            PlayRewardGrant[]
 }
 
 model PlayGame {
-  slug String @id
-  status String @default("ENABLED")
-  version Int @default(1)
-  configuration String @default("{}")
-  updatedAt DateTime @updatedAt
-  sessions PlaySession[]
+  slug          String        @id
+  status        String        @default("ENABLED")
+  version       Int           @default(1)
+  configuration String        @default("{}")
+  updatedAt     DateTime      @updatedAt
+  sessions      PlaySession[]
 }
 
 model PlaySession {
-  tournamentId String?
-  id String @id @default(cuid())
-  userId String
-  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
-  gameSlug String
-  game PlayGame @relation(fields:[gameSlug],references:[slug],onDelete:Restrict)
-  configVersion Int
-  configuration String
-  seed Int
-  status String @default("OPEN")
-  score Int @default(0)
-  xp Int @default(0)
-  frames Int @default(0)
-  replay String @default("[]")
-  evidenceHash String?
+  tournamentId    String?
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  gameSlug        String
+  game            PlayGame     @relation(fields: [gameSlug], references: [slug], onDelete: Restrict)
+  configVersion   Int
+  configuration   String
+  seed            Int
+  status          String       @default("OPEN")
+  score           Int          @default(0)
+  xp              Int          @default(0)
+  frames          Int          @default(0)
+  replay          String       @default("[]")
+  evidenceHash    String?
   rejectionReason String?
-  questions String @default("[]")
-  answered Int @default(0)
-  questionAt DateTime @default(now())
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  completedAt DateTime?
-  xpEntry PlayXpEntry?
-  @@index([userId,createdAt])
-  @@index([gameSlug,status,completedAt])
-  @@index([tournamentId,userId,status])
+  questions       String       @default("[]")
+  answered        Int          @default(0)
+  questionAt      DateTime     @default(now())
+  expiresAt       DateTime
+  createdAt       DateTime     @default(now())
+  completedAt     DateTime?
+  xpEntry         PlayXpEntry?
+
+  @@index([userId, createdAt])
+  @@index([gameSlug, status, completedAt])
+  @@index([tournamentId, userId, status])
 }
 
 model PlayXpEntry {
-  id String @id @default(cuid())
-  userId String
-  sessionId String @unique
-  session PlaySession @relation(fields:[sessionId],references:[id],onDelete:Restrict)
-  amount Int
-  createdAt DateTime @default(now())
-  @@index([userId,createdAt])
+  id        String      @id @default(cuid())
+  userId    String
+  sessionId String      @unique
+  session   PlaySession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  amount    Int
+  createdAt DateTime    @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model PlayAchievementGrant {
-  id String @id @default(cuid())
-  userId String
-  profile PlayProfile @relation(fields:[userId],references:[userId],onDelete:Restrict)
-  code String
-  createdAt DateTime @default(now())
-  @@unique([userId,code])
+  id        String      @id @default(cuid())
+  userId    String
+  profile   PlayProfile @relation(fields: [userId], references: [userId], onDelete: Restrict)
+  code      String
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, code])
 }
 
 model PlayQuestion {
-  id String @id @default(cuid())
-  language String
-  prompt String
-  options String
-  answer Int
+  id          String   @id @default(cuid())
+  language    String
+  prompt      String
+  options     String
+  answer      Int
   explanation String
-  status String @default("DRAFT")
-  difficulty String @default("NORMAL")
-  fingerprint String @unique
-  createdAt DateTime @default(now())
-  @@index([language,status])
+  status      String   @default("DRAFT")
+  difficulty  String   @default("NORMAL")
+  fingerprint String   @unique
+  createdAt   DateTime @default(now())
+
+  @@index([language, status])
 }
 
 model PlayTournament {
-  id String @id @default(cuid())
-  title String
-  description String
-  gameSlug String
-  status String @default("DRAFT")
-  seed Int
-  configuration String @default("{}")
-  configVersion Int @default(1)
-  startsAt DateTime
-  endsAt DateTime
-  maxAttempts Int @default(3)
-  maxParticipants Int @default(1000)
-  rewardTitle String @default("")
-  terms String
-  results String @default("[]")
-  createdAt DateTime @default(now())
-  entries PlayTournamentEntry[]
-  grants PlayRewardGrant[]
+  id              String                @id @default(cuid())
+  title           String
+  description     String
+  gameSlug        String
+  status          String                @default("DRAFT")
+  seed            Int
+  configuration   String                @default("{}")
+  configVersion   Int                   @default(1)
+  startsAt        DateTime
+  endsAt          DateTime
+  maxAttempts     Int                   @default(3)
+  maxParticipants Int                   @default(1000)
+  rewardTitle     String                @default("")
+  terms           String
+  results         String                @default("[]")
+  createdAt       DateTime              @default(now())
+  entries         PlayTournamentEntry[]
+  grants          PlayRewardGrant[]
 }
 
 model PlayTournamentEntry {
-  id String @id @default(cuid())
+  id           String         @id @default(cuid())
   tournamentId String
-  tournament PlayTournament @relation(fields:[tournamentId],references:[id],onDelete:Restrict)
-  userId String
-  profile PlayProfile @relation(fields:[userId],references:[userId],onDelete:Restrict)
-  joinedAt DateTime @default(now())
-  @@unique([tournamentId,userId])
+  tournament   PlayTournament @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  userId       String
+  profile      PlayProfile    @relation(fields: [userId], references: [userId], onDelete: Restrict)
+  joinedAt     DateTime       @default(now())
+
+  @@unique([tournamentId, userId])
 }
 
 model PlayRewardGrant {
-  packageChoice String @default("")
-  id String @id @default(cuid())
-  tournamentId String
-  tournament PlayTournament @relation(fields:[tournamentId],references:[id],onDelete:Restrict)
-  userId String
-  profile PlayProfile @relation(fields:[userId],references:[userId],onDelete:Restrict)
-  title String
-  status String @default("APPROVED")
-  deliveryNote String @default("")
-  approvedBy String
-  fulfilledAt DateTime?
-  createdAt DateTime @default(now())
-  @@unique([tournamentId,userId])
+  packageChoice String         @default("")
+  id            String         @id @default(cuid())
+  tournamentId  String
+  tournament    PlayTournament @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  userId        String
+  profile       PlayProfile    @relation(fields: [userId], references: [userId], onDelete: Restrict)
+  title         String
+  status        String         @default("APPROVED")
+  deliveryNote  String         @default("")
+  approvedBy    String
+  fulfilledAt   DateTime?
+  createdAt     DateTime       @default(now())
+
+  @@unique([tournamentId, userId])
 }
 
 model VideoFactoryProject {
-  id String @id @default(cuid())
-  userId String
-  title String
-  brief String
+  id            String                   @id @default(cuid())
+  userId        String
+  title         String
+  brief         String
   configuration String
-  manifest String @default("{}")
-  version Int @default(0)
-  activeJobId String?
-  research String @default("[]")
-  publishing String @default("{}")
-  planning String @default("{}")
-  deletedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  jobs VideoFactoryJob[]
-  versions VideoFactoryVersion[]
-  assets VideoFactoryAsset[]
-  approvals VideoFactoryApproval[]
-  publishJobs VideoFactoryPublishJob[]
+  manifest      String                   @default("{}")
+  version       Int                      @default(0)
+  activeJobId   String?
+  research      String                   @default("[]")
+  publishing    String                   @default("{}")
+  planning      String                   @default("{}")
+  deletedAt     DateTime?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  jobs          VideoFactoryJob[]
+  versions      VideoFactoryVersion[]
+  assets        VideoFactoryAsset[]
+  approvals     VideoFactoryApproval[]
+  publishJobs   VideoFactoryPublishJob[]
+
   @@index([userId, updatedAt])
 }
 
 model VideoFactoryVersion {
-  id String @id @default(cuid())
+  id        String              @id @default(cuid())
   projectId String
-  version Int
-  manifest String
-  actorId String
-  createdAt DateTime @default(now())
-  project VideoFactoryProject @relation(fields:[projectId],references:[id],onDelete:Restrict)
+  version   Int
+  manifest  String
+  actorId   String
+  createdAt DateTime            @default(now())
+  project   VideoFactoryProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
   @@unique([projectId, version])
 }
 
 model VideoFactoryJob {
-  id String @id
-  projectId String
-  userId String
+  id             String                 @id
+  projectId      String
+  userId         String
   projectVersion Int
   idempotencyKey String
-  requestHash String
-  status String @default("QUEUED")
-  stage String @default("SCRIPTING")
-  cursor Int @default(0)
-  checkpoint String @default("{}")
-  policy String
-  credits Int
-  spentCredits Int @default(0)
-  usageLogId String @unique
-  payerTeamId String?
-  mirroredAi Float @default(0)
-  leaseToken String?
-  leaseUntil DateTime?
-  errorCode String?
-  priority Int @default(0)
-  nextAttemptAt DateTime?
-  attempts Int @default(0)
-  actualCostUsd Float?
-  storageBytes Float @default(0)
-  sourceJobId String?
-  plan String @default("{}")
-  settledAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  project VideoFactoryProject @relation(fields:[projectId],references:[id],onDelete:Restrict)
-  steps VideoFactoryStep[]
-  artifacts VideoFactoryArtifact[]
+  requestHash    String
+  status         String                 @default("QUEUED")
+  stage          String                 @default("SCRIPTING")
+  cursor         Int                    @default(0)
+  checkpoint     String                 @default("{}")
+  policy         String
+  credits        Int
+  spentCredits   Int                    @default(0)
+  usageLogId     String                 @unique
+  payerTeamId    String?
+  mirroredAi     Float                  @default(0)
+  leaseToken     String?
+  leaseUntil     DateTime?
+  errorCode      String?
+  priority       Int                    @default(0)
+  nextAttemptAt  DateTime?
+  attempts       Int                    @default(0)
+  actualCostUsd  Float?
+  storageBytes   Float                  @default(0)
+  sourceJobId    String?
+  plan           String                 @default("{}")
+  settledAt      DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  project        VideoFactoryProject    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  steps          VideoFactoryStep[]
+  artifacts      VideoFactoryArtifact[]
+
   @@unique([userId, idempotencyKey])
   @@index([status, leaseUntil, createdAt])
   @@index([projectId, createdAt])
 }
 
 model VideoFactoryStep {
-  id String @id @default(cuid())
-  jobId String
-  key String
-  status String
-  inputHash String
-  output String?
-  provider String?
-  model String?
-  credits Int @default(0)
+  id            String          @id @default(cuid())
+  jobId         String
+  key           String
+  status        String
+  inputHash     String
+  output        String?
+  provider      String?
+  model         String?
+  credits       Int             @default(0)
   providerJobId String?
-  usage String?
-  costUsd Float?
-  latencyMs Int?
+  usage         String?
+  costUsd       Float?
+  latencyMs     Int?
   promptVersion Int?
-  startedAt DateTime @default(now())
-  completedAt DateTime?
-  job VideoFactoryJob @relation(fields:[jobId],references:[id],onDelete:Restrict)
-  @@unique([jobId,key])
+  startedAt     DateTime        @default(now())
+  completedAt   DateTime?
+  job           VideoFactoryJob @relation(fields: [jobId], references: [id], onDelete: Restrict)
+
+  @@unique([jobId, key])
 }
 
 model VideoFactoryArtifact {
-  id String @id @default(cuid())
-  jobId String
-  kind String
-  fileName String
-  bytes Int
-  createdAt DateTime @default(now())
-  job VideoFactoryJob @relation(fields:[jobId],references:[id],onDelete:Restrict)
-  @@unique([jobId,kind])
+  id        String          @id @default(cuid())
+  jobId     String
+  kind      String
+  fileName  String
+  bytes     Int
+  createdAt DateTime        @default(now())
+  job       VideoFactoryJob @relation(fields: [jobId], references: [id], onDelete: Restrict)
+
+  @@unique([jobId, kind])
 }
 
 model VideoFactoryAsset {
-  id String @id
-  projectId String
-  userId String
-  jobId String?
-  shotId String?
-  kind String
+  id         String              @id
+  projectId  String
+  userId     String
+  jobId      String?
+  shotId     String?
+  kind       String
   storageKey String
-  mimeType String
-  bytes Int
-  sha256 String
-  name String
+  mimeType   String
+  bytes      Int
+  sha256     String
+  name       String
   provenance String
-  metadata String @default("{}")
-  status String @default("READY")
-  expiresAt DateTime?
-  createdAt DateTime @default(now())
-  project VideoFactoryProject @relation(fields:[projectId],references:[id],onDelete:Restrict)
+  metadata   String              @default("{}")
+  status     String              @default("READY")
+  expiresAt  DateTime?
+  createdAt  DateTime            @default(now())
+  project    VideoFactoryProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
   @@index([userId, kind, createdAt])
   @@index([projectId, status])
   @@index([jobId, shotId, kind])
 }
 
 model VideoFactoryStorageQuota {
-  userId String @id
-  usedBytes Float @default(0)
+  userId    String   @id
+  usedBytes Float    @default(0)
   updatedAt DateTime @updatedAt
 }
 
 model VideoFactoryProvider {
-  id String @id
-  name String
-  kind String
-  adapter String
-  model String
-  version Int @default(1)
-  enabled Boolean @default(false)
-  secret String?
+  id            String    @id
+  name          String
+  kind          String
+  adapter       String
+  model         String
+  version       Int       @default(1)
+  enabled       Boolean   @default(false)
+  secret        String?
   credentialRef String?
-  settings String
-  pricing String
-  failures Int @default(0)
-  circuitUntil DateTime?
-  health String @default("UNKNOWN")
-  checkedAt DateTime?
-  updatedAt DateTime @updatedAt
+  settings      String
+  pricing       String
+  failures      Int       @default(0)
+  circuitUntil  DateTime?
+  health        String    @default("UNKNOWN")
+  checkedAt     DateTime?
+  updatedAt     DateTime  @updatedAt
+
   @@index([kind, enabled])
 }
 
 model VideoFactoryResource {
-  id String @id
-  kind String
-  name String
+  id            String   @id
+  kind          String
+  name          String
   configuration String
-  version Int @default(1)
-  enabled Boolean @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  version       Int      @default(1)
+  enabled       Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
   @@index([kind, enabled])
 }
 
 model VideoFactoryConfigVersion {
-  id String @id @default(cuid())
-  resourceId String
-  kind String
-  version Int
+  id            String   @id @default(cuid())
+  resourceId    String
+  kind          String
+  version       Int
   configuration String
-  actorId String
-  createdAt DateTime @default(now())
-  @@unique([resourceId,kind,version])
+  actorId       String
+  createdAt     DateTime @default(now())
+
+  @@unique([resourceId, kind, version])
 }
 
 model VideoFactoryApproval {
-  id String @id @default(cuid())
+  id        String              @id @default(cuid())
   projectId String
-  jobId String
-  actorId String
-  stage String
-  version Int
-  decision String
-  createdAt DateTime @default(now())
-  project VideoFactoryProject @relation(fields:[projectId],references:[id],onDelete:Restrict)
+  jobId     String
+  actorId   String
+  stage     String
+  version   Int
+  decision  String
+  createdAt DateTime            @default(now())
+  project   VideoFactoryProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
   @@index([projectId, createdAt])
 }
 
 model VideoFactoryQualityReport {
-  id String @id @default(cuid())
-  jobId String
-  shotId String?
-  kind String
-  status String
-  findings String
+  id        String   @id @default(cuid())
+  jobId     String
+  shotId    String?
+  kind      String
+  status    String
+  findings  String
   createdAt DateTime @default(now())
+
   @@index([jobId, createdAt])
   @@index([kind, status])
 }
 
 model VideoFactoryPublishJob {
-  id String @id
-  projectId String
-  userId String
-  artifactId String
+  id             String              @id
+  projectId      String
+  userId         String
+  artifactId     String
   idempotencyKey String
-  status String @default("SCHEDULED")
-  scheduledAt DateTime
-  authorizedAt DateTime
-  metadata String
-  uploadUrl String?
-  uploadedBytes Int @default(0)
-  leaseToken String?
-  leaseUntil DateTime?
-  providerId String?
-  errorCode String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  project VideoFactoryProject @relation(fields:[projectId],references:[id],onDelete:Restrict)
-  @@unique([userId,idempotencyKey])
-  @@index([status,scheduledAt])
+  status         String              @default("SCHEDULED")
+  scheduledAt    DateTime
+  authorizedAt   DateTime
+  metadata       String
+  uploadUrl      String?
+  uploadedBytes  Int                 @default(0)
+  leaseToken     String?
+  leaseUntil     DateTime?
+  providerId     String?
+  errorCode      String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  project        VideoFactoryProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, idempotencyKey])
+  @@index([status, scheduledAt])
 }
 
 model VideoFactoryChannel {
-  userId String @id
+  userId       String   @id
   refreshToken String
-  scope String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  scope        String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// The owner's YouTube channel details, typed in by hand (no Google access needed).
+/// Used as reference data when writing scripts and as defaults for titles and descriptions.
+model VideoFactoryChannelProfile {
+  userId      String   @id
+  handle      String   @default("")
+  name        String   @default("")
+  niche       String   @default("")
+  audience    String   @default("")
+  language    String   @default("fa")
+  tone        String   @default("")
+  description String   @default("")
+  keywords    String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model VideoFactoryWebhookEvent {
-  id String @id
+  id            String   @id
   providerJobId String
-  createdAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
   @@index([createdAt])
 }
 
@@ -4779,12 +5162,13 @@ model GameQuestion {
   gameId        String
   text          String
   textEn        String?
-  options       String  // JSON array of {id, text} objects
-  correctOption String  // option id string e.g. "b"
+  options       String // JSON array of {id, text} objects
+  correctOption String // option id string e.g. "b"
   points        Int     @default(10)
   order         Int     @default(0)
   difficulty    String  @default("medium")
   game          Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
   @@index([gameId])
 }
 
@@ -4795,75 +5179,78 @@ model GameSession {
   score       Int       @default(0)
   maxScore    Int       @default(0)
   status      String    @default("active")
-  metadata    String?   // JSON: breakdown, durationMs, auditHash
+  metadata    String? // JSON: breakdown, durationMs, auditHash
   completedAt DateTime?
   createdAt   DateTime  @default(now())
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   game        Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
   @@index([gameId, score(sort: Desc)])
   @@index([userId])
 }
 
 // ── PHASE 4: Module Registry ──────────────────────────────────────────────────
 model VoiceStudioProject {
-  id String @id @default(cuid())
-  userId String
-  businessId String?
-  name String
-  text String @default("")
-  language String @default("fa")
-  archivedAt DateTime?
-  deletedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String                  @id @default(cuid())
+  userId      String
+  businessId  String?
+  name        String
+  text        String                  @default("")
+  language    String                  @default("fa")
+  archivedAt  DateTime?
+  deletedAt   DateTime?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
   generations VoiceStudioGeneration[]
+
   @@index([userId, businessId, updatedAt])
 }
 
 model VoiceStudioGeneration {
-  id String @id @default(cuid())
-  userId String
-  businessId String?
-  projectId String
-  project VoiceStudioProject @relation(fields:[projectId],references:[id],onDelete:Restrict)
-  idempotencyKey String
-  inputHash String
-  text String
-  graphemes Int
+  id                 String             @id @default(cuid())
+  userId             String
+  businessId         String?
+  projectId          String
+  project            VoiceStudioProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  idempotencyKey     String
+  inputHash          String
+  text               String
+  graphemes          Int
   providerCharacters Int
-  billedCharacters Int?
-  segmentIndex Int
-  language String
-  voiceId String
-  modelId String
-  voiceSettings String @default("{}")
-  status String @default("QUEUED")
-  pricingSnapshot String
-  estimatedSeconds Float
-  reservedCredits Int
-  chargedCredits Int @default(0)
-  refundedCredits Int @default(0)
-  usageLogId String
-  payerTeamId String?
-  mirroredAi Int @default(0)
-  providerRequestId String?
-  providerStartedAt DateTime?
-  providerCostUsd Float?
-  durationMs Int?
-  storageKey String?
-  bytes Int?
-  waveform String?
-  errorCode String?
-  attempts Int @default(0)
-  startedAt DateTime?
-  completedAt DateTime?
-  expiresAt DateTime?
-  deletedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  @@unique([userId,idempotencyKey])
-  @@index([status,createdAt])
-  @@index([userId,businessId,projectId])
+  billedCharacters   Int?
+  segmentIndex       Int
+  language           String
+  voiceId            String
+  modelId            String
+  voiceSettings      String             @default("{}")
+  status             String             @default("QUEUED")
+  pricingSnapshot    String
+  estimatedSeconds   Float
+  reservedCredits    Int
+  chargedCredits     Int                @default(0)
+  refundedCredits    Int                @default(0)
+  usageLogId         String
+  payerTeamId        String?
+  mirroredAi         Int                @default(0)
+  providerRequestId  String?
+  providerStartedAt  DateTime?
+  providerCostUsd    Float?
+  durationMs         Int?
+  storageKey         String?
+  bytes              Int?
+  waveform           String?
+  errorCode          String?
+  attempts           Int                @default(0)
+  startedAt          DateTime?
+  completedAt        DateTime?
+  expiresAt          DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@unique([userId, idempotencyKey])
+  @@index([status, createdAt])
+  @@index([userId, businessId, projectId])
 }
 
 model ModuleRegistry {
@@ -4916,13 +5303,25 @@ model GrowthProfile {
   activeWorkspace       String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([onboardingState])
   @@index([followUpStatus])
 }
 
 /// Behavioural events that no authoritative table records (views, onboarding steps,
 /// first-value markers). Money and credit events are read from Payment/UsageLog instead.
+/// One row per verified business event already handed to Google Analytics
+/// (key "evt:<GrowthEvent.id>" or "pay:<Payment.id>"), so it is sent once.
+model AnalyticsDelivery {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  userId    String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
 model GrowthEvent {
   id             String   @id @default(cuid())
   userId         String?
@@ -4938,7 +5337,8 @@ model GrowthEvent {
   source         String   @default("server")
   idempotencyKey String?  @unique
   createdAt      DateTime @default(now())
-  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, createdAt])
   @@index([name, createdAt])
   @@index([anonId])
@@ -4946,7 +5346,7 @@ model GrowthEvent {
 
 /// One attribution touch: a landing with campaign or referrer evidence.
 model GrowthTouch {
-  id           String   @id @default(cuid())
+  id           String          @id @default(cuid())
   anonId       String
   userId       String?
   campaignId   String?
@@ -4958,9 +5358,10 @@ model GrowthTouch {
   referrerHost String?
   landingPath  String
   targetModule String?
-  createdAt    DateTime @default(now())
-  user     User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  campaign GrowthCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+  user         User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign     GrowthCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
   @@index([anonId, createdAt])
   @@index([userId, createdAt])
   @@index([campaignId, createdAt])
@@ -4969,25 +5370,26 @@ model GrowthTouch {
 
 /// Admin-defined acquisition campaign; utmCampaign is the join key to touches.
 model GrowthCampaign {
-  id              String   @id @default(cuid())
+  id              String        @id @default(cuid())
   name            String
-  utmCampaign     String   @unique
+  utmCampaign     String        @unique
   utmSource       String
   utmMedium       String
   targetModule    String?
   landingPath     String
   /// "draft" | "active" | "paused" | "ended"
-  status          String   @default("draft")
+  status          String        @default("draft")
   startsAt        DateTime?
   endsAt          DateTime?
   /// Advertising spend in Toman entered by an admin; null = unknown (no CAC shown).
   spendToman      Int?
   recommendedPlan String?
-  notes           String   @default("")
+  notes           String        @default("")
   createdById     String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  touches GrowthTouch[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  touches         GrowthTouch[]
+
   @@index([status])
 }
 
@@ -5004,18 +5406,760 @@ model GrowthMessage {
   reason         String?
   idempotencyKey String   @unique
   createdAt      DateTime @default(now())
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, createdAt])
   @@index([ruleKey, createdAt])
 }
 
 /// Internal admin note on a customer (never visible to the customer).
+/// One planned follow-up for one user (AIFekr's own customers only, never tenant CRM contacts).
+/// The queue of the follow-up engine (src/lib/followup): planned, re-checked and sent (or recorded as a dry run) by the worker.
+model FollowupJob {
+  id             String    @id @default(cuid())
+  userId         String
+  ruleKey        String
+  /// "in_app" | "email" -- the channel chosen at plan time; re-checked at send time.
+  channel        String
+  /// "dry_run" (record only) | "live" (really send) -- fixed when the job is planned.
+  mode           String
+  /// "queued" | "processing" | "sent" | "dry_run" | "suppressed" | "holdout" | "failed" | "cancelled"
+  status         String    @default("queued")
+  /// Why a job was not sent (suppression reason, holdout, ineligible...).
+  reason         String?
+  /// Same key format as GrowthMessage (rule:user[:period]); one job per key, ever.
+  idempotencyKey String    @unique
+  /// Holdout experiment arm: "treatment" | "holdout".
+  variant        String    @default("treatment")
+  campaignKey    String?
+  scheduledFor   DateTime  @default(now())
+  nextAttemptAt  DateTime  @default(now())
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(4)
+  lastError      String?
+  claimedAt      DateTime?
+  processedAt    DateTime?
+  sentAt         DateTime?
+  /// Notification row created by an in-app send (for read tracking).
+  notificationId String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([userId, sentAt])
+  @@index([ruleKey, status])
+  @@index([createdAt])
+}
+
+/// A user who must not receive follow-ups on a channel ("all" = every channel). Set by the user, an admin or a bounce.
+model FollowupSuppression {
+  id        String   @id @default(cuid())
+  userId    String
+  /// "all" | "in_app" | "email" | "push"
+  channel   String
+  reason    String
+  /// "admin" | "user" | "bounce" | "system"
+  source    String
+  actorId   String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channel])
+}
+
 model GrowthNote {
   id        String   @id @default(cuid())
   userId    String
   authorId  String
   body      String
   createdAt DateTime @default(now())
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, createdAt])
+}
+
+/// LLM providers whose model catalogue comes from the provider's own API
+/// (first: Coarena). The static code registry in src/lib/ai/providers.ts keeps
+/// owning the fixed providers; rows here add dynamic ones next to it, through
+/// the same router. The API key never lives in this table in plaintext:
+/// `credentialRef` is either "env:<NAME>" (default, e.g. COARENA_API_KEY) or a
+/// secretBox value ("enc:v1:…") an admin saved; `keyHint` holds only the last
+/// four characters for the masked display.
+model LlmProvider {
+  /// Stable slug, e.g. "coarena".
+  id                String    @id
+  name              String
+  /// Adapter implementation in src/lib/ai/llmProviders (e.g. "coarena").
+  adapter           String
+  baseUrl           String
+  credentialRef     String
+  keyHint           String?
+  enabled           Boolean   @default(false)
+  /// HEALTHY | DEGRADED | OFFLINE | UNKNOWN
+  healthStatus      String    @default("UNKNOWN")
+  lastHealthAt      DateTime?
+  lastSyncAt        DateTime?
+  lastSyncError     String?
+  /// Last safe, user-readable error (never upstream bodies or headers).
+  lastError         String?
+  timeoutMs         Int       @default(60000)
+  /// LlmProviderModel.externalId used when the provider is picked without a model.
+  defaultModelId    String?
+  /// Credits charged per answer when a model has no own creditCost.
+  defaultCreditCost Int       @default(3)
+  /// Internal caps, checked before any upstream call. Null = no cap.
+  dailyRequestCap   Int?
+  perUserDailyCap   Int?
+  maxOutputTokens   Int?
+  maxConcurrency    Int?
+  softWarnPercent   Int       @default(80)
+  hardStopPercent   Int       @default(100)
+  /// When a model of this provider fails, continue with AIFekr's normal fallback chain.
+  fallbackEnabled   Boolean   @default(false)
+  /// Let the default model join automatic routing as a last-resort fallback.
+  autoRouting       Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  models LlmProviderModel[]
+}
+
+/// Models synced from a provider's /models. Sync never deletes: a model the
+/// provider stops listing becomes available=false, and the admin's enabled,
+/// priority and cost choices are kept.
+model LlmProviderModel {
+  id              String    @id @default(cuid())
+  providerId      String
+  externalId      String
+  displayName     String
+  description     String?
+  /// Admin switch. New models arrive disabled.
+  enabled         Boolean   @default(false)
+  /// Listed by the provider on the last successful sync.
+  available       Boolean   @default(true)
+  /// Provider's own lifecycle label (e.g. "active", "deprecated").
+  lifecycle       String?
+  vision          Boolean   @default(false)
+  streaming       Boolean   @default(true)
+  tools           Boolean   @default(false)
+  contextWindow   Int?
+  maxOutputTokens Int?
+  priority        Int       @default(100)
+  creditCost      Int?
+  dailyRequestCap Int?
+  /// Controlled JSON (owner, aliases, efforts, pricing) from the provider.
+  metadata        String?
+  lastSyncedAt    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  provider LlmProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, externalId])
+  @@index([providerId, enabled])
+}
+
+/// One row per upstream LLM call attempt, for every provider (static and
+/// dynamic). Never stores prompts or answers. `requestId` is unique, so a call
+/// is recorded once however often its bookkeeping retries.
+model LlmUsageEvent {
+  id                String    @id @default(cuid())
+  requestId         String    @unique
+  providerId        String
+  modelId           String
+  userId            String?
+  upstreamRequestId String?
+  /// e.g. "chat.completions", "responses"
+  endpoint          String
+  /// SUCCESS | ERROR | CANCELLED | BLOCKED
+  status            String
+  inputTokens       Int?
+  outputTokens      Int?
+  totalTokens       Int?
+  /// Cost the provider itself reported (Provider reported).
+  reportedCostUsd   Float?
+  /// Cost computed from AiModelPricing (Estimated). Never mixed with the above.
+  estimatedCostUsd  Float?
+  latencyMs         Int?
+  startedAt         DateTime
+  finishedAt        DateTime?
+  /// AUTH | FORBIDDEN | NOT_FOUND | TIMEOUT | RATE_LIMIT | QUOTA | UPSTREAM | BAD_RESPONSE | LIMIT | CANCELLED | NETWORK | INVALID
+  errorCategory     String?
+  metadata          String?
+
+  @@index([providerId, startedAt])
+  @@index([modelId, startedAt])
+  @@index([userId, startedAt])
+}
+
+/// What a provider's own limits/usage API said, fetched on a short cache.
+model LlmProviderSnapshot {
+  id                 String    @id @default(cuid())
+  providerId         String
+  /// OK | ERROR
+  status             String
+  creditRemainingUsd Float?
+  usedTodayUsd       Float?
+  dailyLimitUsd      Float?
+  requestsToday      Int?
+  requestsLeft       Int?
+  dailyRequestLimit  Int?
+  resetAt            DateTime?
+  /// Normalized JSON (a whitelist of fields; never raw responses).
+  data               String?
+  error              String?
+  fetchedAt          DateTime  @default(now())
+
+  @@index([providerId, fetchedAt])
+}
+
+/// Day counters for the internal caps, incremented in a transaction before
+/// an upstream call so two concurrent requests cannot both take the last slot.
+model LlmUsageCounter {
+  /// e.g. "provider:coarena:2026-11-14", "model:<id>:2026-11-14", "user:coarena:<userId>:2026-11-14"
+  key       String   @id
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------- Real Estate OS P0 foundations (expand-only) ----------------
+
+/// Versioned price/availability history for a private listing. Never updated in place.
+model PropertyPriceRevision {
+  id           String   @id @default(cuid())
+  propertyId   String
+  businessId   String?
+  price        BigInt?
+  currency     String?
+  availability String? // available | reserved | sold | unavailable | unknown
+  source       String // manual | import | catalog_sync
+  sourceRef    String?
+  actorId      String?
+  observedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, observedAt])
+}
+
+/// Evidence of a contact's consent for a purpose/channel. Imports never create these.
+model ConsentRecord {
+  id            String   @id @default(cuid())
+  businessId    String
+  crmContactId  String?
+  channel       String // email | whatsapp | telegram | instagram | sms | phone
+  purpose       String // inquiry | marketing
+  status        String // granted | withdrawn
+  policyVersion String?
+  source        String // public_form | manual | channel_optin | stop_keyword
+  evidence      String? // JSON, no secrets
+  createdAt     DateTime @default(now())
+
+  @@index([businessId, crmContactId, channel, purpose, createdAt])
+}
+
+/// A tenant-scoped import run (leads, properties). Rows keep provenance for safe rollback.
+model ImportBatch {
+  id             String           @id @default(cuid())
+  businessId     String
+  userId         String
+  kind           String // leads | properties
+  status         String           @default("preview") // preview | committing | committed | failed | cancelled | rolled_back
+  idempotencyKey String
+  fileName       String?
+  fileHash       String?
+  totalRows      Int              @default(0)
+  createdCount   Int              @default(0)
+  updatedCount   Int              @default(0)
+  skippedCount   Int              @default(0)
+  errorCount     Int              @default(0)
+  summary        String?
+  createdAt      DateTime         @default(now())
+  completedAt    DateTime?
+  rows           ImportBatchRow[]
+
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, createdAt])
+}
+
+model ImportBatchRow {
+  id         String  @id @default(cuid())
+  batchId    String
+  rowNumber  Int
+  action     String // create | update | skip | merge | error
+  targetType String?
+  targetId   String?
+  error      String?
+  raw        String? // JSON of the original row (tenant-owned)
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, rowNumber])
+}
+
+/// Transactional outbox for durable side effects (sync, notifications, projections).
+model OutboxEvent {
+  id             String    @id @default(cuid())
+  businessId     String?
+  topic          String
+  payload        String
+  idempotencyKey String    @unique
+  status         String    @default("pending") // pending | processing | done | dead
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  processedAt    DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([businessId, createdAt])
+}
+
+// ---------------- Real Estate OS P1 developer catalog (expand-only) ----------------
+// Platform-curated catalog of developer projects/units. Tenants never write here; they read an allowlisted
+// projection (src/lib/realEstate/catalog.ts projectUnitForTenant) only through an active TenantCatalogGrant.
+// Statuses mirror catalog.ts: review = draft|pending_review|approved|rejected|archived,
+// unit status = available|reserved|sold|unavailable|unknown. Unknown values are NULL, never 0.
+
+model CatalogDeveloper {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  country     String?
+  website     String?
+  reviewState String   @default("draft")
+  submittedBy String?
+  reviewedBy  String?
+  reviewNote  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projects CatalogProject[]
+
+  @@index([reviewState])
+}
+
+model CatalogProject {
+  id                 String    @id @default(cuid())
+  developerId        String
+  name               String
+  slug               String    @unique
+  country            String?
+  city               String?
+  district           String?
+  constructionStatus String? // planned | under_construction | ready | completed
+  /// off_plan | new_build | resale | rental — the market category shown to customers.
+  marketCategory     String?
+  description        String?
+  /// JSON array of public image URLs (same R2 storage as Property.images).
+  images             String?
+  /// granted = only businesses with a TenantCatalogGrant; all = every business with realestate.catalog on.
+  visibility         String    @default("granted")
+  /// JSON array of {name,url} public documents (price list, payment plan, brochure).
+  documents          String?
+  deliveryDate       DateTime?
+  reviewState        String    @default("draft")
+  submittedBy        String?
+  reviewedBy         String?
+  reviewNote         String?
+  sourceKind         String? // manual | csv | drive (drive live: externally blocked)
+  sourceRef          String? // opaque reference, never a raw private path or credential
+  lastSyncedAt       DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  developer CatalogDeveloper     @relation(fields: [developerId], references: [id], onDelete: Restrict)
+  units     CatalogUnit[]
+  grants    TenantCatalogGrant[]
+
+  @@index([developerId, reviewState])
+  @@index([city, reviewState])
+}
+
+/// Current published state of a unit. Every observed change is recorded in CatalogUnitRevision first.
+model CatalogUnit {
+  id            String    @id @default(cuid())
+  projectId     String
+  sourceUnitKey String
+  category      String? // apartment | villa | land | commercial
+  floor         Int?
+  bedrooms      Int?
+  bathrooms     Int?
+  area          Float?
+  areaUnit      String? // sqm | sqft
+  priceAmount   String? // exact decimal string; NULL = unknown
+  currency      String?
+  status        String    @default("unknown")
+  /// Missing from the latest source scan — shown as stale/unknown, never auto-marked sold.
+  missingSince  DateTime?
+  observedAt    DateTime  @default(now())
+  confirmedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  project   CatalogProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisions CatalogUnitRevision[]
+
+  @@unique([projectId, sourceUnitKey])
+  @@index([projectId, status])
+}
+
+/// Append-only observed revision awaiting / after admin review. Never updated except its review fields.
+model CatalogUnitRevision {
+  id            String    @id @default(cuid())
+  unitId        String
+  snapshot      String // JSON of normalized CatalogUnit (catalog.ts)
+  changes       String? // JSON UnitChange[] vs. the published unit
+  issues        String? // JSON UnitIssue[]
+  source        String // manual | csv | drive
+  sourceRef     String?
+  importBatchId String?
+  reviewState   String    @default("pending_review")
+  submittedBy   String?
+  reviewedBy    String?
+  reviewNote    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  unit CatalogUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([unitId, createdAt])
+  @@index([reviewState, createdAt])
+}
+
+/// Which business may read which approved project. Revocation keeps the row (revokedAt) for audit.
+model TenantCatalogGrant {
+  id         String    @id @default(cuid())
+  businessId String
+  projectId  String
+  grantedBy  String
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  project CatalogProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, projectId])
+  @@index([projectId])
+}
+
+/// Real Estate OS P2 — public agent site (one per business). Off until `published` and flag realestate.site.
+model AgentSite {
+  id            String   @id @default(cuid())
+  businessId    String   @unique
+  /// CRM workspace owner whose contacts receive public leads (server-derived at setup, never from the client).
+  ownerUserId   String
+  slug          String   @unique
+  published     Boolean  @default(false)
+  displayName   String
+  bio           String?
+  publicPhone   String?
+  publicEmail   String?
+  policyVersion String   @default("v1")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+/// Opaque share link for one property. Only the SHA-256 of the token is stored.
+model PropertyShareLink {
+  id           String    @id @default(cuid())
+  businessId   String
+  propertyId   String
+  tokenHash    String    @unique
+  createdBy    String
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  viewCount    Int       @default(0)
+  lastViewedAt DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([businessId, propertyId])
+}
+
+/// Real Estate OS P2 — canonical inbox. One conversation per (business, contact, channel).
+model InboxConversation {
+  id            String         @id @default(cuid())
+  businessId    String
+  ownerUserId   String
+  crmContactId  String
+  /// web_form | whatsapp | telegram | instagram | email | sms
+  channel       String
+  status        String         @default("open") // open | closed
+  unread        Int            @default(0)
+  lastMessageAt DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  messages      InboxMessage[]
+
+  @@unique([businessId, crmContactId, channel])
+  @@index([businessId, status, lastMessageAt])
+}
+
+/// Inbound messages are `received`. Outbound replies are drafts until a person approves them;
+/// nothing is sent while no channel adapter is live (status stays `approved`).
+model InboxMessage {
+  id             String            @id @default(cuid())
+  conversationId String
+  conversation   InboxConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction      String // in | out
+  body           String
+  status         String // received | draft | approved | sent | failed
+  createdBy      String?
+  approvedBy     String?
+  approvedAt     DateTime?
+  createdAt      DateTime          @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+/// Real Estate OS P3 — idempotency ledger for automation templates: one row per (rule, subject) so a
+/// template never creates a second task for the same viewing/lead/listing.
+model RealEstateAutomationRun {
+  id         String   @id @default(cuid())
+  ruleId     String
+  businessId String
+  subjectId  String
+  taskId     String?
+  createdAt  DateTime @default(now())
+
+  @@unique([ruleId, subjectId])
+  @@index([businessId, createdAt])
+}
+
+/// Real Estate OS P3 — a user's own dismiss/snooze of one Business Doctor briefing insight (per business).
+/// dismiss: hidden until the insight's count rises above countAtAction or `until` passes.
+/// snooze: hidden until `until`. Personal only; never hides anything from other team members.
+model RealEstateBriefingDismissal {
+  id            String   @id @default(cuid())
+  businessId    String
+  userId        String
+  code          String
+  mode          String // dismiss | snooze
+  countAtAction Int
+  until         DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([businessId, userId, code])
+}
+
+/// Real Estate OS P3 — commission milestones per deal (e.g. deposit, completion). Amounts are the agreed
+/// figures; state moves expected → invoiced → received, or cancelled. Agent splits stay in AccountingCommissionSplit.
+model DealCommissionMilestone {
+  id              String    @id @default(cuid())
+  businessId      String
+  workspaceUserId String
+  dealId          String
+  label           String
+  amount          Float
+  currency        String    @default("EUR")
+  dueDate         DateTime?
+  status          String    @default("expected") // expected | invoiced | received | cancelled
+  receivedAt      DateTime?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([businessId, dealId])
+  @@index([businessId, status])
+}
+
+/// AIFekr Connect (ChatGPT / MCP clients). OAuth clients registered via DCR; redirect URIs are allowlisted server-side.
+model ConnectClient {
+  id           String   @id @default(cuid())
+  clientName   String
+  redirectUris String /// JSON array, each must match CONNECT_REDIRECT_ALLOWLIST
+  createdAt    DateTime @default(now())
+}
+
+/// One-time authorization codes (stored hashed), bound to client, redirect, PKCE challenge, user, business and scopes.
+model ConnectAuthCode {
+  codeHash      String    @id
+  clientId      String
+  userId        String
+  businessId    String?
+  scopes        String
+  redirectUri   String
+  codeChallenge String
+  resource      String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
+/// A user's consent for a client on one workspace. Refresh tokens rotate; reuse of an old one revokes the grant.
+model ConnectGrant {
+  id                       String    @id @default(cuid())
+  clientId                 String
+  userId                   String
+  businessId               String?
+  scopes                   String
+  refreshTokenHash         String    @unique
+  previousRefreshTokenHash String?
+  createdAt                DateTime  @default(now())
+  lastUsedAt               DateTime  @default(now())
+  revokedAt                DateTime?
+
+  @@index([userId, revokedAt])
+}
+
+/// Server-side previews for consequential tool calls; consumed once.
+model ConnectPreview {
+  id          String    @id @default(cuid())
+  grantId     String
+  userId      String
+  operation   String
+  payloadHash String
+  payload     String
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  resultJson  String?
+  createdAt   DateTime  @default(now())
+
+  @@index([grantId, createdAt])
+}
+
+/// Redacted audit of Connect tool calls: no arguments, tokens or prompts.
+model ConnectAudit {
+  id         String   @id @default(cuid())
+  grantId    String?
+  userId     String?
+  tool       String
+  decision   String /// allowed | denied
+  result     String /// ok | error code
+  requestId  String
+  durationMs Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([grantId, createdAt])
+}
+
+/// Which accounting "mode" a workspace uses (Airbnb host, agency, freelancer…): decides which
+/// sections the books show, so a host is not handed payroll and tax screens. One row per
+/// workspace+business; scopeKey = "<workspaceUserId>:<businessId or empty>".
+model AccountingWorkspaceSetting {
+  scopeKey        String   @id
+  workspaceUserId String
+  businessId      String?
+  mode            String
+  baseCurrency    String   @default("IRT")
+  updatedBy       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([workspaceUserId])
+}
+
+/// One received payment against an invoice (part or all of it). Each row posts Dr Cash / Cr Receivables once (sourceRef invoice:payment:<id>).
+model CrmInvoicePayment {
+  id         String   @id @default(cuid())
+  invoiceId  String
+  userId     String
+  businessId String?
+  amount     Float
+  paidAt     DateTime @default(now())
+  method     String   @default("bank") // bank | cash | card | online | other
+  reference  String?
+  note       String?
+  createdBy  String?
+  createdAt  DateTime @default(now())
+
+  invoice CrmInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@index([userId])
+}
+
+/// Cheques (finance phase 4). "received" from a customer or "issued" to a supplier. Each status change
+/// posts to the ledger once (sourceRef "cheque:<id>:<event>"):
+///   received: registered Dr 1150 / Cr 1200 · cleared Dr 1000 / Cr 1150 · bounced Dr 1200 / Cr 1150
+///   issued:   registered Dr 2000 / Cr 2050 · cleared Dr 2050 / Cr 1000 · bounced or cancelled Dr 2050 / Cr 2000
+model AccountingCheque {
+  id              String    @id @default(cuid())
+  workspaceUserId String
+  businessId      String?
+  /// "received" | "issued"
+  direction       String
+  number          String
+  bankName        String?
+  amount          Float
+  currency        String
+  issueDate       DateTime  @default(now())
+  dueDate         DateTime
+  partyName       String
+  contactId       String?
+  vendorId        String?
+  /// "pending" | "cleared" | "bounced" | "cancelled"
+  status          String    @default("pending")
+  statusAt        DateTime?
+  note            String?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([workspaceUserId])
+  @@index([businessId])
+  @@index([dueDate])
+}
+
+/// Fixed assets (finance phase 4): furniture, appliances, vehicles, equipment. Straight-line monthly
+/// depreciation posts Dr 5600 / Cr 1590 once per asset per month (sourceRef "asset:dep:<id>:<YYYY-MM>").
+model AccountingFixedAsset {
+  id               String    @id @default(cuid())
+  workspaceUserId  String
+  businessId       String?
+  name             String
+  /// "furniture" | "appliance" | "vehicle" | "equipment" | "computer" | "building" | "other"
+  category         String    @default("equipment")
+  /// Optional: the rental unit it sits in, so a unit's P&L can show it.
+  propertyId       String?
+  /// Cost in the books' currency.
+  cost             Float
+  salvageValue     Float     @default(0)
+  purchaseDate     DateTime
+  usefulLifeMonths Int
+  /// How it was paid for: "cash" (Cr 1000), "credit" (Cr 2000) or "opening" (Cr 3000, owned before the books started).
+  paidWith         String    @default("cash")
+  /// "active" | "disposed"
+  status           String    @default("active")
+  disposedAt       DateTime?
+  disposalAmount   Float?
+  note             String?
+  createdBy        String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([workspaceUserId])
+  @@index([businessId])
+}
+
+/// AIFekr Trade: closed OHLCV bars from the market-data vendor (via the relay).
+model TradeCandle {
+  id        String   @id @default(cuid())
+  symbol    String
+  interval  String
+  t         DateTime
+  o         Float
+  h         Float
+  l         Float
+  c         Float
+  v         Float?
+  source    String   @default("twelvedata")
+  fetchedAt DateTime @default(now())
+
+  @@unique([symbol, interval, t])
+  @@index([symbol, interval])
+}
+
+/// One row per user: paper positions, rules and journal as JSON (AIFekr Trade). Paper only — no real orders.
+model TradeJournal {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  data      String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
 }

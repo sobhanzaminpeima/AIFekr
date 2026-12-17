@@ -3,7 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { reserveLoggedCredits, refundLoggedReservation } from "@/lib/utils/teamCredits";
 import { getPolicy } from "./config";
-import { chapterSchema, configurationSchema, FactoryError, manifestSchema, policySchema, projectSchema, quote, type Manifest } from "./domain";
+import { rerenderShare } from "./rerender";
+import { characterMode, chapterSchema, configurationSchema, FactoryError, manifestSchema, policySchema, projectSchema, quote, type Manifest } from "./domain";
 import { approvedProvider } from "./providers";
 import { rendererReady } from "./render";
 import { getLimitsForPlan } from "@/lib/utils/planLimits";
@@ -19,6 +20,7 @@ async function validateAdvancedReferences(userId:string,projectId:string,configu
  if(configuration.voiceProfileId)await requireVoiceConsent(userId,configuration.voiceProfileId,projectId);
  for(const id of [configuration.transcriptionAssetId,...configuration.audioTracks.map(t=>t.assetId)].filter(Boolean)){const asset=await ownedAsset(userId,id);if(!asset.mimeType.startsWith("audio/"))throw new FactoryError("INVALID_AUDIO_ASSET",400);}
  if(configuration.audioTracks.some(t=>t.startSeconds+t.durationSeconds>configuration.durationSeconds))throw new FactoryError("AUDIO_TRACK_OUTSIDE_TIMELINE",400);
+ for(const id of [configuration.characterReferenceAssetId,configuration.thumbnailAssetId,configuration.logoAssetId].filter(Boolean)){const asset=await ownedAsset(userId,id);if(asset.kind!=="IMAGE" || !asset.mimeType.startsWith("image/"))throw new FactoryError("INVALID_IMAGE_ASSET",400);}
 }
 export async function updateProjectConfiguration(userId:string,id:string,expectedVersion:number,input:unknown){
  const configuration=configurationSchema.parse(input);await validateAdvancedReferences(userId,id,configuration);
@@ -36,6 +38,24 @@ export async function createProject(userId: string, input: unknown) {
   return prisma.videoFactoryProject.create({ data: { userId, title: value.title, brief: value.brief, configuration: JSON.stringify(value.configuration) } });
 }
 /** Every user-facing object lookup enforces the authenticated owner boundary. */
+/**
+ * Deletes a project for its owner. Refused while a production is active (cancel first: unused
+ * credits come back through the normal settlement). The row is kept with deletedAt for the
+ * credit ledger and audit; its files expire now, so the retention sweep removes them and frees
+ * the storage quota on its next run.
+ */
+export async function deleteProject(userId: string, id: string) {
+  return prisma.$transaction(async tx => {
+    const project = await tx.videoFactoryProject.findFirst({ where: { id, userId, deletedAt: null }, select: { id: true, title: true } });
+    if (!project) throw new FactoryError("PROJECT_NOT_FOUND", 404);
+    if (await tx.videoFactoryJob.count({ where: { projectId: id, status: { in: activeStatuses } } })) throw new FactoryError("PROJECT_BUSY");
+    const now = new Date();
+    await tx.videoFactoryProject.update({ where: { id }, data: { deletedAt: now, activeJobId: null } });
+    const files = await tx.videoFactoryAsset.updateMany({ where: { projectId: id, userId, status: { in: ["READY", "QUARANTINED"] } }, data: { expiresAt: now } });
+    await tx.auditLog.create({ data: { actorId: userId, action: "video_factory.project_deleted", targetId: id, metadata: JSON.stringify({ files: files.count }) } });
+    return { deleted: true, files: files.count };
+  });
+}
 export async function getProject(userId: string, id: string) {
   const project = await prisma.videoFactoryProject.findFirst({ where: { id, userId,deletedAt:null }, include: { jobs: { take: 10, orderBy: { createdAt: "desc" }, include: { artifacts: true, steps: { select: { key: true, status: true, provider: true, model: true, credits: true, startedAt: true, completedAt: true } } } } } });
   if (!project) throw new FactoryError("PROJECT_NOT_FOUND", 404);
@@ -44,7 +64,7 @@ export async function getProject(userId: string, id: string) {
 export async function editManifest(userId: string, id: string, expectedVersion: number, input: unknown,configurationInput?:unknown) {
   const manifest = manifestSchema.parse(input);
   return prisma.$transaction(async tx => {
-    const project = await tx.videoFactoryProject.findFirst({ where: { id, userId } });
+    const project = await tx.videoFactoryProject.findFirst({ where: { id, userId, deletedAt: null } });
     if (!project) throw new FactoryError("PROJECT_NOT_FOUND", 404);
     const active=project.activeJobId?await tx.videoFactoryJob.findUnique({where:{id:project.activeJobId}}):null;
     if(active && !(active.status==="AWAITING_APPROVAL" && ["SCRIPT_REVIEW","STORYBOARD_REVIEW"].includes(active.stage)))throw new FactoryError("PROJECT_BUSY");
@@ -63,10 +83,11 @@ export async function editManifest(userId: string, id: string, expectedVersion: 
 export async function estimateProject(userId: string, id: string) {
   const project = await getProject(userId, id), policy = await getPolicy();
   const configuration=configurationSchema.parse(JSON.parse(project.configuration));
-  return quote(configuration, await policyForBundle(prisma,userId,configuration.durationSeconds,policy));
+  const effective=await policyForBundle(prisma,userId,configuration.durationSeconds,policy);
+  return {...quote(configuration, effective,{rerenderShare:await rerenderShare(userId,id,project.manifest,configuration,effective)}),prepaidFilm:!!effective.prepaidFilm};
 }
-export async function startProject(userId: string, id: string, key: string, expectedCredits: number) {
-  const fingerprint = hash({ id, expectedCredits });
+export async function startProject(userId: string, id: string, key: string, expectedCredits: number, expectedPrepaid?: boolean) {
+  const fingerprint = hash({ id, expectedCredits, ...(expectedPrepaid ? {expectedPrepaid} : {}) });
   const existing = await prisma.videoFactoryJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey: key } } });
   if (existing) {
     if (existing.requestHash !== fingerprint) throw new FactoryError("IDEMPOTENCY_CONFLICT");
@@ -78,9 +99,10 @@ export async function startProject(userId: string, id: string, key: string, expe
   if(policy.commercial.mode==="DURATION_RETAIL" && policy.commercial.status!=="APPROVED")throw new FactoryError("TARIFF_NOT_APPROVED",403);
   const configuration = configurationSchema.parse(JSON.parse(project.configuration));
   policy=await policyForBundle(prisma,userId,configuration.durationSeconds,policy);
-  const estimate = quote(configuration, policy);
+  const share=await rerenderShare(userId,id,project.manifest,configuration,policy);
+  const estimate = quote(configuration, policy,{rerenderShare:share});
   await validateAdvancedReferences(userId,id,configuration);
-  if (estimate.credits !== expectedCredits) throw new FactoryError("COST_CHANGED");
+  if ((expectedPrepaid !== undefined && expectedPrepaid !== !!policy.prepaidFilm) || estimate.credits !== expectedCredits) throw new FactoryError("COST_CHANGED");
   await approvedProvider(policy.approvedModelId);
   if(configuration.mediaMode==="MULTIMEDIA"){
     const mix=policy.presets[configuration.quality];
@@ -91,7 +113,7 @@ export async function startProject(userId: string, id: string, key: string, expe
     for(const [needed,key,kind] of [[configuration.voiceProfileId,"clone","CLONE"],[configuration.forcedAlignment,"alignment","ALIGNMENT"],[configuration.transcriptionAssetId,"transcription","TRANSCRIPTION"],[configuration.semanticReview,"vision","VISION"]] as const){if(needed)await getMediaProvider(policy.advancedProviders[key],kind);}
     if(configuration.voiceProfileId && (await getMediaProvider(policy.providers.tts,"TTS")).adapter!=="ELEVENLABS_TTS")throw new FactoryError("CUSTOM_VOICE_REQUIRES_ELEVENLABS",400);
   }
-  await enforceUserPolicy(userId,estimate.credits,[policy.approvedModelId,...(configuration.mediaMode==="MULTIMEDIA"?Object.values(policy.providers):[])],configuration.durationSeconds>60);
+  await enforceUserPolicy(userId,estimate.credits,[policy.approvedModelId,...(configuration.mediaMode==="MULTIMEDIA"?Object.values(policy.providers):[]),...(configuration.mediaMode==="MULTIMEDIA"&&characterMode(configuration,policy)?[policy.characterImageProvider]:[])],configuration.durationSeconds>60);
   const userPolicy=await getUserPolicy(userId);
   if (!await rendererReady()) throw new FactoryError("RENDERER_UNAVAILABLE", 503);
   const owner = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { plan: true } });
@@ -100,8 +122,8 @@ export async function startProject(userId: string, id: string, key: string, expe
     return await prisma.$transaction(async tx => {
       // Serialize quota authorizations for this account before establishing the read snapshot.
       await tx.videoFactoryStorageQuota.upsert({where:{userId},create:{userId},update:{usedBytes:{increment:0}}});
-      if(policy.packageRequired){const lockedPolicy=await policyForBundle(tx,userId,configuration.durationSeconds,await getPolicy());if(quote(configuration,lockedPolicy).credits!==estimate.credits)throw new FactoryError("COST_CHANGED");}
-      if(policy.packageRequired)policy.packageUsage=await claimPackage(tx,userId,configuration.durationSeconds);
+      if(policy.packageRequired){const lockedPolicy=await policyForBundle(tx,userId,configuration.durationSeconds,await getPolicy());if(Boolean(lockedPolicy.prepaidFilm)!==Boolean(policy.prepaidFilm)||quote(configuration,lockedPolicy,{rerenderShare:share}).credits!==estimate.credits)throw new FactoryError("COST_CHANGED");}
+      if(policy.packageRequired)policy.packageUsage=await claimPackage(tx,userId,configuration.durationSeconds,new Date(),policy.prepaidFilm?'VF_AUTO_10':undefined);
       const current = await tx.videoFactoryProject.findFirst({ where: { id, userId, version: project.version } });
       if (!current) throw new FactoryError("VERSION_CONFLICT");
       const [busy, userActive, globalActive] = await Promise.all([
@@ -111,7 +133,10 @@ export async function startProject(userId: string, id: string, key: string, expe
       ]);
       if (busy || userActive >= Math.min(policy.maxActivePerUser,userPolicy?.maxActivePerUser || policy.maxActivePerUser) || globalActive >= policy.maxQueuedJobs) throw new FactoryError("QUEUE_LIMIT", 429);
       if(userPolicy){const day=new Date();day.setHours(0,0,0,0);const prior=await tx.videoFactoryJob.findMany({where:{userId,createdAt:{gte:day}},select:{credits:true,spentCredits:true,settledAt:true}});if(prior.reduce((n,j)=>n+(j.settledAt?j.spentCredits:j.credits),0)+estimate.credits>userPolicy.dailyCredits)throw new FactoryError("DAILY_CREDIT_CAP",402);}
-      if (!policy.packageRequired && limits.monthlyVideos !== -1) {
+      // With approved per-minute retail pricing the credit wallet is the gate (short of credits → buy inline),
+      // so the plan's monthly video count applies only to the older action-priced mode.
+      const walletPriced=policy.commercial.mode==="DURATION_RETAIL" && policy.commercial.status==="APPROVED";
+      if (!policy.packageRequired && !walletPriced && limits.monthlyVideos !== -1) {
         const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
         const [shortVideos, factoryJobs] = await Promise.all([
           tx.generatedVideo.count({ where: { userId, createdAt: { gte: month } } }),
@@ -122,7 +147,7 @@ export async function startProject(userId: string, id: string, key: string, expe
       const jobId = randomUUID();
       const projectLock = await tx.videoFactoryProject.updateMany({ where: { id, userId, version: current.version, activeJobId: null }, data: { activeJobId: jobId } });
       if (!projectLock.count) throw new FactoryError("PROJECT_BUSY");
-      const reservation = await reserveLoggedCredits(tx, userId, estimate.credits, { type: "video_factory", requestId: jobId, metadata: { feature: "video_factory", projectId: id, jobId, status: "RESERVED", estimate } },policy.packageRequired?"VIDEO_PACKAGE":"DEFAULT");
+      const reservation = await reserveLoggedCredits(tx, userId, policy.prepaidFilm ? 0 : estimate.credits, { type: "video_factory", requestId: jobId, metadata: { feature: "video_factory", projectId: id, jobId, status: "RESERVED", estimate } },policy.packageRequired?"VIDEO_PACKAGE":"DEFAULT");
       if (!reservation) throw new FactoryError("INSUFFICIENT_CREDITS", 402);
       const hasManifest = manifestSchema.safeParse(JSON.parse(current.manifest)).success;
       const previous = hasManifest ? null : await tx.videoFactoryJob.findFirst({ where: { projectId: id, userId, projectVersion: current.version, status: { in: ["FAILED", "CANCELLED"] }, stage: "SCRIPTING" }, orderBy: { createdAt: "desc" } });
@@ -147,7 +172,8 @@ export async function settleJob(tx: Prisma.TransactionClient, id: string, status
   const claim = await tx.videoFactoryJob.updateMany({ where: { id, settledAt: null }, data: { status, errorCode,spentCredits:job.spentCredits, settledAt: new Date(), leaseToken: null, leaseUntil: null } });
   if (!claim.count) return;
   await tx.videoFactoryProject.updateMany({ where: { id: job.projectId, activeJobId: job.id }, data: { activeJobId: null } });
-  const {charged,refund}=settlementCredits(status,job.credits,job.spentCredits);
+  const prepaid = policySchema.parse(JSON.parse(job.policy)).prepaidFilm;
+  const {charged,refund}=settlementCredits(status,prepaid ? 0 : job.credits,job.spentCredits);
   if(charged!==job.spentCredits)await tx.videoFactoryJob.update({where:{id},data:{spentCredits:charged}});
   const external=await tx.videoFactoryStep.findMany({where:{jobId:id,provider:{not:null},credits:{gt:0}},select:{costUsd:true}});
   if(external.length && external.every(s=>s.costUsd!==null))await tx.videoFactoryJob.update({where:{id},data:{actualCostUsd:external.reduce((sum,s)=>sum+(s.costUsd || 0),0)}});
@@ -164,7 +190,7 @@ export async function controlJob(actorId: string, projectId: string, action: "pa
     else if (action === "resume" && job.status === "PAUSED") status = "QUEUED";
     else if (action === "approve" && job.status === "AWAITING_APPROVAL") status = job.stage==="SCRIPT_REVIEW"?"AWAITING_APPROVAL":"QUEUED";
     else throw new FactoryError("INVALID_TRANSITION");
-    const nextStage=action==="approve" && job.stage==="SCRIPT_REVIEW"?"STORYBOARD_REVIEW":action==="approve" && job.stage==="STORYBOARD_REVIEW"?"ASSET_GENERATION":job.stage;
+    const nextStage=action==="approve" && job.stage==="SCRIPT_REVIEW"?"STORYBOARD_REVIEW":action==="approve" && ["STORYBOARD_REVIEW","SAMPLE_REVIEW"].includes(job.stage)?"ASSET_GENERATION":job.stage;
     await tx.videoFactoryJob.update({ where: { id: job.id }, data: { status,stage:nextStage,nextAttemptAt:null } });
     if(action==="approve")await tx.videoFactoryApproval.create({data:{projectId:job.projectId,jobId:job.id,actorId,stage:job.stage,version:job.projectVersion,decision:"APPROVED"}});
     if (status === "CANCELLED") await settleJob(tx, job.id, status);

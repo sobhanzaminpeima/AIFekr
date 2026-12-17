@@ -1,4 +1,5 @@
 import { signupCredits } from "@/lib/credits/freeCredits";
+import { PHONE_COPY, phoneLang, phoneRequired } from "@/lib/auth/phoneRequirement";
 import { resolvePromo } from "@/lib/utils/referralPromo";
 export const dynamic = "force-dynamic";
 
@@ -45,8 +46,11 @@ export async function POST(req: NextRequest) {
       : name?.trim();
 
     if (!composedName) return NextResponse.json({ error: tri(lang, "نام الزامی است", "Name is required", "Name ist erforderlich") }, { status: 400 });
-    if (!email && !phone) return NextResponse.json({ error: tri(lang, "ایمیل یا موبایل الزامی است", "Email or phone is required", "E-Mail oder Telefonnummer ist erforderlich") }, { status: 400 });
-    if (email && !password) return NextResponse.json({ error: tri(lang, "رمز عبور الزامی است", "Password is required", "Passwort ist erforderlich") }, { status: 400 });
+    // Mobile number is mandatory while the owner's switch is on (lib/auth/phoneRequirement).
+    if (!phone && await phoneRequired()) return NextResponse.json({ error: PHONE_COPY[phoneLang(lang)].required, code: "PHONE_REQUIRED" }, { status: 400 });
+    // Sign-up is by email and password (owner decision 2026-11-06: no SMS-code sign-up), so both are required.
+    if (!email) return NextResponse.json({ error: tri(lang, "ایمیل الزامی است", "Email is required", "E-Mail ist erforderlich", "E-posta gerekli") }, { status: 400 });
+    if (!password) return NextResponse.json({ error: tri(lang, "رمز عبور الزامی است", "Password is required", "Passwort ist erforderlich", "Şifre gerekli") }, { status: 400 });
     if (password && password.length < 6) return NextResponse.json({ error: tri(lang, "رمز عبور حداقل ۶ کاراکتر باشد", "Password must be at least 6 characters", "Das Passwort muss mindestens 6 Zeichen lang sein") }, { status: 400 });
 
     // Check duplicates
@@ -101,6 +105,9 @@ export async function POST(req: NextRequest) {
 
     // Links campaign attribution and, for a module campaign, returns the module page to open instead of /welcome.
     const redirect = user.chatOnly ? null : await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, bodyForLang.redirect, { selectedPlan, marketingConsent: bodyForLang.marketingConsent === true });
+
+    // Welcome SMS for Iranian mobiles when the admin has it on; never blocks sign-up.
+    void import("@/lib/sms/welcome").then(m => m.sendWelcomeSms(user)).catch(() => {});
 
     // Registration signs the user in, so it is their first login.
     await recordLogin(user.id);

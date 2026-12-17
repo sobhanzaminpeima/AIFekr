@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
+import { channelContext, getChannelProfile } from "./channelProfile";
 import { getPolicy } from "./config";
 import { chapterCount, configurationSchema, FactoryError, manifestSchema, policySchema, timeline, type Manifest } from "./domain";
 import { approvedProvider, generateChapter,generateIdeas,prepareCreativeRoles,generateSceneMotion } from "./providers";
@@ -7,19 +8,22 @@ import { assemble, renderShot } from "./render";
 import { hash, settleJob } from "./service";
 import { isFeatureEnabled } from "@/lib/utils/featureToggles";
 import { featureAccessExpired, teamFeatureExpiry } from "@/lib/subscriptions/access";
-import { buildProductionPlan, productionPlanSchema } from "./production";
+import { buildProductionPlan, productionPlanSchema, sampleReviewDue } from "./production";
 import { produceMedia } from "./mediaWorker";
 import { agentSettings,enforceRole } from "./resources";
 import {accountJobStorage} from "./assets";
 import {checkContinuity,inspectRenderedShot} from "./quality";
 import {reviewSemanticShot} from "./semanticWorker";
 import {requireVoiceConsent} from "./voiceConsent";
+import {syncToNarration} from "./narrationSync";
+import {factoryQueueFilter} from "./flowScope";
 
 /** Sweep uncertain leases without ever repeating an ambiguous paid provider request. */
-export async function sweepJobs() {
-  const stale = await prisma.videoFactoryJob.findMany({ where: { status: { in: ["RUNNING", "PAUSING", "CANCELLING"] }, leaseUntil: { lt: new Date() } }, take: 50 });
+export async function sweepJobs(fixtureJobId?:string) {
+  const fixture = factoryQueueFilter(fixtureJobId);
+  const stale = await prisma.videoFactoryJob.findMany({ where: { ...fixture, status: { in: ["RUNNING", "PAUSING", "CANCELLING"] }, leaseUntil: { lt: new Date() } }, take: 50 });
   for (const job of stale) await prisma.$transaction(async tx => {
-    const changed = await tx.videoFactoryJob.updateMany({ where: { id: job.id, leaseToken: job.leaseToken, leaseUntil: { lt: new Date() } }, data: { leaseToken: null, leaseUntil: null } });
+    const changed = await tx.videoFactoryJob.updateMany({ where: { id: job.id, AND:fixture, leaseToken: job.leaseToken, leaseUntil: { lt: new Date() } }, data: { leaseToken: null, leaseUntil: null } });
     if (!changed.count) return;
     if (job.status === "CANCELLING") await settleJob(tx, job.id, "CANCELLED");
     else if (["PLANNING","SCRIPTING"].includes(job.stage) || (["ASSET_GENERATION","SEMANTIC_QC"].includes(job.stage) && await tx.videoFactoryStep.count({where:{jobId:job.id,status:"SUBMITTED",providerJobId:null}}))) await settleJob(tx, job.id, "FAILED", "PROVIDER_OUTCOME_UNCERTAIN");
@@ -27,18 +31,19 @@ export async function sweepJobs() {
   });
 }
 /** One bounded checkpoint per tick. No hour-long production runs in an HTTP request. */
-export async function processFactoryTick() {
-  await sweepJobs();
+export async function processFactoryTick(fixtureJobId?:string) {
+  await sweepJobs(fixtureJobId);
   const livePolicy=await getPolicy();
   if(livePolicy.commercial.mode==="DURATION_RETAIL" && livePolicy.commercial.status!=="APPROVED")return null;
   if (process.env.VIDEO_FACTORY_SALES_APPROVED!=="true" || !livePolicy.enabled || !await isFeatureEnabled("video")) return null;
-  const queued = await prisma.videoFactoryJob.findFirst({ where: { status: "QUEUED", OR:[{nextAttemptAt:null},{nextAttemptAt:{lte:new Date()}}] }, orderBy: [{priority:"desc"},{createdAt:"asc"}], include: { project: true } });
+  const fixture = factoryQueueFilter(fixtureJobId);
+  const queued = await prisma.videoFactoryJob.findFirst({ where: { ...fixture,status: "QUEUED", OR:[{nextAttemptAt:null},{nextAttemptAt:{lte:new Date()}}] }, orderBy: [{priority:"desc"},{createdAt:"asc"}], include: { project: true } });
   if (!queued) return null;
   const token = randomUUID(), leaseUntil = new Date(Date.now() + 180000);
   const claimed = await prisma.$transaction(async tx=>{
     await tx.videoFactoryResource.upsert({where:{id:"scheduler-global"},create:{id:"scheduler-global",kind:"INTERNAL",name:"Worker slot lock",configuration:"{}"},update:{version:{increment:1}}});
     if(await tx.videoFactoryJob.count({where:{status:{in:["RUNNING","PAUSING","CANCELLING"]},leaseUntil:{gt:new Date()}}})>=livePolicy.maxWorkers)return {count:0};
-    return tx.videoFactoryJob.updateMany({ where: { id: queued.id, status: "QUEUED", leaseToken: null }, data: { status: "RUNNING", leaseToken: token, leaseUntil } });
+    return tx.videoFactoryJob.updateMany({ where: { AND:fixture,id: queued.id, status: "QUEUED", leaseToken: null }, data: { status: "RUNNING", leaseToken: token, leaseUntil } });
   });
   if (!claimed.count) return null;
   const owner = await prisma.user.findUnique({ where: { id: queued.userId }, include: { teamMembership: { include: { team: { include: { owner: { select: { planExpiry: true } } } } } } } });
@@ -89,7 +94,8 @@ export async function processFactoryTick() {
         if (!lock.count) throw new FactoryError("JOB_NO_LONGER_ACTIVE");
         await tx.videoFactoryStep.create({ data: { jobId: queued.id, key: stepKey, status: "SUBMITTED", credits: slice, inputHash: hash({ version: queued.projectVersion, cursor: queued.cursor, brief: queued.project.brief,creativeInstructions }), promptVersion:agent?.version,provider: modelId } });
       });
-      const generated = await generateChapter(policy.approvedModelId, { brief: queued.project.brief, title: queued.project.title, configuration,approvedPlan:JSON.parse(queued.project.planning),sources:JSON.parse(queued.project.research),chapterIndex: queued.cursor, chapterCount: chapterCount(configuration.durationSeconds), chapterIdPrefix: `c${queued.cursor}-`, priorContinuity: manifest.chapters.map(c => c.continuity) }, agent?AbortSignal.any([controller.signal,AbortSignal.timeout(agent.timeoutSeconds*1000)]):controller.signal, provider,creativeInstructions);
+      const channel=channelContext(await getChannelProfile(queued.userId));
+      const generated = await generateChapter(policy.approvedModelId, { brief: queued.project.brief, title: queued.project.title, ...(channel?{channel}:{}), configuration,approvedPlan:JSON.parse(queued.project.planning),sources:JSON.parse(queued.project.research),chapterIndex: queued.cursor, chapterCount: chapterCount(configuration.durationSeconds), chapterIdPrefix: `c${queued.cursor}-`, priorContinuity: manifest.chapters.map(c => c.continuity) }, agent?AbortSignal.any([controller.signal,AbortSignal.timeout(agent.timeoutSeconds*1000)]):controller.signal, provider,creativeInstructions);
       if(generated.chapter.shots.length>configuration.shotsPerChapter)throw new FactoryError("SHOT_BUDGET_EXCEEDED",502);
       // Canonical IDs are internally assigned, independent of model-controlled identifiers.
       generated.chapter.shots = generated.chapter.shots.map((s, i) => ({ ...s, id: `c${queued.cursor}-s${i}` }));
@@ -131,12 +137,16 @@ export async function processFactoryTick() {
     } else if(queued.stage === "ASSET_GENERATION") {
       const savedPlan=productionPlanSchema.parse(JSON.parse(queued.plan));
       const result=savedPlan.tasks.length?await produceMedia({...queued,leaseToken:token},controller.signal):{pending:false,plan:savedPlan,retryable:false};
+      // When the last asset is in, time every shot to its own narration before rendering (no equal split).
+      const assetsDone=!result.pending && queued.cursor+1>=result.plan.tasks.length;
+      const timed=assetsDone && configuration.narration?await syncToNarration(manifest,result.plan,queued.userId,controller.signal):null;
       await prisma.$transaction(async tx=>{
         const current=await tx.videoFactoryJob.findUniqueOrThrow({where:{id:queued.id}});if(current.leaseToken!==token || !current.leaseUntil || current.leaseUntil<new Date())throw new FactoryError("STALE_WORKER");
         const next=result.pending?queued.cursor:queued.cursor+1,complete=next>=result.plan.tasks.length;
         if(result.retryable && current.attempts>=policy.maxRetries)throw new FactoryError("PROVIDER_RETRY_LIMIT");
-        const status=current.status==="CANCELLING"?"CANCELLED":current.status==="PAUSING"?"PAUSED":"QUEUED";
-        await tx.videoFactoryJob.update({where:{id:queued.id},data:{plan:JSON.stringify(result.plan),cursor:complete?0:next,stage:complete?"SHOT_RENDERING":"ASSET_GENERATION",status,leaseToken:null,leaseUntil:null,nextAttemptAt:result.pending?new Date(Date.now()+(result.retryable?Math.min(60000,1000*2**current.attempts)+Math.floor(Math.random()*500):10000)):null,attempts:result.retryable?{increment:1}:0}});
+        const sample=!result.pending && !complete && sampleReviewDue(result.plan,next);
+        const status=current.status==="CANCELLING"?"CANCELLED":current.status==="PAUSING"?"PAUSED":sample?"AWAITING_APPROVAL":"QUEUED";
+        await tx.videoFactoryJob.update({where:{id:queued.id},data:{plan:JSON.stringify(result.plan),...(complete&&timed?{checkpoint:JSON.stringify(timed)}:{}),cursor:complete?0:next,stage:complete?"SHOT_RENDERING":status==="AWAITING_APPROVAL"?"SAMPLE_REVIEW":"ASSET_GENERATION",status,leaseToken:null,leaseUntil:null,nextAttemptAt:result.pending?new Date(Date.now()+(result.retryable?Math.min(60000,1000*2**current.attempts)+Math.floor(Math.random()*500):10000)):null,attempts:result.retryable?{increment:1}:0}});
         if(status==="CANCELLED")await settleJob(tx,queued.id,status);
       });
     } else if(queued.stage==="SEMANTIC_QC"){
@@ -167,6 +177,8 @@ export async function processFactoryTick() {
       });
     }
   } catch (error) {
+    // Operator diagnostics only: the error type and code, never prompts, scripts or user text.
+    console.error("[video-factory] step failed", JSON.stringify({ job: queued.id.slice(-8), stage: queued.stage, cursor: queued.cursor, code: error instanceof FactoryError ? error.code : null, type: error instanceof Error ? error.name : typeof error, issues: (error as { issues?: { path?: unknown[]; code?: string }[] })?.issues?.slice(0, 5).map(i => `${(i.path || []).join(".")}:${i.code}`) }));
     await prisma.$transaction(async tx => {
       const current = await tx.videoFactoryJob.findUniqueOrThrow({ where: { id: queued.id } });
       if (current.leaseToken !== token) return;

@@ -4,18 +4,25 @@ import {grantReferralRewardInTransaction} from "@/lib/utils/referralWallet";
 import { isBusinessBundle, businessIncludesVoice } from "@/lib/plans/business";
 import {standaloneVoiceExpiry} from "./voiceEntitlement";
 import { prisma } from "@/lib/db/prisma";
+import { renewedExpiry } from "./term";
+import { attachPaidGamingOrder } from "@/lib/video-factory/gamingCheckout";
+import { notifyPaymentSms } from "@/lib/sms/events";
 export async function reviewBankPayment(id:string,adminId:string,approve:boolean,note:string){
- return settlePayment(id,{adminId,approve,note});
+ const result=await settlePayment(id,{adminId,approve,note});
+ void notifyPaymentSms(id);
+ return result;
 }
 export async function settleVerifiedPayment(id:string,authority:string,refId:string){
- return settlePayment(id,{authority,refId,approve:true});
+ const applied=await settlePayment(id,{authority,refId,approve:true});
+ if(applied)void notifyPaymentSms(id);
+ return applied;
 }
 async function settlePayment(id:string,review:{adminId?:string;approve:boolean;note?:string;authority?:string;refId?:string}){
  const {adminId,approve,note}=review;
  return prisma.$transaction(async tx=>{
  const p=await tx.payment.findUnique({where:{id},include:{user:true}});
  if(!p)throw new Error("NOT_REVIEWABLE");
- if(review.authority){if(p.gateway!=="zarinpal"||p.authority!==review.authority)throw new Error("NOT_REVIEWABLE");}
+ if(review.authority){if(!["zarinpal","blupay"].includes(p.gateway)||p.authority!==review.authority)throw new Error("NOT_REVIEWABLE");}
  else if(p.gateway!=="bank_transfer"||!p.receiptAt)throw new Error("NOT_REVIEWABLE");
  const claimed=await tx.payment.updateMany({where:{id,status:"PENDING"},data:{status:approve?"SUCCESS":"REJECTED",reviewBy:adminId,reviewAt:adminId?new Date():undefined,reviewNote:note,refId:approve?(review.refId||`BANK-${id}`):null}});
  if(!claimed.count){if(review.authority&&p.status==="SUCCESS")return false;throw new Error("ALREADY_REVIEWED");}
@@ -28,10 +35,17 @@ async function settlePayment(id:string,review:{adminId?:string;approve:boolean;n
  const purchase=(teamId:string|null=null)=>recordLedger(tx,{userId:u.id,teamId,delta:entitlement.credits,type:"PURCHASE",operationId:`payment:${p.id}`,paymentId:p.id,module:p.plan});
 
  if(entitlement.category==="CHAT_STARTER"){
- const expiry=new Date(Math.max(Date.now(),u.chatPlanExpiry?.getTime()||0)+entitlement.days*86400000);
+ const expiry=renewedExpiry(u.chatPlanExpiry,entitlement.days,p.periodMonths);
  await tx.user.update({where:{id:u.id},data:{chatPlanExpiry:expiry,credits:{increment:entitlement.credits},aiCredits:{increment:entitlement.credits}}});
  await purchase();
  await tx.auditLog.create({data:{actorId:adminId||u.id,action:"chat_starter.activated",targetId:p.id,metadata:JSON.stringify({credits:entitlement.credits,expiresAt:expiry})}});
+ }else if(p.plan==="GAMING_SHORTS_3"){
+ const limits=(entitlement.entitlements as {limits?:{gamingShorts?:number}})?.limits;
+ if(entitlement.category!=="VIDEO_FACTORY"||limits?.gamingShorts!==3||entitlement.credits!==0)throw Error("INVALID_GAMING_ENTITLEMENT");
+ await attachPaidGamingOrder(tx,u.id,p.id,p.entitlementSnapshot);
+ await tx.user.update({where:{id:u.id},data:{trialLimited:false}});
+ await tx.userModuleOverride.upsert({where:{userId_moduleKey:{userId:u.id,moduleKey:"video-factory"}},create:{userId:u.id,moduleKey:"video-factory",enabled:true},update:{enabled:true}});
+ await tx.auditLog.create({data:{actorId:adminId||u.id,action:"gaming_shorts.payment_activated",targetId:p.id,metadata:JSON.stringify({credits:0})}});
  }else if(entitlement.category==="VIDEO_FACTORY"){
  const {videoLimitsSchema}=await import("@/lib/video-factory/packages");videoLimitsSchema.parse((entitlement.entitlements as {limits?:unknown})?.limits);
  await tx.user.update({where:{id:u.id},data:{trialLimited:false,credits:{increment:entitlement.credits},aiCredits:{increment:entitlement.credits}}});
@@ -39,14 +53,16 @@ async function settlePayment(id:string,review:{adminId?:string;approve:boolean;n
  await tx.userModuleOverride.upsert({where:{userId_moduleKey:{userId:u.id,moduleKey:"video-factory"}},create:{userId:u.id,moduleKey:"video-factory",enabled:true},update:{enabled:true}});
  await tx.auditLog.create({data:{actorId:adminId||u.id,action:"video_factory.package_granted",targetId:p.id,metadata:JSON.stringify({credits:entitlement.credits,days:entitlement.days})}});
  }else if(entitlement.category==="FITNESS"){
- const profile=await tx.fitnessProfile.findUnique({where:{userId:u.id}});if(!profile)throw Error("FITNESS_ONBOARDING_REQUIRED");const expires=new Date(Math.max(Date.now(),profile.entitlementExpiry?.getTime()||0)+entitlement.days*86400000);await tx.fitnessProfile.update({where:{userId:u.id},data:{entitlementExpiry:expires}});await tx.user.update({where:{id:u.id},data:{credits:{increment:entitlement.credits},aiCredits:{increment:entitlement.credits},mediaCredits:{increment:entitlement.mediaCredits||0},voiceMinutes:{increment:entitlement.voiceMinutes||0}}});await purchase();await tx.auditLog.create({data:{actorId:adminId||u.id,action:"fitness_subscription_activated",targetId:u.id,metadata:JSON.stringify({paymentId:p.id,expires})}});
+ const profile=await tx.fitnessProfile.findUnique({where:{userId:u.id}});if(!profile)throw Error("FITNESS_ONBOARDING_REQUIRED");const expires=renewedExpiry(profile.entitlementExpiry,entitlement.days,p.periodMonths);await tx.fitnessProfile.update({where:{userId:u.id},data:{entitlementExpiry:expires}});await tx.user.update({where:{id:u.id},data:{credits:{increment:entitlement.credits},aiCredits:{increment:entitlement.credits},mediaCredits:{increment:entitlement.mediaCredits||0},voiceMinutes:{increment:entitlement.voiceMinutes||0}}});await purchase();await tx.auditLog.create({data:{actorId:adminId||u.id,action:"fitness_subscription_activated",targetId:u.id,metadata:JSON.stringify({paymentId:p.id,expires})}});
  }else{
  if(entitlement.mediaCredits||entitlement.voiceMinutes)await tx.user.update({where:{id:u.id},data:{mediaCredits:{increment:entitlement.mediaCredits||0},voiceMinutes:{increment:entitlement.voiceMinutes||0}}});
  for(const key of entitlement.entitlements?.modules||[]){if(key==="fitness.workspace")continue;await tx.userModuleOverride.upsert({where:{userId_moduleKey:{userId:u.id,moduleKey:key}},create:{userId:u.id,moduleKey:key,enabled:true},update:{enabled:true}});}
  const bundle=isBusinessBundle(p.plan)&&entitlement.businessBundle===true;
- const oldExpiry=p.plan.startsWith("CRM_")?u.crmPlanExpiry:p.plan.startsWith("VOICE_")?u.voicePlanExpiry:u.planExpiry;
- const expiry=new Date(Math.max(Date.now(),oldExpiry?.getTime()||0)+entitlement.days*86400000);
+ const oldExpiry=p.plan.startsWith("CRM_")?u.crmPlanExpiry:p.plan.startsWith("VOICE_")?u.voicePlanExpiry:p.plan.startsWith("TRADE_")?u.tradePlanExpiry:u.planExpiry;
+ // Calendar months for a whole-month term (lib/payment/term): 1 month = 1 calendar month, 3 months = 3.
+ const expiry=renewedExpiry(oldExpiry,entitlement.days,p.periodMonths);
  if(p.plan.startsWith("CREDITS_")){await tx.user.update({where:{id:u.id},data:{credits:{increment:entitlement.credits}}});await purchase();}
+ else if(p.plan.startsWith("TRADE_"))await tx.user.update({where:{id:u.id},data:{tradePlan:"PRO",tradePlanExpiry:expiry}});
  else if(p.plan.startsWith("VOICE_"))await tx.user.update({where:{id:u.id},data:{voicePlan:"ACTIVE",voicePlanExpiry:expiry}});
  else {
  const separateVoice=bundle&&!businessIncludesVoice(p.plan)?await standaloneVoiceExpiry(tx,u.id):null;

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { isAllowedIcalUrl } from "@/lib/realEstate/strBookings";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
@@ -7,6 +8,9 @@ import { resolveCrmWorkspace, hasCrmAccess, businessFilter } from "@/lib/crm/wor
 import { isModuleEnabled } from "@/lib/industry/moduleAccess";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
+import { recordPriceChange } from "@/lib/realEstate/priceHistory";
+
+const MARKET_CATEGORIES = ["off_plan", "new_build", "resale", "rental"];
 
 function serialize(p: { price: bigint; nightlyPrice: bigint | null; [k: string]: unknown }) {
   return { ...p, price: Number(p.price), nightlyPrice: p.nightlyPrice != null ? Number(p.nightlyPrice) : null };
@@ -32,7 +36,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   if (!existing) return NextResponse.json({ error: tri(lang, "ملک یافت نشد", "Property not found", "Immobilie nicht gefunden") }, { status: 404 });
 
   const body = await req.json();
-  const { title, propertyType, price, nightlyPrice, currency, bookingLink, address, city, bedrooms, bathrooms, areaSqm, description, images, status, crmContactId, crmDealId, ownerContactId, representationStartDate, representationEndDate, agreedCommissionRate } = body;
+  const { title, propertyType, price, nightlyPrice, currency, bookingLink, address, city, bedrooms, bathrooms, areaSqm, description, images, status, crmContactId, crmDealId, ownerContactId, representationStartDate, representationEndDate, agreedCommissionRate, marketCategory } = body;
 
   if (ownerContactId) {
     const owner = await prisma.crmContact.findFirst({ where: { id: ownerContactId, userId: ws.workspaceUserId, ...businessFilter(ws) } });
@@ -57,7 +61,9 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     }
   }
 
-  const property = await prisma.property.update({
+  // Price/currency/availability edits append a PropertyPriceRevision in the same transaction.
+  const property = await prisma.$transaction(async (tx) => {
+  const updated = await tx.property.update({
     where: { id: params.id },
     data: {
       title: title !== undefined ? title.trim() : undefined,
@@ -66,12 +72,14 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       nightlyPrice: nightlyPrice !== undefined ? (nightlyPrice != null ? BigInt(Math.round(Number(nightlyPrice))) : null) : undefined,
       currency: currency || undefined,
       bookingLink: bookingLink !== undefined ? resolvedBookingLink : undefined,
+      icalUrl: typeof body.icalUrl === "string" ? (body.icalUrl.trim() && isAllowedIcalUrl(body.icalUrl.trim()) ? body.icalUrl.trim() : null) : undefined,
       address: address !== undefined ? address.trim() : undefined,
       city: city !== undefined ? city : undefined,
       bedrooms: bedrooms !== undefined ? Number(bedrooms) : undefined,
       bathrooms: bathrooms !== undefined ? Number(bathrooms) : undefined,
       areaSqm: areaSqm !== undefined ? Number(areaSqm) : undefined,
       description: description !== undefined ? description : undefined,
+      marketCategory: marketCategory === undefined ? undefined : MARKET_CATEGORIES.includes(marketCategory) ? marketCategory : null,
       images: images !== undefined ? (Array.isArray(images) ? JSON.stringify(images) : null) : undefined,
       status: status || undefined,
       crmContactId: crmContactId !== undefined ? (crmContactId || null) : undefined,
@@ -92,6 +100,13 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       representationEndDate: representationEndDate !== undefined ? (representationEndDate ? new Date(representationEndDate) : null) : undefined,
       agreedCommissionRate: agreedCommissionRate !== undefined ? (agreedCommissionRate != null ? Number(agreedCommissionRate) : null) : undefined,
     },
+  });
+  await recordPriceChange(tx, {
+    propertyId: updated.id, businessId: updated.businessId, actorId: user.id, source: "manual",
+    before: { price: existing.price, currency: existing.currency, status: existing.status, updatedAt: existing.updatedAt },
+    after: { price: updated.price, currency: updated.currency, status: updated.status },
+  });
+  return updated;
   });
 
   return NextResponse.json({ property: serialize(property), bookingLinkWarning });

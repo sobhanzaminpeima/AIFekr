@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { postJournalEntry } from "./ledger";
-import { getFxSnapshot, convert } from "./reportingFx";
+import { ledgerCurrency, toLedger } from "./ledgerCurrency";
 
 /** Machine code, not prose -- translated at the API boundary, same pattern as ownerStatement.ts's STATEMENT_LOCKED. */
 export const FX_RATE_UNAVAILABLE = "EXPENSE_FX_RATE_UNAVAILABLE";
@@ -106,15 +106,13 @@ export async function payExpense(expenseId: string, paidBy: string, scope?: Expe
   assertExpenseInScope(expense, scope);
   if (expense.status !== "approved") throw new Error("Only an approved expense can be paid");
 
-  let ledgerAmount = expense.amount;
-  let memo = `Expense: ${expense.description}`;
-  if (expense.currency !== "IRT") {
-    const snap = await getFxSnapshot();
-    const converted = snap ? convert(expense.amount, expense.currency, "IRT", snap) : null;
-    if (!converted) throw new Error(FX_RATE_UNAVAILABLE);
-    ledgerAmount = Math.round(converted.value);
-    memo += ` (${expense.amount.toLocaleString("en-US")} ${expense.currency} at ${converted.rate.toFixed(2)})`;
-  }
+  // Posted in the workspace's ledger currency (IRT for every workspace that never chose another),
+  // converted at the day's rate when the expense was paid in something else.
+  const target = await ledgerCurrency(expense.workspaceUserId, expense.businessId);
+  const conv = await toLedger(expense.amount, expense.currency, target);
+  if (!conv) throw new Error(FX_RATE_UNAVAILABLE);
+  const ledgerAmount = conv.value;
+  const memo = `Expense: ${expense.description}${conv.note}`;
 
   await postJournalEntry({
     workspaceUserId: expense.workspaceUserId,

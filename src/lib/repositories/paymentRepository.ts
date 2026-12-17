@@ -70,6 +70,11 @@ export async function activatePlanForPayment(
         const current = await tx.user.findUniqueOrThrow({ where: { id: payment.userId }, select: { planExpiry: true } });
         return current.planExpiry || expiry;
       }
+      // Early renewal of an active student plan extends from the current
+      // expiry (same policy as the bank-transfer path) instead of discarding
+      // the remaining paid days.
+      const owner = await tx.user.findUniqueOrThrow({ where: { id: payment.userId }, select: { plan: true, planExpiry: true } });
+      if (owner.plan.startsWith("STUDENT_") && owner.planExpiry && owner.planExpiry.getTime() > Date.now()) expiry.setTime(owner.planExpiry.getTime() + days * 24 * 60 * 60 * 1000);
       await tx.user.update({ where: { id: payment.userId }, data: { plan: payment.plan, accountType: "STUDENT", planExpiry: expiry, credits: { increment: planInfo?.credits || 0 }, trialLimited: false } });
       await ledgerPurchase(tx, payment, planInfo?.credits);
       const education=await tx.industryPack.findUnique({where:{slug:"university"},select:{id:true}});if(!education)throw new Error("STUDENT_INDUSTRY_NOT_CONFIGURED");await tx.user.update({where:{id:payment.userId},data:{industryPackId:education.id}});
@@ -123,6 +128,11 @@ export async function activatePlanForPayment(
       await tx.user.update({ where: { id: payment.userId }, data: { credits: { increment: planInfo?.credits || 0 } } });
       await ledgerPurchase(tx, payment, planInfo?.credits);
     // Voice Agent add-on — must never touch/overwrite the user's AI-usage `plan`.
+    // AIFekr Trade add-on — its own field; never touches the AI plan. An early renewal extends the current term.
+    } else if (payment.plan.startsWith("TRADE_")) {
+      const cur = await tx.user.findUniqueOrThrow({ where: { id: payment.userId }, select: { tradePlanExpiry: true } });
+      if (cur.tradePlanExpiry && cur.tradePlanExpiry.getTime() > Date.now()) expiry.setTime(cur.tradePlanExpiry.getTime() + (expiry.getTime() - Date.now()));
+      await tx.user.update({ where: { id: payment.userId }, data: { tradePlan: "PRO", tradePlanExpiry: expiry } });
     } else if (payment.plan.startsWith("VOICE_")) {
       await tx.user.update({ where: { id: payment.userId }, data: { voicePlan: "ACTIVE", voicePlanExpiry: expiry } });
     } else if (payment.plan === "TEAM" || payment.plan.startsWith("TEAM_")) {

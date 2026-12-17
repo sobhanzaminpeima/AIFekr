@@ -32,6 +32,12 @@ const RULES: Array<{ prefix: string; limit: number; windowMs: number }> = [
   { prefix: "/api/growth", limit: 40, windowMs: 60 * 1000 },
   // AIFekr Live live mode streams the microphone in ~250 ms chunks (lib/live/realtime.ts).
   { prefix: "/api/live/realtime/audio", limit: 600, windowMs: 60 * 1000 },
+  // Page frames the v2 UI server fetches for every page view (forwarded visitor IP). They get their own bucket
+  // so fast navigation does not spend the visitor's general /api budget and turn pages into 429 -> error page.
+  { prefix: "/api/public/site", limit: 600, windowMs: 60 * 1000 },
+  { prefix: "/api/app/shell", limit: 600, windowMs: 60 * 1000 },
+  // AIFekr Connect: ChatGPT calls arrive from shared OpenAI egress IPs; per-connection limits are enforced in lib/connect/mcp.ts.
+  { prefix: "/api/connect", limit: 1200, windowMs: 60 * 1000 },
   { prefix: "/api", limit: 120, windowMs: 60 * 1000 },
 ];
 
@@ -149,6 +155,21 @@ async function routeToV2(req: NextRequest): Promise<NextResponse | null> {
   }
   if (!origin || pathname.startsWith("/api/")) return null;
   const localized = stripPublicLocale(pathname);
+  // Buy buttons and sign-up send buyers to the classic /choose-plan; in the new design
+  // the same choice is /plans (same package, category and period), so it stays in the new design.
+  // (/start?plan=… is where the landing pages' buy button resumes after sign-up.) Signed-in only:
+  // visitors keep the public package pages.
+  if (req.cookies.get("token") && (localized.path === "/choose-plan" || (localized.path === "/start" && req.nextUrl.searchParams.get("plan")))) {
+    const theme = resolveTheme(await siteUiTheme(), req.cookies.get(UI_PREVIEW_COOKIE)?.value);
+    if (theme !== "v2" || !(await v2Available())) return null;
+    const q = req.nextUrl.searchParams, to = req.nextUrl.clone();
+    to.pathname = "/plans";
+    to.search = "";
+    const group = q.get("group") || q.get("category");
+    if (group && /^[A-Za-z_]{2,40}$/.test(group)) to.searchParams.set("category", group.toUpperCase());
+    for (const k of ["plan", "period"]) { const v = q.get(k); if (v && /^[A-Za-z0-9_-]{1,60}$/.test(v)) to.searchParams.set(k, v); }
+    return NextResponse.redirect(to, 307);
+  }
   if (!v2Handles(localized.path)) return null;
   // Left to the classic routes: /fa/... redirects to the unprefixed URL, and
   // the landing page sends signed-in visitors to /chat.
@@ -160,6 +181,12 @@ async function routeToV2(req: NextRequest): Promise<NextResponse | null> {
   // accounts and anyone the classic layout would send elsewhere (sign-in,
   // onboarding, FIT) keep the classic /chat and its chat-only studio.
   if ((localized.path === "/chat" || localized.path.startsWith("/chat/")) && (await shellGate(req.cookies.get("token")?.value, pathname + search)).kind !== "full") return null;
+  // Admin pages in the new design are for admins only; everyone else gets the
+  // classic page and its own sign-in / permission handling.
+  if (localized.path.startsWith("/admin")) {
+    const gate = await shellGate(req.cookies.get("token")?.value, pathname + search);
+    if (gate.kind !== "full" || !["ADMIN", "SUPER_ADMIN"].includes(gate.user.role)) return null;
+  }
   const target = new URL(localized.path + search, origin);
   // Public pages take their language from the URL, as in the classic design;
   // the others from the lang cookie or the site's default language.
@@ -188,5 +215,7 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/_v2/:path*", "/((?!api|_next|_v2|.*\\..*).*)"],
+  // Bulk deliveries are streamed by their authenticated route handlers.
+  // Proxy body cloning truncates them at Next's default 10 MiB.
+  matcher: ["/api/((?!admin/video-factory/(?:economy|gaming)/?$).*)", "/_v2/:path*", "/((?!api|_next|_v2|.*\\..*).*)"],
 };

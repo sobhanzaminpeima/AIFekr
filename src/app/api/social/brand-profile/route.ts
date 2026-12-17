@@ -25,7 +25,11 @@ export async function POST(req: NextRequest) {
     ? body.contentPillars.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 5).map((x: string) => x.trim().slice(0, 80))
     : [];
 
-  const data = {
+  const examples = Array.isArray(body.examples)
+    ? body.examples.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 3).map((x: string) => x.trim().slice(0, 1500))
+    : [];
+  const link = typeof body.ctaLink === "string" && /^https?:\/\//i.test(body.ctaLink.trim()) ? body.ctaLink.trim().slice(0, 500) : null;
+  const all = {
     pageType: clamp(body.pageType, 120),
     specialty: clamp(body.specialty, 400),
     audience: clamp(body.audience, 400),
@@ -33,7 +37,16 @@ export async function POST(req: NextRequest) {
     contentPillars: pillars.length ? JSON.stringify(pillars) : null,
     avoidTopics: clamp(body.avoidTopics, 600),
     positioning: clamp(body.positioning, 800),
+    offer: clamp(body.offer, 1200),
+    voiceDo: clamp(body.voiceDo, 600),
+    voiceDont: clamp(body.voiceDont, 600),
+    examples: examples.length ? JSON.stringify(examples) : null,
+    primaryCta: clamp(body.primaryCta, 200),
+    ctaLink: link,
   };
+  // Only the fields the client sent are changed: the classic brand form and the
+  // content studio's brand memory each save their own fields without wiping the other's.
+  const data = Object.fromEntries(Object.entries(all).filter(([k]) => k in body)) as Partial<typeof all>;
 
   await prisma.socialBrandProfile.upsert({
     where: { userId: user.id },

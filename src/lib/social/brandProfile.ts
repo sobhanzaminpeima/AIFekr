@@ -19,6 +19,13 @@ export interface BrandProfile {
   contentPillars: string[];
   avoidTopics: string | null;
   positioning: string | null;
+  /** Brand memory for the content studio. */
+  offer: string | null;
+  voiceDo: string | null;
+  voiceDont: string | null;
+  examples: string[];
+  primaryCta: string | null;
+  ctaLink: string | null;
 }
 
 export interface BrandProfileResult extends BrandProfile {
@@ -27,6 +34,16 @@ export interface BrandProfileResult extends BrandProfile {
   /** Company name/industry, for prefilling the wizard's brand fields. */
   businessName: string | null;
   businessIndustry: string | null;
+}
+
+function parseExamples(json: string | null | undefined): string[] {
+  if (!json) return [];
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).slice(0, 3) : [];
+  } catch {
+    return [];
+  }
 }
 
 function parsePillars(json: string | null | undefined): string[] {
@@ -70,6 +87,12 @@ export async function getBrandProfile(userId: string): Promise<BrandProfileResul
       contentPillars: parsePillars(row.contentPillars),
       avoidTopics: row.avoidTopics,
       positioning: row.positioning,
+      offer: row.offer,
+      voiceDo: row.voiceDo,
+      voiceDont: row.voiceDont,
+      examples: parseExamples(row.examples),
+      primaryCta: row.primaryCta,
+      ctaLink: row.ctaLink,
       isDraft: false,
       businessName,
       businessIndustry,
@@ -86,6 +109,12 @@ export async function getBrandProfile(userId: string): Promise<BrandProfileResul
     contentPillars: [],
     avoidTopics: null,
     positioning: str(notes.uniqueValue) || str(notes.businessModel),
+    offer: str(notes.products),
+    voiceDo: null,
+    voiceDont: null,
+    examples: [],
+    primaryCta: null,
+    ctaLink: null,
     isDraft: true,
     businessName,
     businessIndustry,
@@ -107,6 +136,11 @@ export function brandProfileToPrompt(p: BrandProfileResult | null): string {
   if (p.contentPillars.length) lines.push(`Content pillars: ${p.contentPillars.join(", ")}`);
   if (p.positioning) lines.push(`Competitive positioning: ${p.positioning}`);
   if (p.avoidTopics) lines.push(`NEVER post about / avoid: ${p.avoidTopics}`);
+  if (p.offer) lines.push(`What they sell (products/services/prices): ${p.offer}`);
+  if (p.voiceDo) lines.push(`Words and phrases the brand uses: ${p.voiceDo}`);
+  if (p.voiceDont) lines.push(`Words and phrases the brand never uses: ${p.voiceDont}`);
+  if (p.primaryCta) lines.push(`End with this next step for the reader: ${p.primaryCta}${p.ctaLink ? ` (${p.ctaLink})` : ""}`);
+  if (p.examples.length) lines.push(`Posts the owner considers on-brand (match their voice, do not copy them):\n${p.examples.map((e, i) => `${i + 1}) ${e.slice(0, 600)}`).join("\n")}`);
   if (!lines.length) return "";
   return `\n\nBrand context for this account (follow it; do not contradict it):\n${lines.join("\n")}`;
 }

@@ -1,6 +1,7 @@
 import { verifyToken } from "@/lib/auth/jwt";
 import { prisma } from "@/lib/db/prisma";
 import { safeInternalPath } from "@/lib/growth/attribution";
+import { COMPLETE_PHONE_PATH, mustCompletePhone, phoneRequired } from "@/lib/auth/phoneRequirement";
 import { featureAccessExpired, teamFeatureExpiry } from "@/lib/subscriptions/access";
 import { chatHistoryWhere } from "@/lib/chat/history";
 import { isStudentWorkspaceEnabled } from "@/lib/student/access";
@@ -16,7 +17,7 @@ import { shouldShowFitness } from "@/lib/fitness/navigation";
  * both designs gate and count exactly the same way.
  */
 
-const USER_SELECT = { id: true, role: true, fitnessAccessExpiry: true, accountType: true, chatOnly: true, name: true, credits: true, plan: true, planExpiry: true, isBlocked: true, industryPackId: true, crmPlan: true, crmPlanExpiry: true, onboardingDone: true, trialEndsAt: true, trialLimited: true, activeBusinessId: true, fitnessProfile: { select: { userId: true } } } as const;
+const USER_SELECT = { id: true, role: true, phone: true, fitnessAccessExpiry: true, accountType: true, chatOnly: true, name: true, credits: true, plan: true, planExpiry: true, isBlocked: true, industryPackId: true, crmPlan: true, crmPlanExpiry: true, tradePlan: true, tradePlanExpiry: true, onboardingDone: true, trialEndsAt: true, trialLimited: true, activeBusinessId: true, fitnessProfile: { select: { userId: true } } } as const;
 
 export type ShellUser = NonNullable<Awaited<ReturnType<typeof loadUser>>>;
 const loadUser = (id: string) => prisma.user.findUnique({ where: { id }, select: USER_SELECT });
@@ -41,6 +42,11 @@ export async function shellGate(token: string | undefined, requestedPath: string
   const user = await loadUser(payload.userId);
   if (!user || user.isBlocked) return { kind: "redirect", to: "/login" };
   const path = requestedPath.split("?")[0];
+  // A mobile number is required (lib/auth/phoneRequirement): every frame, before onboarding. Admins are exempt.
+  if (path !== COMPLETE_PHONE_PATH && mustCompletePhone(user, await phoneRequired())) {
+    const back = safeInternalPath(requestedPath);
+    return { kind: "redirect", to: back ? `${COMPLETE_PHONE_PATH}?redirect=${encodeURIComponent(back)}` : COMPLETE_PHONE_PATH };
+  }
   if (path === "/play") return { kind: "minimal", frame: "play", user };
   if (standaloneChatOnly(user)) {
     // /chat itself stays: when the standalone chat is switched off, /chat renders
@@ -51,7 +57,11 @@ export async function shellGate(token: string | undefined, requestedPath: string
   if (!fitness && user.accountType === "FITNESS" && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) return { kind: "redirect", to: "/fitness" };
   // New users finish the onboarding wizard first (welcome is outside this layout group).
   // The new design renders /welcome itself, inside this frame.
-  if (!fitness && !user.onboardingDone && path !== "/welcome") return { kind: "redirect", to: "/welcome" };
+  // The mobile-number step comes first: sending /complete-phone on to /welcome (which sends a
+  // number-less account back to /complete-phone) looped new sign-ups (production 2026-11-06).
+  // A buyer arriving from a buy button goes straight to the packages and their payments: the
+  // onboarding wizard does not stand between them and the purchase.
+  if (!fitness && !user.onboardingDone && !["/welcome", "/welcome/setup", COMPLETE_PHONE_PATH, "/plans", "/payments"].includes(path)) return { kind: "redirect", to: "/welcome" };
   return { kind: "full", user };
 }
 
