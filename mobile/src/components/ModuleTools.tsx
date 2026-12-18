@@ -4,7 +4,8 @@
 // with the mobile Bearer session; access, plan gates and credit charges stay
 // on the server.
 import {useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,View} from 'react-native';
+import {ActivityIndicator,Linking,View} from 'react-native';
+import {webUrl} from '../modules';
 import {z} from 'zod';
 import {ApiError,request} from '../api';
 import type {Locale} from '../i18n';
@@ -39,7 +40,7 @@ export function ModuleTool({id,locale,onError}:{id:ToolScreenId;locale:Locale;on
 
 // ---------- Trade (paper trading, educational) ----------
 const universeSchema=z.object({universe:z.array(z.object({symbol:z.string(),label:z.string(),class:z.string(),last:z.number().nullable(),changePct:z.number().nullable(),asOf:z.string().nullable()})),intervals:z.array(z.string()),disclaimer:z.string().optional(),paperLabel:z.string().optional()});
-const tierSchema=z.object({tier:z.string(),limits:z.record(z.string(),z.unknown()).optional()});
+const tierSchema=z.object({tier:z.string(),limits:z.record(z.string(),z.unknown()).optional(),offer:z.object({minor:z.number(),currency:z.string(),days:z.number()}).nullable().optional(),upgradeUrl:z.string().optional()});
 const simSchema=z.object({replays:z.number(),pTarget:z.number(),pStop:z.number(),pOpen:z.number(),medianBarsToHit:z.number().nullable()});
 const tradeCopy={
  fa:{title:'ترید آزمایشی',paper:'معامله کاغذی و آموزشی؛ پول واقعی جابه‌جا نمی‌شود.',tier:'پلن ترید',buy:'خرید',sell:'فروش',entry:'ورود',stop:'حد ضرر',target:'هدف',bars:'تعداد کندل آینده',simulate:'ماشین زمان',bad:'ورود، حد ضرر و هدف با جهت معامله سازگار نیست.',rr:'نسبت سود به ریسک',pT:'رسیدن به هدف',pS:'خوردن حد ضرر',pO:'باز ماندن',median:'میانهٔ کندل تا برخورد'},
@@ -48,9 +49,9 @@ const tradeCopy={
 };
 function TradeTool({locale,onError}:{locale:Locale;onError:(err:unknown)=>void}){
  const t=tradeCopy[locale],k=common[locale];const {c}=useTheme();
- const [data,setData]=useState<z.infer<typeof universeSchema>|null>(null),[tier,setTier]=useState(''),[error,setError]=useState(''),[symbol,setSymbol]=useState(''),[interval,setInterval]=useState('1h');
+ const [data,setData]=useState<z.infer<typeof universeSchema>|null>(null),[tier,setTier]=useState(''),[me,setMe]=useState<z.infer<typeof tierSchema>|null>(null),[error,setError]=useState(''),[symbol,setSymbol]=useState(''),[interval,setInterval]=useState('1h');
  const [side,setSide]=useState<'buy'|'sell'>('buy'),[entry,setEntry]=useState(''),[stop,setStop]=useState(''),[target,setTarget]=useState(''),[bars,setBars]=useState('24'),[busy,setBusy]=useState(false),[result,setResult]=useState<z.infer<typeof simSchema>|null>(null),[rev,setRev]=useState(0);
- useEffect(()=>{let live=true;Promise.all([request(`/api/trade/market?interval=${encodeURIComponent(interval)}`,locale),request('/api/trade/me',locale)]).then(([m,me])=>{if(!live)return;const parsed=universeSchema.parse(m);setData(parsed);setTier(tierSchema.parse(me).tier);setSymbol(s=>{const next=s||parsed.universe[0]?.symbol||'';const last=parsed.universe.find(u=>u.symbol===next)?.last;setEntry(e=>e||(last?String(last):''));return next;});}).catch(err=>{if(live){setError(errorText(err,locale));if(!(err instanceof ApiError&&err.status===404))onError(err);}});return()=>{live=false;};},[locale,interval,rev,onError]);
+ useEffect(()=>{let live=true;Promise.all([request(`/api/trade/market?interval=${encodeURIComponent(interval)}`,locale),request('/api/trade/me',locale)]).then(([m,me])=>{if(!live)return;const parsed=universeSchema.parse(m);setData(parsed);{const parsedMe=tierSchema.parse(me);setTier(parsedMe.tier);setMe(parsedMe);}setSymbol(s=>{const next=s||parsed.universe[0]?.symbol||'';const last=parsed.universe.find(u=>u.symbol===next)?.last;setEntry(e=>e||(last?String(last):''));return next;});}).catch(err=>{if(live){setError(errorText(err,locale));if(!(err instanceof ApiError&&err.status===404))onError(err);}});return()=>{live=false;};},[locale,interval,rev,onError]);
  const plan=tradePlanCheck(side,Number(entry),Number(stop),Number(target));
  async function simulate(){setBusy(true);setError('');setResult(null);try{const raw=await request('/api/trade/simulate',locale,{method:'POST',body:JSON.stringify({symbol,interval,side,entry:Number(entry),stop:Number(stop),target:Number(target),horizonBars:Math.min(200,Math.max(1,Math.round(Number(bars)||24)))})});setResult(simSchema.parse(raw));}catch(err){setError(errorText(err,locale));}finally{setBusy(false);}}
  const pct=(v:number)=>`${numberFormat(locale,Math.round(v*1000)/10)}٪`.replace('٪',locale==='fa'?'٪':'%');
@@ -71,9 +72,43 @@ function TradeTool({locale,onError}:{locale:Locale;onError:(err:unknown)=>void})
    {stop&&target&&!plan.ok?<AppText tone="danger">{t.bad}</AppText>:null}{plan.rr!=null?<AppText>{t.rr}: {numberFormat(locale,plan.rr)}</AppText>:null}
    <Button label={t.simulate} icon="time-outline" busy={busy} disabled={!plan.ok||!symbol} onPress={()=>void simulate()}/>
    {result?<Card><AppText>{t.pT}: {pct(result.pTarget)}</AppText><AppText>{t.pS}: {pct(result.pStop)}</AppText><AppText>{t.pO}: {pct(result.pOpen)}</AppText>{result.medianBarsToHit!=null?<AppText tone="muted">{t.median}: {numberFormat(locale,result.medianBarsToHit)}</AppText>:null}</Card>:null}
+   {symbol?<TradeExtras locale={locale} symbol={symbol} interval={interval} plan={plan.ok?{side,entry:Number(entry),stop:Number(stop),target:Number(target)}:null} me={me}/>:null}
   </>:null}
  </View>;
 }
+
+// ---------- Trade: chart, signals, news, journal, Pro ----------
+const candlesSchema=z.object({candles:z.array(z.object({t:z.number(),o:z.number(),h:z.number(),l:z.number(),c:z.number()})),ageMin:z.number().nullable().optional()});
+const signalView=z.object({id:z.string(),symbol:z.string(),label:z.string(),interval:z.string(),side:z.string(),grade:z.string().optional(),rewardRisk:z.number().optional(),odds:z.object({hitRate:z.number().nullable().optional(),trades:z.number().optional()}).passthrough(),entry:z.number().optional(),stop:z.number().optional(),target:z.number().optional(),locked:z.boolean().optional()}).passthrough();
+const signalsSchema=z.object({tier:z.string(),best:signalView.nullable(),others:z.array(signalView),lockedCount:z.number(),notice:z.string().optional()});
+const newsSchema=z.object({headlines:z.array(z.object({title:z.string(),url:z.string(),source:z.string()}))});
+const position=z.object({id:z.string(),symbol:z.string(),side:z.enum(['buy','sell']),qty:z.number(),entry:z.number(),stop:z.number(),target:z.number(),openedAt:z.number(),closedAt:z.number().optional(),exit:z.number().optional(),r:z.number().optional()}).passthrough();
+const journalSchema=z.object({journal:z.object({positions:z.array(position)}).passthrough().nullable(),updatedAt:z.string().nullable()});
+type Section='chart'|'signals'|'news'|'journal';
+const sectionLabel:T3<Record<Section,string>>={fa:{chart:'نمودار',signals:'سیگنال‌ها',news:'اخبار',journal:'ژورنال'},en:{chart:'Chart',signals:'Signals',news:'News',journal:'Journal'},tr:{chart:'Grafik',signals:'Sinyaller',news:'Haberler',journal:'Günlük'}};
+function Candles({data}:{data:z.infer<typeof candlesSchema>['candles']}){
+ const {c}=useTheme();const bars=data.slice(-60);if(bars.length<2)return null;
+ const hi=Math.max(...bars.map(b=>b.h)),lo=Math.min(...bars.map(b=>b.l)),span=hi-lo||1,H=180;
+ return <View accessibilityRole="image" style={{height:H,flexDirection:'row',alignItems:'flex-end',gap:1,direction:'ltr'}}>{bars.map(b=>{const top=(hi-Math.max(b.o,b.c))/span*H,body=Math.max(1,Math.abs(b.c-b.o)/span*H),wickTop=(hi-b.h)/span*H,wick=(b.h-b.l)/span*H,up=b.c>=b.o;return <View key={b.t} style={{flex:1,height:H}}><View style={{position:'absolute',top:wickTop,height:wick,left:'45%',width:1,backgroundColor:c.faint}}/><View style={{position:'absolute',top,height:body,left:0,right:0,backgroundColor:up?c.success:c.danger}}/></View>;})}</View>;
+}
+function TradeExtras({locale,symbol,interval,plan,me}:{locale:Locale;symbol:string;interval:string;plan:{side:'buy'|'sell';entry:number;stop:number;target:number}|null;me:z.infer<typeof tierSchema>|null}){
+ const [section,setSection]=useState<Section>('chart'),[data,setData]=useState<unknown>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[rev,setRev]=useState(0),[note,setNote]=useState('');
+ const path=section==='chart'?`/api/trade/market?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`:section==='signals'?'/api/trade/signals':section==='news'?`/api/trade/news?symbol=${encodeURIComponent(symbol)}`:'/api/trade/journal';
+ useEffect(()=>{let live=true;request(path,locale).then(raw=>{if(live){setData(raw);setError('');}}).catch(err=>{if(live){setData(null);setError(errorText(err,locale));}});return()=>{live=false;};},[path,locale,rev]);
+ const pick=(s:Section)=>{setData(null);setError('');setNote('');setSection(s);};
+ async function log(){if(!plan)return;setBusy(true);setNote('');try{const current=journalSchema.parse(await request('/api/trade/journal',locale));const journal={...(current.journal??{}),positions:[...(current.journal?.positions??[]),{id:`m${Date.now().toString(36)}`,symbol,side:plan.side,qty:1,entry:plan.entry,stop:plan.stop,target:plan.target,openedAt:Date.now()}]};await request('/api/trade/journal',locale,{method:'PUT',body:JSON.stringify(journal)});setNote(tx3(locale,'در ژورنال ثبت شد.','Saved to the journal.','Günlüğe kaydedildi.'));setRev(v=>v+1);}catch(err){setNote(err instanceof ApiError&&err.status===402?tx3(locale,'ژورنال ابری مخصوص Trade Pro است.','The cloud journal is a Trade Pro feature.','Bulut günlüğü Trade Pro özelliğidir.'):errorText(err,locale));}finally{setBusy(false);}}
+ const parse=<T,>(schema:z.ZodType<T>):T|null=>{const r=schema.safeParse(data);return r.success?r.data:null;};
+ return <View style={{gap:space.md}}>
+  <Row style={{flexWrap:'wrap'}}>{(['chart','signals','news','journal'] as const).map(s=><Chip key={s} label={sectionLabel[locale][s]} tone={s===section?'raised':'soft'} onPress={()=>pick(s)}/>)}</Row>
+  {error?<Banner text={error}/>:null}{!data&&!error?<ActivityIndicator/>:null}
+  {section==='chart'?(()=>{const d=parse(candlesSchema);return d?<Card><Candles data={d.candles}/>{d.ageMin!=null?<AppText tone="faint">{symbol} · {interval} · {numberFormat(locale,Math.round(d.ageMin))} min</AppText>:null}</Card>:null;})():null}
+  {section==='signals'?(()=>{const d=parse(signalsSchema);if(!d)return null;const row=(s:z.infer<typeof signalView>)=><Card key={s.id}><AppText weight="medium">{s.label} · {s.interval} · {s.side==='buy'?tx3(locale,'خرید','Buy','Al'):tx3(locale,'فروش','Sell','Sat')}{s.grade?` · ${s.grade}`:''}</AppText>{s.odds.hitRate!=null?<AppText tone="muted">{tx3(locale,'نرخ موفقیت تاریخی','Historical hit rate','Geçmiş isabet')}: {numberFormat(locale,Math.round(s.odds.hitRate*100))}% ({numberFormat(locale,s.odds.trades??0)})</AppText>:null}{s.entry!=null?<AppText>{numberFormat(locale,s.entry)} / {numberFormat(locale,s.stop??0)} / {numberFormat(locale,s.target??0)}</AppText>:<AppText tone="faint">🔒 Trade Pro</AppText>}</Card>;return <>{d.best?row(d.best):null}{d.others.map(row)}{d.lockedCount?<AppText tone="muted">+{numberFormat(locale,d.lockedCount)} 🔒 Trade Pro</AppText>:null}{d.notice&&locale==='fa'?<AppText tone="faint">{d.notice}</AppText>:null}</>;})():null}
+  {section==='news'?(()=>{const d=parse(newsSchema);return d?<>{d.headlines.map(h=><Card key={h.url} onPress={()=>{if(/^https:\/\//.test(h.url))void Linking.openURL(h.url);}} accessibilityLabel={h.title}><AppText>{h.title}</AppText><AppText tone="faint">{h.source}</AppText></Card>)}{!d.headlines.length?<AppText tone="muted">—</AppText>:null}</>:null;})():null}
+  {section==='journal'?(()=>{const d=parse(journalSchema);return d?<>{(d.journal?.positions??[]).slice(-30).reverse().map(p=><Card key={p.id}><AppText weight="medium">{p.symbol} · {p.side} · {numberFormat(locale,p.entry)}</AppText><AppText tone="muted">{new Intl.DateTimeFormat(locale,{dateStyle:'short'}).format(new Date(p.openedAt))}{p.closedAt?` · R ${numberFormat(locale,Math.round((p.r??0)*100)/100)}`:` · ${tx3(locale,'باز','open','açık')}`}</AppText></Card>)}{!d.journal?.positions.length?<AppText tone="muted">—</AppText>:null}<Button label={tx3(locale,'ثبت این طرح در ژورنال','Log this plan to the journal','Bu planı günlüğe kaydet')} icon="bookmark-outline" busy={busy} disabled={!plan} onPress={()=>void log()}/>{note?<AppText tone="muted">{note}</AppText>:null}</>:null;})():null}
+  {me&&me.tier!=='PRO'?<Card highlight><AppText weight="bold">Trade Pro</AppText>{me.offer?<AppText>{new Intl.NumberFormat(locale,{style:'currency',currency:me.offer.currency}).format(me.offer.minor/100)} / {numberFormat(locale,me.offer.days)} {tx3(locale,'روز','days','gün')}</AppText>:null}<AppText tone="muted">{tx3(locale,'همهٔ سیگنال‌ها، ژورنال ابری و شبیه‌سازی بیشتر. پرداخت در صفحهٔ پلن‌های وب انجام می‌شود.','All signals, cloud journal and more simulations. Checkout happens on the web plans page.','Tüm sinyaller, bulut günlüğü ve daha fazla simülasyon. Ödeme web plan sayfasında yapılır.')}</AppText><Button label={tx3(locale,'ارتقا به Trade Pro','Upgrade to Trade Pro','Trade Pro’ya yükselt')} icon="open-outline" onPress={()=>void Linking.openURL(webUrl(me.upgradeUrl&&me.upgradeUrl.startsWith('/')&&!me.upgradeUrl.startsWith('//')?me.upgradeUrl:'/plans?category=TRADE'))}/></Card>:null}
+ </View>;
+}
+const tx3=(l:Locale,fa:string,en:string,tr:string)=>l==='fa'?fa:l==='tr'?tr:en;
 
 // ---------- SEO page audit ----------
 const seoSchema=z.object({score:z.number(),url:z.string(),groups:z.array(z.object({id:z.string(),titleFa:z.string(),titleEn:z.string(),checks:z.array(z.object({id:z.string(),label:z.string(),status:z.string(),detail:z.string()}))}))});

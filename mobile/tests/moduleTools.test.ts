@@ -15,3 +15,7 @@ describe('mobile coverage of web modules',()=>{
  });
  it('paper trading is in the catalog as a native tool',()=>{expect(modules.find(d=>d.id==='trade')?.native).toBe('tool:trade');});
 });
+
+describe('no web-only modules left',()=>{
+ it('every catalog module has a native target',()=>{expect(modules.filter(d=>!d.native).map(d=>d.id)).toEqual([]);});
+});

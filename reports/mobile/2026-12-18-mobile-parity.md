@@ -104,3 +104,73 @@ Largest first:
 10. Industry packs
 11. Live realtime (PCM)
 12. Dedicated UIs in place of the chat presets for CEO, Sales and Startup
+
+
+---
+
+# Pass 2 (2026-12-18): the 10 web-only modules, Trade gaps, Live real-time
+
+## What I built
+Every one of the 47 catalog modules now has a native target. A new test checks that no module is left web-only.
+
+All of the new screens are in `mobile/src/components/ModuleScreens.tsx` and open from Explore or Studio with a back button. Each one calls the existing backend route with the mobile login token, so access, plan gates and credit charges stay on the server. All copy is in fa, en and tr, and the screens use the v2 theme kit.
+
+| Module | Status now | What the app does natively | Still on the web |
+|---|---|---|---|
+| Agents & automation | P | Lists the general and industry agents you have access to (`/api/agents/workspace`) | Each agent's own workspace opens on the web |
+| Lead generation | P | Shows the lead report (total, from forms, average score) and your forms with their public link. Creates a form (`/api/leadgen/forms`, `/report`) | The field editor, Meta/Google connectors, the submissions list |
+| Social Media Studio | P | Content ideas and streamed post writing per platform (`/api/social/content-ideas`, `/generate`); credits are charged as on the web | Calendar, competitors, content projects |
+| InstaGrow | P | Connection status, profile counts, recent posts with likes and comments (`/api/social/instagram/status`) | Connecting (Meta OAuth), publishing, inbox, campaigns |
+| SEO Intelligence | P | Your sites with their last score, adding a site (`/api/seo/sites`), getting the ownership code (DNS TXT or file) and checking it (`/api/seo/intelligence/sites`) | Rankings, backlinks and the GSC data views |
+| Video Factory | P | Lists projects with job status and credits spent. Creates a project with title, brief, ratio, length and a budget cap (`/api/video-factory/projects`); creating spends nothing | Scene review, rendering, assets |
+| Character Studio | C | Pick a face photo, upload it (`/api/upload`), generate the character board (`/api/image/character-board`, same credit charge and face check), view the result | — |
+| Academy | P | Course list with progress, course chapters, enrolling, reading a lesson, marking it complete (`/api/learn/courses/*`) | Lesson quizzes, the final assessment, the certificate PDF (the verification code is shown) |
+| Play | P | Points and streak, game list, weekly/monthly/all leaderboard (`/api/play`, `/leaderboard`) | The games themselves run in the browser |
+| Industry packs | P | Current pack and business-subscription status (`/api/industry/status`) | Choosing and buying a pack (payment rules) |
+
+### Trade gaps (in `ModuleTools.tsx`)
+- **Chart:** candlestick chart of the last 60 bars for the chosen symbol and interval, from `/api/trade/market?symbol=`.
+- **Signals:** best signal plus the others, with the historical hit rate. Free users see entry, stop and target hidden and a count of locked signals, exactly as the server returns it.
+- **News:** headlines per symbol. Only `https` links open.
+- **Journal:** recent positions, and "log this plan to the journal" (`PUT /api/trade/journal`). The server allows this only on Trade Pro; free users get a clear message.
+- **Pro:** for free users, a card with the price and days from `/api/trade/me`, and a button to the web plans page. There is no in-app payment, the same pattern as Profile's "Buy credits and plans" button.
+
+### Live real-time: blocked, not built
+The backend contract exists: start with `/api/live/realtime`, send microphone audio to `/realtime/audio` as raw 24 kHz mono 16-bit PCM chunks, and receive base64 PCM back over SSE from `/realtime/events`.
+
+The app can't do this yet:
+- expo-audio cannot stream microphone PCM chunks or play a PCM stream.
+- That needs a new native audio module, which means a new dependency and a native (EAS) build.
+- It needs testing on a real device.
+- Each real-time call is a paid call.
+
+I did not add an unverified native dependency. Turn-based Live still works.
+
+## Verified (pass 2)
+- `tsc --noEmit`: no errors.
+- ESLint: exit code 0.
+- vitest: **131 passed**, 21 files. This includes the new "no web-only modules left" test.
+- `expo export --platform android` succeeded. That is a JavaScript bundle, not an APK.
+
+## Not verified (pass 2)
+- **Still no emulator or simulator run and no screenshots**, for the reasons in section 6.
+- Request and response shapes were written from the backend route source and have not been called against a live server. Three I am least sure of:
+  - Lead form creation with only a title, which relies on the server's default fields.
+  - The Instagram `posts` shape.
+  - The Play overview fields (`games`, `profile`).
+- Three routes may refuse the mobile app (they would show an error, not misbehave):
+  - Play profile POST checks the request origin. I did not use it.
+  - Character board needs `/api/upload` to accept the mobile login token. It uses `requireAuth`, but this has not been tested.
+  - Trade is still gated by `TRADE_ACCESS` on the server.
+
+## Remaining to reach full parity
+1. Live real-time: needs a native PCM module and a device.
+2. In-app work that still opens the web:
+   - Video Factory: scene review and rendering.
+   - Social: calendar and competitors.
+   - InstaGrow: connecting and publishing.
+   - SEO Intelligence: rankings and backlinks.
+   - Lead gen: field editor and connectors.
+   - Academy: quizzes and the final assessment.
+3. Dedicated screens in place of the chat presets.
+4. A device run with screenshots of every main screen.
