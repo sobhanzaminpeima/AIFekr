@@ -20,7 +20,7 @@ export type ScreenId='agents'|'lead-gen'|'social'|'instagram'|'seo-intelligence'
 export const moduleScreens:readonly ScreenId[]=['agents','lead-gen','social','instagram','seo-intelligence','video-factory','characters','learn','play','industry'];
 
 const tx=(l:Locale,fa:string,en:string,tr:string)=>l==='fa'?fa:l==='tr'?tr:en;
-const errText=(err:unknown,l:Locale)=>err instanceof ApiError&&(err.status===404||err.status===403)?tx(l,'این بخش برای حساب شما فعال نیست.','This section is not enabled for your account.','Bu bölüm hesabın için etkin değil.'):err instanceof Error?err.message:String(err);
+const errText=(err:unknown,l:Locale)=>err instanceof ApiError&&err.status===403&&err.message&&!/^HTTP \d+$/.test(err.message)?err.message:err instanceof ApiError&&(err.status===404||err.status===403)?tx(l,'این بخش برای حساب شما فعال نیست.','This section is not enabled for your account.','Bu bölüm hesabın için etkin değil.'):err instanceof Error?err.message:String(err);
 const date=(l:Locale,v:string|number|Date)=>new Intl.DateTimeFormat(l,{dateStyle:'medium'}).format(new Date(v));
 
 /** Loads one GET route and parses it; gives loading, error and retry for free. */

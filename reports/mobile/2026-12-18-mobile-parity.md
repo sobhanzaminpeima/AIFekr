@@ -174,3 +174,41 @@ I did not add an unverified native dependency. Turn-based Live still works.
    - Academy: quizzes and the final assessment.
 3. Dedicated screens in place of the chat presets.
 4. A device run with screenshots of every main screen.
+
+---
+
+# Pass 3 (2026-12-18): contract check against a local staging backend
+
+**Setup (nothing on the production server):**
+- A local copy of the latest main backend (worktree `aifekr-sms-manage-20261216`) runs on `localhost:3100`.
+- It uses a new empty SQLite database built from the 172 migrations. It has no SMS, payment or AI keys, so nothing paid or real can run.
+- Two synthetic accounts were seeded:
+  - a BASIC user, used for Lead gen, Play and Trade;
+  - a STUDENT user, used for the Academy.
+- Their credentials are in `mobile/.env.staging.local`, which is gitignored. It also sets `EXPO_PUBLIC_API_URL=http://10.0.2.2:3100`, the Android emulator's address for the PC.
+
+**Result of calling each screen's routes with a Bearer session:** mobile login works. 25 requests returned the shapes the screens expect:
+- Agents
+- Lead gen (form create, list, report)
+- Social ideas
+- InstaGrow status
+- SEO sites (add, list)
+- Video Factory (create, list)
+- Academy list
+- Play overview and leaderboard
+- Industry status
+- Trade (me, market, candles, signals, journal, news)
+- Character Studio's photo upload (`{url}`)
+- Notifications and profile
+
+**Findings and fixes:**
+- Trade returns 404 for everyone unless the server has `TRADE_MODULE_ENABLED=1` and `TRADE_ACCESS`. That is the intended gate.
+- Play returns 503 until the `aifekrPlay` site setting is ENABLED. The app already showed a "not enabled" message.
+- Lead gen needs a paid plan, and the Academy needs a student account with a student plan. The app now shows the server's own 403 message (e.g. "a student package is required") instead of a generic one.
+- With no market-data key the market list and candles come back empty. The chart now says "Market data is not available yet" instead of staying blank.
+
+**Not verified:**
+- The Academy course, lesson and enrol shapes: the empty staging DB has no courses.
+- Character board generation, because it calls a paid image provider. Only the upload was tested.
+- Instagram posts with real data, and Trade signals with real data.
+- No screenshots yet. This machine has no Android emulator.
