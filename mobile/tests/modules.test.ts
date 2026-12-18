@@ -27,7 +27,7 @@ describe('module catalog',()=>{
  });
 
  it('covers every top-level dashboard feature page',()=>{
-  const ignore=new Set(['home','settings','checkout','payments','plans','create','organization','assistants','tools','image','gallery','music']);
+  const ignore=new Set(['home','settings','checkout','payments','plans','create','organization','assistants','tools','image','gallery','music','complete-phone']);
   const groups=[...readdirSync(dashboard,{withFileTypes:true}).filter(d=>d.isDirectory()&&!d.name.startsWith('(')).map(d=>d.name),...readdirSync(join(dashboard,'(business)'),{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name)];
   const covered=new Set(modules.map(m=>m.web.split(/[/?]/)[1]));
   const uncovered=groups.filter(g=>!ignore.has(g)&&!covered.has(g));

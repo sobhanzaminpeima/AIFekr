@@ -8,6 +8,8 @@ import { Locale, strings } from '../i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ChatScreen } from './ChatScreen';
 import { StudioScreen, type StudioTab } from './StudioScreen';
+import {ModuleTool,type ToolScreenId} from './ModuleTools';
+import {presetPrompts} from '../modules';
 import { StudioHub } from './StudioHub';
 import { LiveScreen } from './LiveScreen';
 import { ExploreScreen } from './ExploreScreen';
@@ -33,7 +35,7 @@ const tabs:Tab[]=['home','studio','explore','work','profile'];
 const legacyTabs:Record<string,Tab>={fika:'studio',create:'studio',you:'profile'};
 const tabIcons:Record<Tab,[IconName,IconName]>={home:['home-outline','home'],studio:['sparkles-outline','sparkles'],explore:['compass-outline','compass'],work:['folder-open-outline','folder-open'],profile:['person-outline','person']};
 const tabLabels:Record<Locale,Record<Tab,string>>={fa:{home:'خانه',studio:'استودیو',explore:'کاوش',work:'کارهای من',profile:'پروفایل'},en:{home:'Home',studio:'AI Studio',explore:'Explore',work:'My Work',profile:'Profile'},tr:{home:'Ana sayfa',studio:'Stüdyo',explore:'Keşfet',work:'Çalışmalarım',profile:'Profil'}};
-type StudioView={kind:'hub'}|{kind:'chat'}|{kind:'live'}|{kind:'media';tab:StudioTab};
+type StudioView={kind:'hub'}|{kind:'chat'}|{kind:'live'}|{kind:'tool';id:ToolScreenId}|{kind:'media';tab:StudioTab};
 type ChatIntent={prompt?:string;conversation?:string;voice?:boolean;nonce:number};
 type Account = {name:string; plan:string; displayCredits:number};
 export default function App() {
@@ -94,7 +96,8 @@ export default function App() {
    case 'studio:image':openMedia('image');break;case 'studio:video':openMedia('video');break;case 'studio:music':openMedia('music');break;case 'studio:voice':openMedia('voice');break;
    case 'business':case 'student':case 'fitness':openWork(def.native);break;
    case 'profile':setTab('profile');break;
-   default:break;}};
+   case 'preset':openChat({prompt:presetPrompts[def.id]?.[locale]});break;
+   default:if(def.native?.startsWith('tool:')){setStudio({kind:'tool',id:def.native.slice(5) as ToolScreenId});setTab('studio');}break;}};
   const changeInterests=(next:Interest[])=>{setSavedInterests(next);void updatePreferences({interests:next}).catch(handleError);};
   const changeLocale=(l:Locale)=>{setLocale(l);void updatePreferences({locale:l}).catch(handleError);if(signed)void request('/api/user/profile',l,{method:'PATCH',body:JSON.stringify({language:l})}).catch(handleError);};
   return <ThemeProvider value={{c,dark,locale,rtl}}><SafeAreaProvider><SafeAreaView style={[s.root,{backgroundColor:c.bg}]}>
@@ -110,6 +113,7 @@ export default function App() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
           {tab==='studio'&&studio.kind==='media'?<><Row><IconButton icon="chevron-back" mirror label={tabLabels[locale].studio} onPress={()=>setStudio({kind:'hub'})}/></Row><StudioScreen key={studio.tab} initialTab={studio.tab} locale={locale} color={c.text} surface={c.surface} onError={handleError}/></>:null}
           {tab==='studio'&&studio.kind==='live'?<><Row><IconButton icon="chevron-back" mirror label={tabLabels[locale].studio} onPress={()=>setStudio({kind:'hub'})}/></Row><LiveScreen locale={locale} onError={handleError}/></>:null}
+          {tab==='studio'&&studio.kind==='tool'?<><Row><IconButton icon="chevron-back" mirror label={tabLabels[locale].studio} onPress={()=>setStudio({kind:'hub'})}/></Row><ModuleTool key={studio.id} id={studio.id} locale={locale} onError={handleError}/></>:null}
           {tab==='studio'&&studio.kind==='hub'?<StudioHub locale={locale} onOpen={openModule} onError={handleError}/>:null}
           {tab==='explore'?<ExploreScreen locale={locale} selected={interests} onInterests={changeInterests} onOpen={openModule} onError={handleError}/>:null}
           {tab==='work'?<MyWork locale={locale} section={workSection} onSection={setWorkSection} onOpenChat={id=>openChat({conversation:id})} onOpenCreation={openMedia} onContact={id=>setSelectedContact(id)} onError={handleError} workspaceRevision={revision} onWorkspaceChange={()=>{setAccount(null);setRevision(v=>v+1);}}/>:null}
