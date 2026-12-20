@@ -9,6 +9,7 @@ import { sendEmail } from "@/lib/email/resend";
 import { markdownToHtml } from "@/lib/utils/markdownToHtml";
 import { reserveToolCredits } from "@/lib/utils/toolCredits";
 import { isCronAuthorized } from "@/lib/auth/cronAuth";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 // Hit by a system crontab entry once a day — runs the CEO orchestrator
 // automatically for every user who opted in (ceoAutoRunEnabled), same
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
             <h2>${tri(lang, `سلام ${u.name || ""}!`, `Hi ${u.name || ""}!`, `Hallo ${u.name || ""}!`)}</h2>
             <p>${tri(lang, "تحلیل خودکار امروز مدیرعامل هوش مصنوعی کسب‌وکار شما آماده است:", "Today's automatic analysis from your AI CEO is ready:", "Die heutige automatische Analyse Ihres KI-CEO ist fertig:")}</p>
             <div style="background:#f8f9fa;border-radius:12px;padding:16px;margin:16px 0;">${markdownToHtml(emailBody)}</div>
-            <a href="${process.env.NEXT_PUBLIC_APP_URL}/ceo/orchestrator" style="display:inline-block;padding:12px 24px;background:#ea580c;color:white;border-radius:8px;text-decoration:none;">${tri(lang, "مشاهدهٔ کامل در AiFekr", "View the full report in AiFekr", "Vollständigen Bericht in AiFekr ansehen")}</a>
+            <a href="${publicAppUrl()}/ceo/orchestrator" style="display:inline-block;padding:12px 24px;background:#ea580c;color:white;border-radius:8px;text-decoration:none;">${tri(lang, "مشاهدهٔ کامل در AiFekr", "View the full report in AiFekr", "Vollständigen Bericht in AiFekr ansehen")}</a>
           </div>`
         );
       }

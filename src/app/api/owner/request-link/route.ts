@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { sendEmail } from "@/lib/email/resend";
 import { signOwnerLinkToken } from "@/lib/auth/ownerAuth";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 /**
  * Owner login step 1 (passwordless, matching how the owner already reaches
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
   if (!ownsAny) return generic;
 
   const token = signOwnerLinkToken(contact.id);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   // The actual handler lives at /api/owner/verify (route.ts under src/app/api/),
   // not /owner/verify -- there is no page at that path, so the link 404'd for
   // every single owner who tried to log in until this was caught.

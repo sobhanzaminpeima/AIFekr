@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { REFERRAL_BONUS_CREDITS } from "@/lib/utils/credits";
 import { getReferralCommissionPercent } from "@/lib/utils/referralWallet";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
   const commissions=await prisma.walletTransaction.groupBy({by:["relatedUserId"],where:{userId:auth.id,type:"commission"},_sum:{amount:true}});
 
   if(req.nextUrl.searchParams.get("qr")==="1") {
-    const target=new URL("/register",process.env.NEXT_PUBLIC_APP_URL||"https://aifekr.com");
+    const target=new URL("/register",publicAppUrl());
     target.searchParams.set("ref",user?.referralCode??"");
     const svg=await QRCode.toString(target.href,{type:"svg",width:220,margin:2});
     return new NextResponse(svg,{headers:{"Content-Type":"image/svg+xml","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});

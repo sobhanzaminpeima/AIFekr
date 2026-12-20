@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { verifyState } from "@/lib/leadgen/connectorState";
 import { metaExchangeCode, metaLongLivedUserToken, metaListPages, metaSubscribePageLeadgen } from "@/lib/leadgen/meta";
 import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 // Meta redirects the tenant's browser back here after they authorise. We
 // exchange the code, upgrade to a long-lived token, then create one
@@ -12,7 +13,7 @@ import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
 // `leadgen` webhook. Graph calls go through the relay — if it's down this
 // whole block throws and we bounce back with ?meta=failed.
 export async function GET(req: NextRequest) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   const back = (q: string) => NextResponse.redirect(`${appUrl}/lead-gen?${q}`);
 
   const { searchParams } = new URL(req.url);

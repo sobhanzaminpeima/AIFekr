@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 /**
  * Serves a tiny loader script a tenant pastes into its own website:
@@ -16,7 +17,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     return new NextResponse("/* lead form not found */", { status: 404, headers: { "Content-Type": "application/javascript" } });
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   const label = (form.submitLabel || "تماس با ما").replace(/[<>"'\\]/g, "");
   const accent = /^#[0-9a-fA-F]{6}$/.test(form.accentColor) ? form.accentColor : "#ea580c";
 

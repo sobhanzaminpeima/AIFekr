@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { prisma } from "@/lib/db/prisma";
 import { liveStatus, remaining } from "@/lib/crm/invoiceMoney";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 /**
  * Public, unauthenticated — powers /i/<token>, the page a customer opens from the link the
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ token: st
 
   const biz = inv.businessId ? await prisma.businessWorkspace.findUnique({ where: { id: inv.businessId }, select: { name: true, logoUrl: true, email: true, phone: true } }) : null;
   const owner = biz ? null : await prisma.user.findUnique({ where: { id: inv.userId }, select: { name: true } });
-  const origin = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
+  const origin = publicAppUrl();
   const qr = await QRCode.toDataURL(`${origin}/i/${token}`, { margin: 1, width: 220, color: { dark: "#0B0B0C", light: "#FFFFFF" } });
 
   const { businessId: _b, userId: _u, ...pub } = inv;

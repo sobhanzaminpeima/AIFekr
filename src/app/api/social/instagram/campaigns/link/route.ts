@@ -2,13 +2,14 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { recordLinkTouch } from "@/lib/growth/serverTouch";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 interface CampaignLink { id: string; label: string; url: string; clicks: number }
 
 // Tracked short link sent inside campaign DMs — increments the click counter
 // for that specific link, then redirects the visitor to the real URL.
 export async function GET(req: NextRequest) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   const { searchParams } = new URL(req.url);
   const campaignId = searchParams.get("c");
   const linkId = searchParams.get("l");

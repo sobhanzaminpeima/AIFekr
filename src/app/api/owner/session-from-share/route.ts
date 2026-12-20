@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { signOwnerSessionToken, OWNER_COOKIE } from "@/lib/auth/ownerAuth";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 /**
  * Skips the "email yourself a login link" round-trip for an owner who is
@@ -18,7 +19,7 @@ import { signOwnerSessionToken, OWNER_COOKIE } from "@/lib/auth/ownerAuth";
  */
 export async function GET(req: NextRequest) {
   const shareToken = req.nextUrl.searchParams.get("token");
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
+  const appUrl = publicAppUrl();
 
   const statement = shareToken
     ? await prisma.accountingOwnerStatement.findFirst({

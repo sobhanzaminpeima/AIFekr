@@ -5,6 +5,7 @@ import { requireAdmin, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { decryptSecret } from "@/lib/crypto/secretBox";
 import { getGscAccessToken, listGscSites, GscApiUnavailableError, GscReconnectRequiredError } from "@/lib/googleSearchConsole";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 /**
  * Admin-only: does Search Console actually work from THIS server? Presence of
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
 
   const configured = !!process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID && !!process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET;
   const connections = await prisma.gscConnection.count();
-  const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || ""}/api/seo/gsc/callback`;
+  const redirectUri = `${publicAppUrl()}/api/seo/gsc/callback`;
   const base = { configured, connections, redirectUri };
 
   if (!configured) {

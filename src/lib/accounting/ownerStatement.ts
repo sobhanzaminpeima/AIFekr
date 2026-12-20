@@ -3,6 +3,7 @@ import { postJournalEntry, reverseJournalEntry } from "./ledger";
 import { bizScope } from "./scope";
 import { sendEmail } from "@/lib/email/resend";
 import { randomBytes } from "node:crypto";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 /**
  * Short-term rental owner statements (spec ۳.۹) — one per property per
@@ -167,7 +168,7 @@ export async function sendOwnerStatement(statementId: string, ownerEmail: string
   if (statement.status !== "approved") throw new Error("Only an approved statement can be sent");
 
   const shareToken = statement.shareToken || randomBytes(20).toString("hex");
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   const shareUrl = `${appUrl}/o/${shareToken}`;
 
   const numLocale = lang === "fa" ? "fa-IR" : lang === "de" ? "de-DE" : "en-US";

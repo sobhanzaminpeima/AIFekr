@@ -2,11 +2,12 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { verifyOwnerLinkToken, signOwnerSessionToken, OWNER_COOKIE } from "@/lib/auth/ownerAuth";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 /** Exchanges the emailed one-time link token for a long-lived owner session cookie, then redirects into the portal. */
 export async function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("token");
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
+  const appUrl = publicAppUrl();
   const contactId = token ? verifyOwnerLinkToken(token) : null;
 
   if (!contactId) {

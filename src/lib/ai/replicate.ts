@@ -1,4 +1,5 @@
 import Replicate from "replicate";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 const hasReplicate = !!(
   process.env.REPLICATE_API_TOKEN &&
@@ -43,7 +44,7 @@ export async function generateVideo(opts: VideoOptions): Promise<{ predictionId:
       guidance_scale: 5,
       num_inference_steps: 30,
     },
-    webhook: `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/replicate`,
+    webhook: `${publicAppUrl()}/api/webhooks/replicate`,
     webhook_events_filter: ["completed"],
   });
 
@@ -66,7 +67,7 @@ export async function generateVideoFromReference(opts: VideoOptions & { imageUrl
       guidance_scale: 5,
       num_inference_steps: 30,
     },
-    webhook: `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/replicate`,
+    webhook: `${publicAppUrl()}/api/webhooks/replicate`,
     webhook_events_filter: ["completed"],
   });
 
@@ -112,7 +113,7 @@ export async function generateMusic(opts: MusicOptions): Promise<{ predictionId:
       output_format: "mp3",
       normalization_strategy: "peak",
     },
-    webhook: `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/replicate`,
+    webhook: `${publicAppUrl()}/api/webhooks/replicate`,
     webhook_events_filter: ["completed"],
   });
 

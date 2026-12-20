@@ -1,3 +1,4 @@
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 // AIFekr Connect configuration: origins, scopes and the redirect allowlist. Everything here is derived
 // from server env; nothing is taken from the client. Disabled unless CONNECT_ENABLED=true (fail closed).
 
@@ -27,7 +28,7 @@ export function connectEnabled(): boolean {
 
 /** Public origin of this deployment (no trailing slash). */
 export function issuer(): string {
-  return (process.env.CONNECT_ISSUER || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+  return (process.env.CONNECT_ISSUER || publicAppUrl()).replace(/\/+$/, "");
 }
 export const MCP_PATH = "/api/connect/mcp";
 export function resourceUrl(): string {

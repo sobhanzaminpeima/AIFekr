@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { randomBytes } from "crypto";
 import { sendEmail } from "@/lib/email/resend";
 import { sendEventSms } from "@/lib/sms/events";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 const INVITE_EXPIRY_DAYS = 7;
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     data: { teamId: team.id, email: email.trim(), token, invitedBy: user.id, expiresAt },
   });
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3003";
+  const appUrl = publicAppUrl();
   const acceptUrl = `${appUrl}/team/accept?token=${token}`;
 
   await sendEmail(

@@ -224,3 +224,25 @@ describe("Instagram Auto Direct webhook delivery", () => {
     expect((await prisma.instagramDirectRule.findUniqueOrThrow({ where: { id: rule.id } })).triggerCount).toBe(1);
   });
 });
+
+describe("campaign tracked links", () => {
+  it("point at https://aifekr.com in production even when the env says localhost", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("APP_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3070");
+    try {
+      await prisma.instagramCommentCampaign.create({ data: {
+        userId, businessId: `${prefix}-business`, keyword: "link", dmMessage: "Here you go",
+        links: JSON.stringify([{ id: "l1", label: "Offer", url: "https://example.test/offer", clicks: 0 }]),
+      } });
+      await deliverComment(`${prefix}-link-comment`, "any-post", "link please");
+      const text = (JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).message as { text: string }).text;
+      const link = text.match(/https?:\/\/\S+/)?.[0] ?? "";
+      expect(link.startsWith("https://aifekr.com/api/social/instagram/campaigns/link?")).toBe(true);
+      expect(text).not.toContain("localhost");
+    } finally {
+      vi.unstubAllEnvs();
+      await prisma.errorLog.deleteMany({ where: { source: "config:public-app-url" } });
+    }
+  });
+});

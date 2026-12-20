@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/db/prisma";
 import { sendPrivateReply, replyToComment, sendTextMessage, sendButtonMessage, sendTypingIndicator, InstagramSendError } from "@/lib/instagram";
 import { logError } from "@/lib/logging/errorLog";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 /** Endpoint, HTTP status and Meta's error fields when available; never the token. */
 function describeIgError(e: unknown, fallback: string): string {
@@ -491,7 +492,7 @@ async function handleComment(igUserId: string, comment: CommentChangeValue) {
     return;
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   let links: CampaignLink[] = [];
   try {
     links = matched.links ? JSON.parse(matched.links) : [];
@@ -567,7 +568,7 @@ async function handleFollowConfirmation(igUserId: string, senderId: string, post
   const campaign = await prisma.instagramCommentCampaign.findFirst({ where: { id: campaignId, userId: conn.userId, businessId: conn.businessId } });
   if (!campaign) return;
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   let links: CampaignLink[] = [];
   try {
     links = campaign.links ? JSON.parse(campaign.links) : [];

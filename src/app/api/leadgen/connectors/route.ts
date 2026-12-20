@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { randomBytes } from "crypto";
 import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
 import { bizScope } from "@/lib/accounting/scope";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 // Lists the tenant's connected lead channels, and (POST) provisions the
 // Google Ads webhook connector — which needs no OAuth, just a per-tenant key.
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: "desc" },
   });
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   return NextResponse.json({
     connectors: sources.map((s) => ({
       id: s.id,
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
     create: { userId: user.id, businessId: await activeBusinessIdFor(user.id), provider: "google", externalId: "default", name: "Google Ads", webhookKey: key, status: "active" },
   });
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com";
+  const appUrl = publicAppUrl();
   return NextResponse.json({
     id: src.id,
     webhookUrl: `${appUrl}/api/leadgen/connectors/google/webhook`,

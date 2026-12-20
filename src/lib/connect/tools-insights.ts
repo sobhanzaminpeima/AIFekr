@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { businessFilter, type CrmWorkspace } from "@/lib/crm/workspace";
 import type { ConnectScope } from "./config";
 import type { ConnectIdentity } from "./oauth";
+import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 interface Ctx { id: ConnectIdentity; ws: CrmWorkspace }
 export interface InsightTool {
@@ -291,7 +292,7 @@ const featureLink: InsightTool = {
   inputSchema: obj({ feature: { type: "string", enum: Object.keys(CREDIT_FEATURES) } }, ["feature"]),
   run: async (_c, a: { feature: keyof typeof CREDIT_FEATURES }) => {
     const f = CREDIT_FEATURES[a.feature];
-    const origin = (process.env.CONNECT_ISSUER || process.env.NEXT_PUBLIC_APP_URL || "https://aifekr.com").replace(/\/+$/, "");
+    const origin = (process.env.CONNECT_ISSUER || publicAppUrl()).replace(/\/+$/, "");
     return {
       feature: f.en, url: `${origin}${f.path}`, requires_aifekr_credits: true, runs_from_this_connection: false,
       tell_the_user: { en: `${f.en} uses AIFekr credits, so it runs on the AIFekr website, not from this chat. Open ${origin}${f.path} to create it; the price is shown there before anything is charged.`, fa: `${f.fa} از اعتبار AIFekr استفاده می‌کند، پس روی سایت AIFekr انجام می‌شود نه داخل این گفتگو. برای ساخت، ${origin}${f.path} را باز کنید؛ قیمت قبل از هر کسر اعتباری همان‌جا نمایش داده می‌شود.` },
