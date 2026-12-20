@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
     where: { userId: user.id, ...bizScope(businessId), archivedAt: null },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json({ sites, limit: siteLimitFor(user.plan) });
+  return NextResponse.json({ sites, limit: siteLimitFor(gatePlan(user)) });
 }
 
 /** Adds a website to track. Accepts "mysite.com" as well as a full URL; only the site's origin is stored. */
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
   }
   const url = new URL(normalized).origin + "/"; // a site is tracked by its origin; pages are discovered by the audit
 
-  const limit = siteLimitFor(user.plan);
+  const limit = siteLimitFor(gatePlan(user));
   const count = await prisma.seoSite.count({ where: { userId: user.id, archivedAt: null } });
   if (count >= limit) {
     return NextResponse.json({ error: tri(lang, `پلن شما حداکثر ${limit} وب‌سایت را پشتیبانی می‌کند.`, `Your plan supports up to ${limit} website(s).`, `Ihr Tarif unterstützt bis zu ${limit} Website(s).`, `Planınız en fazla ${limit} web sitesini destekler.`), code: "SITE_LIMIT" }, { status: 402 });

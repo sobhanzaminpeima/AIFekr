@@ -11,6 +11,7 @@ import {getLimitsForPlan} from "@/lib/utils/planLimits";
 import {isFeatureEnabled} from "@/lib/utils/featureToggles";
 import {reserveLoggedCredits,refundLoggedReservation} from "@/lib/utils/teamCredits";
 import {uploadToStorage,getStorageKey} from "@/lib/storage/r2";
+import { gatePlan } from "@/lib/utils/gatePlan";
 
 export const mediaInput=z.object({referenceKey:z.string().regex(/^reference_[a-zA-Z0-9_-]{8,100}$/).optional(),type:z.enum(["image","video","music"]),prompt:z.string().trim().min(1).max(6000),ratio:z.enum(["1:1","16:9","9:16"]).default("1:1"),duration:z.union([z.literal(5),z.literal(10),z.literal(30),z.literal(60),z.literal(120)]).default(5),acceptedCredits:z.number().int().nonnegative(),requestKey:z.string().regex(/^media_[a-zA-Z0-9_-]{12,100}$/)}).strict();
 type Input=z.infer<typeof mediaInput>;
@@ -28,7 +29,7 @@ async function refund(id:string,userId:string,payload:Payload){
  await prisma.$transaction(async tx=>{const claim=await tx.mobileRequest.updateMany({where:{id,status:{in:["RUNNING","PROVIDER_PENDING"]}},data:{status:"REFUNDED"}});if(!claim.count)return;await refundLoggedReservation(tx,{...payload.reservation,userId,credits:payload.credits},{feature:`mobile.${payload.type}`,status:"REFUNDED"},payload.type);if(payload.recordId&&payload.type==="video")await tx.generatedVideo.updateMany({where:{id:payload.recordId,userId},data:{refunded:true}});if(payload.recordId&&payload.type==="music")await tx.generatedMusic.updateMany({where:{id:payload.recordId,userId},data:{refunded:true}});});
 }
 async function imageUrl(raw:string,userId:string){if(!realMediaUrl(raw))throw new Error("Provider returned non-production media");if(!raw.startsWith('data:'))return raw;const mime=raw.slice(5,raw.indexOf(';'));try{return await uploadToStorage(Buffer.from(raw.split(',')[1],'base64'),getStorageKey(userId,'image','native.png'),mime);}catch{return raw;}}
-export async function generateMobileMedia(user:{id:string;plan:string;trialLimited:boolean},input:Input){
+export async function generateMobileMedia(user:{id:string;plan:string;role?:string|null;trialLimited:boolean},input:Input){
  if((input.type==="video"&&![5,10].includes(input.duration))||(input.type==="music"&&![30,60,120].includes(input.duration)))return {status:400,body:{error:"Unsupported duration"}};
  const hash=createHash('sha256').update(JSON.stringify({type:input.type,prompt:input.prompt,ratio:input.ratio,duration:input.duration,referenceKey:input.referenceKey})).digest('hex');
  const existing=await prisma.mobileRequest.findUnique({where:{userId_requestKey:{userId:user.id,requestKey:input.requestKey}}});
@@ -38,7 +39,7 @@ export async function generateMobileMedia(user:{id:string;plan:string;trialLimit
  const quote=await mediaQuote(input.type,input.duration,Boolean(referenceUrl));if(!quote.available||!quote.provider)return {status:503,body:{error:"Media provider is not configured or feature is disabled"}};
  if(input.acceptedCredits<quote.credits)return {status:409,body:{error:"Cost changed; review again",quote}};
  if(user.trialLimited&&input.type==="video")return {status:403,body:{error:"Video generation is not enabled for this trial"}};
- const limits=await getLimitsForPlan(user.plan);const monthlyLimit=input.type==="image"?limits.monthlyImages:input.type==="video"?limits.monthlyVideos:limits.monthlyMusics;
+ const limits=await getLimitsForPlan(gatePlan(user));const monthlyLimit=input.type==="image"?limits.monthlyImages:input.type==="video"?limits.monthlyVideos:limits.monthlyMusics;
  let admitted;
  try{admitted=await prisma.$transaction(async tx=>{
   const monthStart=new Date(new Date().getFullYear(),new Date().getMonth(),1);

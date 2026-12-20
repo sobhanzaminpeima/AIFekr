@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
   const ws = await resolveCrmWorkspace(user.id);
   const lang = await getServerLang();
 
-  const limit = crmContactLimit(user.plan);
+  const limit = crmContactLimit(gatePlan(user));
   if (limit !== -1) {
     const count = await countUserContacts(ws.workspaceUserId, ws.businessId);
     if (count >= limit) {

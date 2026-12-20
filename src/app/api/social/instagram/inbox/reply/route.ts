@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -11,7 +12,7 @@ import { canAutoPublish } from "@/lib/utils/planGates";
 export async function POST(req: NextRequest) {
   const user = await requireAuth(req);
   if (!user) return unauthorizedResponse(req);
-  if (!canAutoPublish(user.plan)) {
+  if (!canAutoPublish(gatePlan(user))) {
     return NextResponse.json({ error: "این صندوق پیام در پلن‌های Pro و Team فعال است" }, { status: 403 });
   }
 

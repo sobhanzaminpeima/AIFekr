@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -16,7 +17,7 @@ async function getConnection(req: NextRequest, purpose: "diagnose" | "enable") {
   const user = await requireAuth(req);
   if (!user) return { response: unauthorizedResponse(req) };
   const admin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
-  if (purpose === "enable" && !admin && !canAutoPublish(user.plan)) {
+  if (purpose === "enable" && !admin && !canAutoPublish(gatePlan(user))) {
     return { response: NextResponse.json({ error: "این قابلیت فقط برای پلن‌های Pro و Team فعال است" }, { status: 403 }) };
   }
   const businessId = await activeBusinessIdFor(user.id);

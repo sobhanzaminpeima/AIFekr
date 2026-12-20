@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
     profile,
     profileError,
     checkedAt: new Date().toISOString(),
-    canAutoPublish: canAutoPublish(user.plan),
+    canAutoPublish: canAutoPublish(gatePlan(user)),
     posts,
   });
 }

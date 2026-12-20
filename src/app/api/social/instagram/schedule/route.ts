@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   }
 
   const requestedMode = mode === "auto" ? "auto" : "manual";
-  if (requestedMode === "auto" && !canAutoPublish(user.plan)) {
+  if (requestedMode === "auto" && !canAutoPublish(gatePlan(user))) {
     return NextResponse.json({ error: "انتشار خودکار فقط برای پلن حرفه‌ای و تیمی فعال است — لطفاً پلن خود را ارتقا دهید یا حالت دستی را انتخاب کنید" }, { status: 403 });
   }
   if (requestedMode === "auto") {

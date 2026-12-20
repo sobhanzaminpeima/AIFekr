@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -46,7 +47,7 @@ async function generateVideo(req: NextRequest) {
       return NextResponse.json({ error: `اعتبار کافی ندارید. نیاز به ${creditCost} اعتبار دارید` }, { status: 402 });
     }
 
-    const planLimit = await getLimitsForPlan(user.plan);
+    const planLimit = await getLimitsForPlan(gatePlan(user));
     if (planLimit.monthlyVideos !== -1) {
       if (planLimit.monthlyVideos === 0) {
         return NextResponse.json({ error: "تولید ویدیو برای پلن شما در دسترس نیست" }, { status: 402 });

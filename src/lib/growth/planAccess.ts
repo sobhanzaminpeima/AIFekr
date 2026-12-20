@@ -2,6 +2,7 @@ import type { Lang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
 import { getLimitsForPlan, getPlanLimits } from "@/lib/utils/planLimits";
 import { prisma } from "@/lib/db/prisma";
+import { gatePlan } from "@/lib/utils/gatePlan";
 
 /**
  * Which media tools the account's plan allows, decided by exactly the checks
@@ -10,8 +11,8 @@ import { prisma } from "@/lib/db/prisma";
  * create pages show it before the user writes a prompt, instead of the user
  * learning it from a refusal after pressing generate. Nothing is granted here.
  */
-export async function mediaPlanAccess(user: { plan: string; trialLimited?: boolean | null }) {
-  const limits = await getLimitsForPlan(user.plan);
+export async function mediaPlanAccess(user: { plan: string; role?: string | null; trialLimited?: boolean | null }) {
+  const limits = await getLimitsForPlan(gatePlan(user));
   const video = !user.trialLimited && limits.monthlyVideos !== 0, music = limits.monthlyMusics !== 0;
   // A locked tool names the packages that include it (production 2026-11-09:
   // music was refused with no hint of which plan unlocks it).

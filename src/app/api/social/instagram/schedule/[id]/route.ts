@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
@@ -31,7 +32,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const businessId = await activeBusinessIdFor(user.id);
   const post = await prisma.scheduledPost.findFirst({ where: { id, userId: user.id, ...instagramWorkspaceScope(businessId) } });
   if (!post) return NextResponse.json({ error: "پست یافت نشد", code: "NOT_FOUND" }, { status: 404 });
-  const result = scheduleEdit(post, await req.json().catch(() => ({})), canAutoPublish(user.plan));
+  const result = scheduleEdit(post, await req.json().catch(() => ({})), canAutoPublish(gatePlan(user)));
   if (!result.ok) return NextResponse.json({ error: result.error, code: result.error }, { status: 400 });
   // Only a still-waiting row is changed, so a post the worker just claimed is never edited under it.
   const changed = await prisma.scheduledPost.updateMany({ where: { id, userId: user.id, status: "PENDING", ...instagramWorkspaceScope(businessId) }, data: result.data });

@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -77,7 +78,7 @@ async function generateImage(req: NextRequest) {
       return NextResponse.json({ error: "Reference image URL is not allowed" }, { status: 400 });
     }
 
-    const maxRefs = maxReferenceImages(user.plan);
+    const maxRefs = maxReferenceImages(gatePlan(user));
     if (refUrls.length > maxRefs) {
       return NextResponse.json({ error: `پلن شما اجازهٔ حداکثر ${maxRefs} عکس مرجع را می‌دهد` }, { status: 402 });
     }
@@ -92,7 +93,7 @@ async function generateImage(req: NextRequest) {
     }
 
     // Check monthly limit for the user's plan (admin-editable, /admin/usage — -1 means unlimited)
-    const planLimit = await getLimitsForPlan(user.plan);
+    const planLimit = await getLimitsForPlan(gatePlan(user));
     if (planLimit.monthlyImages !== -1) {
       const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
       const monthlyImages = await prisma.generatedImage.count({ where: { userId: user.id, createdAt: { gte: monthStart } } });

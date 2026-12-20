@@ -1,3 +1,4 @@
+import { gatePlan } from "@/lib/utils/gatePlan";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ async function handleMusicRequest(req: NextRequest) {
       return NextResponse.json({ error: `اعتبار کافی ندارید. نیاز به ${creditCost} اعتبار دارید` }, { status: 402 });
     }
 
-    const planLimit = await getLimitsForPlan(user.plan);
+    const planLimit = await getLimitsForPlan(gatePlan(user));
     if (planLimit.monthlyMusics !== -1) {
       if (planLimit.monthlyMusics === 0) {
         return NextResponse.json({ error: "تولید موزیک برای پلن شما در دسترس نیست" }, { status: 402 });
