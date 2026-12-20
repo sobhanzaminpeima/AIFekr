@@ -6,6 +6,7 @@ import {searchTargets} from "@/lib/seo/searchTargets";
 export async function generateMetadata(){return pageMetadata(await getServerLang(),"/fit",searchTargets["/fit"].title,searchTargets["/fit"].description);}
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getServerLang } from "@/lib/i18n/server";
 import { fitCopy } from "@/lib/fitness/copy";
@@ -29,6 +30,8 @@ export default async function Page() {
   const auth = token ? verifyToken(token) : null;
   const account = auth ? await prisma.user.findUnique({ where: { id: auth.userId }, select: { isBlocked: true } }) : null;
   const isLoggedIn = Boolean(account && !account.isBlocked);
+  // One entry point: /fit is the public page; signed-in members go straight to their workspace.
+  if (isLoggedIn) redirect("/fitness");
   const rtl = lang === "fa";
   const coachHref = isLoggedIn ? "/fitness" : "/login?redirect=/fitness";
 
@@ -51,7 +54,7 @@ export default async function Page() {
     </section>
 
     <section id="coaches" className="fit-section"><h2>{c.trainers}</h2><div className="fit-card-grid mt-6">{["FIKA", "FIKO"].map(name => <article className="fit-card" key={name}><span className="fit-chip">{c.ai}</span><h3>{name} FIT</h3><p>{c.programs} · {c.nutrition} · {c.gym}</p><Link href={coachHref}>{c.ai} →</Link></article>)}</div></section>
-    <section className="fit-card-grid fit-section">{[c.programs, c.gym, c.history, c.nutrition].map(x => <article className="fit-card" key={x}><h3>{x}</h3><p>{c.safety}</p></article>)}</section>
+    <section className="fit-card-grid fit-section">{[c.programs, c.gym, c.history, c.nutrition].map(x => <article className="fit-card" key={x}><h3>{x}</h3></article>)}</section>
     <section className="fit-card-grid fit-section">
       <article className="fit-card"><h2>{({ en:"Find your human coach",fa:"مربی انسانی مناسب خودت را پیدا کن",tr:"İnsan eğitmenini bul",ar:"اعثر على مدربك البشري",de:"Finde deinen Trainer" })[lang]}</h2><Link href="/fitness/marketplace?tab=trainers">{({ en:"Explore trainers & availability",fa:"مشاهده مربیان و زمان‌های رزرو",tr:"Eğitmenleri ve uygun saatleri keşfet",ar:"استكشف المدربين والمواعيد",de:"Trainer und Termine ansehen" })[lang]} →</Link></article>
       <article className="fit-card"><h2>{({ en:"Sell as a trainer",fa:"به‌عنوان مربی فعالیت کن",tr:"Eğitmen olarak satış yap",ar:"ابدأ البيع كمدرب",de:"Als Trainer verkaufen" })[lang]}</h2><p>{({ en:"Apply, submit credentials and publish after admin review.",fa:"درخواست و مدارکت را بفرست؛ پس از بررسی ادمین فعالیتت را شروع کن.",tr:"Başvur, belgelerini gönder ve inceleme sonrasında yayınla.",ar:"قدم طلبك ومؤهلاتك وانشر بعد المراجعة.",de:"Bewirb dich und reiche Nachweise zur Prüfung ein." })[lang]}</p><Link href="/fitness/marketplace?tab=apply">{({ en:"Trainer application",fa:"درخواست مربی شدن",tr:"Eğitmen başvurusu",ar:"طلب مدرب",de:"Trainerbewerbung" })[lang]} →</Link></article>
