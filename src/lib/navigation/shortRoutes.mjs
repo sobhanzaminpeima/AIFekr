@@ -10,6 +10,10 @@ export const SHORT_ROUTES = [
   ["/crm/contacts", "/crm?tab=contacts"],
   ["/startup", "/startup/builder"],
   ["/games", "/play"],
+  ["/studio", "/voice-studio"],
+  ["/credit", "/credits"],
+  ["/price", "/pricing"],
+  ["/prices", "/pricing"],
 ];
 
 // Classic pages whose work now lives in a view of a new-design workspace.

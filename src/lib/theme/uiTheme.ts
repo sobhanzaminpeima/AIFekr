@@ -24,7 +24,7 @@ export const V2_ASSET_PREFIX = "/_v2";
 // /chat/<id>). App pages use their own frame (/api/app/shell).
 export const V2_ROUTES: readonly string[] = ["/", "/pricing", "/about", "/contact", "/guides", "/features", "/solutions", "/login", "/register", "/home", "/chat",
   // Phase 3: creative studio, galleries, video and music studios.
-  "/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate", "/voice-studio", "/video-factory",
+  "/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate", "/voice", "/voice-studio", "/video-factory",
   // Phase 4: business modules (/accounting includes its sub-pages, e.g. /accounting/bank).
   "/crm", "/accounting", "/social", "/lead-gen", "/business-doctor", "/meeting", "/website-designer", "/referral", "/startup/builder",
   // Activation: goal-based onboarding (its classic wizard stays at /welcome/setup).
@@ -52,7 +52,7 @@ export function isUiTheme(value: unknown): value is UiTheme {
 }
 
 /** App pages match only themselves: /home/anything is not a page the new design has. */
-const EXACT_ROUTES = new Set(["/", "/home", "/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate", "/voice-studio", "/video-factory", "/crm", "/welcome", "/privacy", "/terms", "/security", "/payments", "/complete-phone", "/admin/users"]);
+const EXACT_ROUTES = new Set(["/", "/home", "/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate", "/voice", "/voice-studio", "/video-factory", "/crm", "/welcome", "/privacy", "/terms", "/security", "/payments", "/complete-phone", "/admin/users"]);
 
 const SEO_V2 = ["/seo", "/seo/intelligence", "/seo/sites", "/seo/agent-pipeline"];
 

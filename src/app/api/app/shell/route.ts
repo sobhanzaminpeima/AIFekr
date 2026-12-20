@@ -82,7 +82,7 @@ export async function GET(req: NextRequest) {
     copy,
     model: sidebarModel(lang),
     // Only on the voice studio: the classic studio's wording and error messages.
-    voice: bare === "/voice-studio" ? voiceCopy(lang) : null,
+    voice: bare === "/voice-studio" || bare === "/voice" ? voiceCopy(lang) : null,
     // Only on the video factory: the classic factory's wording.
     factory: bare === "/video-factory" ? factoryCopy(lang) : null,
     // Only on the CRM: the classic CRM's wording and dictionary.
