@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
+import { netSettledCharges } from "@/lib/billing/ledgerView";
 
 const PAGE = 50;
 
@@ -22,9 +23,11 @@ export async function GET(req: NextRequest) {
     where: { userId: user.id, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: PAGE + 1,
-    select: { id: true, type: true, delta: true, balanceAfter: true, module: true, teamId: true, createdAt: true },
+    select: { id: true, type: true, delta: true, balanceAfter: true, module: true, teamId: true, usageLogId: true, createdAt: true },
   });
 
-  const entries = rows.slice(0, PAGE).map(({ teamId, ...e }) => ({ ...e, wallet: teamId ? "team" : "personal" }));
-  return NextResponse.json({ entries, next: rows.length > PAGE ? entries[entries.length - 1].id : null });
+  const page = rows.slice(0, PAGE);
+  // One net line per settled voice generation (display only; the ledger is unchanged).
+  const entries = netSettledCharges(page).map(({ teamId, ...e }) => ({ ...e, wallet: teamId ? "team" : "personal" }));
+  return NextResponse.json({ entries, next: rows.length > PAGE ? page[page.length - 1].id : null });
 }
