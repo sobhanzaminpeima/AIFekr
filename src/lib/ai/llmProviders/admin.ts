@@ -168,11 +168,13 @@ export async function saveSettings(actor: AdminUser, providerId: string, input: 
   }
   if (input.apiKey) { data.credentialRef = encryptSecret(input.apiKey); data.keyHint = input.apiKey.slice(-4); data.healthStatus = "UNKNOWN"; }
   if (input.clearKey) { data.credentialRef = `env:${row.adapter.toUpperCase()}_API_KEY`; data.keyHint = null; data.healthStatus = "UNKNOWN"; }
-  const changed = Object.keys(data).filter((k) => !["keyHint", "healthStatus"].includes(k)).map((k) => (k === "credentialRef" ? (input.clearKey ? "apiKey:cleared" : "apiKey:replaced") : k));
+  const changed = Object.keys(data).filter((k) => !["keyHint", "healthStatus", "lastError"].includes(k)).map((k) => (k === "credentialRef" ? (input.clearKey ? "apiKey:cleared" : "apiKey:replaced") : k));
   if (!changed.length) return [];
+  if (input.enabled === true || input.apiKey) { data.lastError = null; if (row.healthStatus === "OFFLINE") data.healthStatus = "UNKNOWN"; }
   await prisma.llmProvider.update({ where: { id: providerId }, data });
+  if (input.enabled === true || input.apiKey) { const { clearProviderCooldown } = await import("@/lib/ai/router"); clearProviderCooldown(); }
   // Values are recorded except the key itself (only that it changed).
-  const recorded = Object.fromEntries(Object.entries(data).filter(([k]) => !["credentialRef", "keyHint", "healthStatus"].includes(k)));
+  const recorded = Object.fromEntries(Object.entries(data).filter(([k]) => !["credentialRef", "keyHint", "healthStatus", "lastError"].includes(k)));
   await audit(actor, "llm.provider_settings", providerId, { changed, values: recorded });
   await invalidateDynamicProviders();
   return changed;

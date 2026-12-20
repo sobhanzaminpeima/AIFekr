@@ -111,11 +111,19 @@ export function isPersistentProviderError(error: Error): boolean {
 const COOLDOWN_MS = 10 * 60_000;
 const coolingUntil = new Map<string, number>();
 /** Skip a provider for a while after a persistent failure; it is tried again automatically afterwards. */
+/** A rejected key (401/403) will not fix itself: pause for a day and tell the admin, instead of retrying every 10 minutes. */
+const AUTH_COOLDOWN_MS = 24 * 60 * 60_000;
+export const isAuthProviderError = (error: Error) => /error (401|403)\b/.test(error.message.toLowerCase());
 function coolDown(provider: Provider, error: Error) {
   if (!isPersistentProviderError(error)) return;
-  coolingUntil.set(provider.id, Date.now() + COOLDOWN_MS);
-  console.warn(`[Router] ${provider.name} paused for ${COOLDOWN_MS / 60_000} min after a persistent error`);
+  const auth = isAuthProviderError(error);
+  const ms = auth ? AUTH_COOLDOWN_MS : COOLDOWN_MS;
+  coolingUntil.set(provider.id, Date.now() + ms);
+  console.warn(`[Router] ${provider.name} paused for ${ms / 60_000} min after a persistent error`);
+  if (auth) void import("@/lib/logging/errorLog").then((m) => m.logError({ source: "llm-provider:auth", level: "error", error: new Error(`${provider.name} rejected the API key (401/403). It is skipped for 24 hours; replace the key, then restart to use it again.`) })).catch(() => {});
 }
+/** Lets an admin action bring a paused provider back immediately. */
+export function clearProviderCooldown(id?: string) { if (id) coolingUntil.delete(id); else coolingUntil.clear(); }
 const isCooling = (p: Provider) => (coolingUntil.get(p.id) ?? 0) > Date.now();
 /** Enabled providers minus those cooling down; if every one is cooling, all of them (never leave chat with nothing). */
 function usableProviders(): Provider[] {

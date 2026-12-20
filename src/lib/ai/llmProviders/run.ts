@@ -60,9 +60,24 @@ export async function streamDynamicProvider(
     const stalled = signal?.aborted && signal.reason instanceof Error && signal.reason.message === "STALL_TIMEOUT";
     const category = stalled ? "TIMEOUT" : signal?.aborted ? "CANCELLED" : e instanceof LlmProviderError ? e.category : "NETWORK";
     const err = e instanceof LlmProviderError && e.category === category ? e : new LlmProviderError(row.name, category, e instanceof LlmProviderError ? { status: e.status, upstreamCode: e.upstreamCode, upstreamRequestId: e.upstreamRequestId } : {});
+    if (category === "AUTH" || category === "FORBIDDEN") await disableRejectedProvider(row.id, row.name, category);
     await recordUsageEvent({ ...base, status: category === "CANCELLED" ? "CANCELLED" : "ERROR", upstreamRequestId: err.upstreamRequestId, errorCategory: category, metadata: { feature: ctx.feature, upstreamCode: err.upstreamCode, partial: sawText } });
     throw err;
   } finally {
     release();
   }
+}
+
+/**
+ * A 401/403 means the key is wrong or revoked; retrying only burns time on every
+ * chat. Switch the provider off (the router then skips it) until an admin turns
+ * it back on from the providers page, and leave a readable note there.
+ */
+export async function disableRejectedProvider(id: string, name: string, category: "AUTH" | "FORBIDDEN"): Promise<void> {
+  try {
+    const { prisma } = await import("@/lib/db/prisma");
+    await prisma.llmProvider.update({ where: { id }, data: { enabled: false, healthStatus: "OFFLINE", lastHealthAt: new Date(), lastError: category } });
+    await refreshDynamicProviders(true);
+    await logError({ source: "llm-provider:auth", level: "error", error: new Error(`${name} rejected the API key (${category === "AUTH" ? 401 : 403}) and was switched off. Check the key, then enable it again on the AI providers page.`) });
+  } catch { /* never break the user's request over bookkeeping */ }
 }
