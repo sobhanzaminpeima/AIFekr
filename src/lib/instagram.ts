@@ -493,7 +493,13 @@ export async function sendPrivateReply(igUserId: string, commentId: string, acce
 
 /** Optional public reply left under the comment itself (e.g. "Check your DMs!") — separate call from the private reply. */
 export async function replyToComment(commentId: string, accessToken: string, message: string): Promise<void> {
-  await postGraph(`/${commentId}/replies`, { message }, accessToken, "خطا در پاسخ به کامنت");
+  const res = await fetch(`${IG_GRAPH_BASE}/${commentId}/replies`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, access_token: accessToken }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || "خطا در پاسخ به کامنت");
 }
 
 interface IgInsightNode { data?: { name: string; values?: { value: number }[] }[] }

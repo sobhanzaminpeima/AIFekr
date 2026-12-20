@@ -508,21 +508,10 @@ async function handleComment(igUserId: string, comment: CommentChangeValue) {
   let error: string | null = null;
 
   const who = `comment ${comment.id} by @${username || comment.from!.id}`;
-  const publicReplyFailure = async (publicErr: unknown) => {
-    const detail = describeIgError(publicErr, "Instagram public reply failed");
-    await logError({ source: "webhook:instagram:comment-public-reply", level: "warn", userId: conn.userId, error: new Error(`${who}: ${detail}`) });
-    return detail;
-  };
 
   try {
     await sendPrivateReply(igUserId, comment.id, conn.accessToken, dmMessage);
-    if (publicReply) {
-      // The DM went out, so the run counts as sent; a failed public reply is
-      // still recorded so it is not silently lost.
-      await replyToComment(comment.id, conn.accessToken, publicReply).catch(async (publicErr) => {
-        error = `public reply failed: ${await publicReplyFailure(publicErr)}`;
-      });
-    }
+    if (publicReply) await replyToComment(comment.id, conn.accessToken, publicReply).catch(() => {});
   } catch (dmErr) {
     // Never expose the private campaign payload (which may contain a gated
     // offer, personal link, or customer-specific text) in a public comment.
@@ -534,8 +523,8 @@ async function handleComment(igUserId: string, comment: CommentChangeValue) {
     error = `DM failed: ${describeIgError(dmErr, "Instagram private reply failed")}`;
     await logError({ source: "webhook:instagram:comment-dm", userId: conn.userId, error: new Error(`${who}: ${error}`) });
     if (publicReply) {
-      await replyToComment(comment.id, conn.accessToken, publicReply).catch(async (publicErr) => {
-        error = `${error} || public reply failed: ${await publicReplyFailure(publicErr)}`;
+      await replyToComment(comment.id, conn.accessToken, publicReply).catch((publicErr) => {
+        console.warn("Instagram public acknowledgement failed after private reply was rejected", publicErr instanceof Error ? publicErr.message : "unknown error");
       });
     }
   }
