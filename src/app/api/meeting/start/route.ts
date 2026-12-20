@@ -213,7 +213,7 @@ async function handlePost(req: NextRequest) {
     const businessContext = await getBusinessProfile(user.id, lang);
 
     const conv = await prisma.conversation.create({
-      data: { userId: user.id, title: `Meeting: ${topic.slice(0, 50)}`, tool: "meeting", model: "auto" },
+      data: { userId: user.id, title: topic.slice(0, 80), tool: "meeting", model: "auto" },
     });
 
     const prompt = buildMeetingPrompt(topic, agents, businessContext, lang);
@@ -275,5 +275,6 @@ export const POST = withToolCredits("meeting", handlePost);
 export async function GET(req:NextRequest) {
  const user=await requireAuth(req);if(!user)return unauthorizedResponse(req);
  const meetings=await prisma.conversation.findMany({where:{userId:user.id,tool:"meeting"},orderBy:{createdAt:"desc"},take:100,select:{id:true,title:true,createdAt:true}});
- return NextResponse.json({meetings});
+ // Older sessions were saved as "Meeting: <topic>"; show just the topic.
+ return NextResponse.json({meetings: meetings.map((m)=>({...m,title:(m.title??"").replace(/^Meeting:\s*/,"")}))});
 }
