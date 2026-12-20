@@ -585,3 +585,22 @@ export function summarizeMediaByType(media: IgMediaItem[]): IgMediaBreakdownRow[
     })
     .sort((a, b) => b.count - a.count);
 }
+
+/**
+ * Extends a long-lived Instagram Login token by another 60 days
+ * (GET /refresh_access_token, grant_type=ig_refresh_token). Instagram accepts
+ * it only for a valid token at least 24 hours old. Returns null on any failure;
+ * the caller then keeps the old token and warns the owner.
+ */
+export async function refreshLongLivedToken(accessToken: string): Promise<{ accessToken: string; expiresIn: number } | null> {
+  try {
+    const params = new URLSearchParams({ grant_type: "ig_refresh_token", access_token: accessToken });
+    const res = await fetch(`${IG_OAUTH_HOST}/refresh_access_token?${params}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { access_token?: string; expires_in?: number };
+    if (!data.access_token || !data.expires_in) return null;
+    return { accessToken: data.access_token, expiresIn: data.expires_in };
+  } catch {
+    return null;
+  }
+}

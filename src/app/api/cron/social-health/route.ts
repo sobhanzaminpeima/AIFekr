@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { notify } from "@/lib/notifications/create";
 import { isCronAuthorized } from "@/lib/auth/cronAuth";
+import { refreshLongLivedToken } from "@/lib/instagram";
 
 /**
  * Silent-failure watchdog for the Social module.
@@ -17,6 +18,8 @@ import { isCronAuthorized } from "@/lib/auth/cronAuth";
  * zero" — a quiet week with no comments is not a fault.
  */
 const DAY = 86400000;
+/** Long-lived tokens last 60 days; renew them in the last two weeks. */
+const REFRESH_WITHIN_DAYS = 14;
 
 /** Don't re-notify the same condition for the same tenant more than once a day. */
 async function alreadyWarned(userId: string, type: string): Promise<boolean> {
@@ -107,8 +110,18 @@ export async function GET(req: NextRequest) {
       console.error("social-health snapshot check failed", userId, e);
     }
 
-    // ── 4. Token about to expire ─────────────────────────────────────────
+    // ── 4. Token about to expire: refresh it first, warn only if that fails ──
     try {
+      const expiry = conn.tokenExpiry?.getTime() ?? null;
+      if (expiry && expiry > now && expiry - now < REFRESH_WITHIN_DAYS * DAY && now - conn.updatedAt.getTime() > DAY) {
+        const fresh = await refreshLongLivedToken(conn.accessToken);
+        if (fresh) {
+          const tokenExpiry = new Date(now + fresh.expiresIn * 1000);
+          await prisma.instagramConnection.update({ where: { id: conn.id }, data: { accessToken: fresh.accessToken, tokenExpiry } });
+          conn.tokenExpiry = tokenExpiry;
+          findings.push({ userId, issue: "token_refreshed", notified: false });
+        }
+      }
       if (conn.tokenExpiry && conn.tokenExpiry.getTime() - now < 7 * DAY) {
         const days = Math.max(0, Math.round((conn.tokenExpiry.getTime() - now) / DAY));
         const notified = await warn(
