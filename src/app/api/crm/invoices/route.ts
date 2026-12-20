@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
     contactId: string; dealId?: string; items: InvoiceItemInput[]; discount?: number; dueDate?: string; notes?: string;
   };
   const kind = body.kind === "quote" ? "quote" : "invoice";
-  const currency = typeof body.currency === "string" && body.currency ? String(body.currency).toUpperCase() : "IRT";
+  let currency = typeof body.currency === "string" && body.currency ? String(body.currency).toUpperCase() : "IRT";
   if (!(INVOICE_CURRENCIES as readonly string[]).includes(currency)) return NextResponse.json({ error: tri(lang, "ارز نامعتبر است", "Invalid currency", "Ungültige Währung") }, { status: 400 });
   const paymentInstructions = typeof body.paymentInstructions === "string" ? body.paymentInstructions.trim().slice(0, 1000) : "";
 
@@ -63,6 +63,10 @@ export async function POST(req: NextRequest) {
   if (dealId) {
     const deal = await prisma.crmDeal.findFirst({ where: { id: dealId, userId: ws.workspaceUserId, ...businessFilter(ws), contactId } });
     if (!deal) return NextResponse.json({ error: tri(lang, "معامله پیدا نشد یا متعلق به این مخاطب نیست", "Deal not found or doesn't belong to this contact", "Deal nicht gefunden oder gehört nicht zu diesem Kontakt") }, { status: 404 });
+    // An invoice for a deal is in the deal's currency. The form used to send
+    // its default (IRT), so a £12,960 deal became a "۱۲٬۹۶۰ تومان" invoice.
+    const dealCurrency = (deal.currency || "IRT").toUpperCase();
+    if ((INVOICE_CURRENCIES as readonly string[]).includes(dealCurrency)) currency = dealCurrency;
   }
 
   const discountAmt = typeof discount === "number" && discount >= 0 ? discount : 0;

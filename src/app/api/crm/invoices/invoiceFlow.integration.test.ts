@@ -44,6 +44,9 @@ afterAll(async () => {
   await prisma.accountingJournalEntryLine.deleteMany({ where: { entry: { workspaceUserId: owner } } });
   await prisma.accountingJournalEntry.deleteMany({ where: { workspaceUserId: owner } });
   await prisma.accountingAccount.deleteMany({ where: { workspaceUserId: owner } });
+  await prisma.crmDeal.deleteMany({ where: { userId: owner } });
+  await prisma.crmStage.deleteMany({ where: { pipeline: { userId: owner } } });
+  await prisma.crmPipeline.deleteMany({ where: { userId: owner } });
   await prisma.crmContact.deleteMany({ where: { userId: { in: [owner, other] } } });
   await prisma.accountingWorkspaceSetting.deleteMany({ where: { workspaceUserId: owner } });
   await prisma.user.deleteMany({ where: { id: { in: [owner, other] } } });
@@ -151,4 +154,16 @@ it("an invoice in another currency is converted into the books' currency", async
   } finally {
     await prisma.accountingWorkspaceSetting.update({ where: { scopeKey: `${owner}:` }, data: { baseCurrency: "GBP" } });
   }
+});
+
+it("an invoice created from a deal keeps the deal's currency, whatever the form sent", async () => {
+  auth.user = { id: owner, role: "USER" };
+  const pipeline = await prisma.crmPipeline.create({ data: { userId: owner, name: "Sales" } });
+  const stage = await prisma.crmStage.create({ data: { pipelineId: pipeline.id, name: "Won", order: 1 } });
+  const deal = await prisma.crmDeal.create({ data: { userId: owner, contactId, pipelineId: pipeline.id, stageId: stage.id, title: "Flat", value: 12960, currency: "GBP" } });
+  const r = await create(json("/api/crm/invoices", "POST", { contactId, dealId: deal.id, currency: "IRT", items: [{ description: "Fee", quantity: 1, unitPrice: 12960 }] }));
+  expect(r.status).toBe(200);
+  const { invoice } = await r.json();
+  expect(invoice.currency).toBe("GBP");
+  expect(invoice.total).toBe(12960);
 });
