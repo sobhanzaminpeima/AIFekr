@@ -436,26 +436,64 @@ export interface IgMediaItem {
   shares: number | null;
 }
 
-/** Sends a private DM in reply to a specific comment (Instagram's "private_replies" endpoint) — the mechanism behind comment→DM growth campaigns. Only works within a short window after the comment is posted, per Meta's own restriction. */
-export async function sendPrivateReply(commentId: string, accessToken: string, message: string): Promise<void> {
-  const res = await fetch(`${IG_GRAPH_BASE}/${commentId}/private_replies`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, access_token: accessToken }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || "خطا در ارسال پیام خصوصی");
+/**
+ * A failed Graph API call with everything needed to debug it from the
+ * dashboard: the endpoint (path only, never the token or relay host), the
+ * HTTP status and Meta's own error fields.
+ */
+export class InstagramSendError extends Error {
+  constructor(
+    readonly endpoint: string,
+    readonly httpStatus: number,
+    readonly meta: { message?: string; type?: string; code?: number; error_subcode?: number; fbtrace_id?: string } | null,
+    fallback: string,
+  ) {
+    super(meta?.message || fallback);
+    this.name = "InstagramSendError";
+  }
+
+  /** One line for the delivery log and the admin error list. */
+  describe(): string {
+    const m = this.meta;
+    const parts = [`${this.endpoint} → HTTP ${this.httpStatus}`, this.message];
+    if (m?.type) parts.push(`type=${m.type}`);
+    if (m?.code !== undefined) parts.push(`code=${m.code}`);
+    if (m?.error_subcode !== undefined) parts.push(`subcode=${m.error_subcode}`);
+    if (m?.fbtrace_id) parts.push(`fbtrace=${m.fbtrace_id}`);
+    return parts.join(" | ");
+  }
+}
+
+async function postGraph(path: string, body: Record<string, unknown>, accessToken: string, fallback: string): Promise<void> {
+  const endpoint = `POST graph.instagram.com/${GRAPH_VERSION}${path}`;
+  let res: Response;
+  try {
+    res = await fetch(`${IG_GRAPH_BASE}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, access_token: accessToken }),
+    });
+  } catch (e) {
+    throw new InstagramSendError(endpoint, 0, { message: e instanceof Error ? e.message : String(e) }, fallback);
+  }
+  const data = await res.json().catch(() => ({})) as { error?: InstagramSendError["meta"] };
+  if (!res.ok || data.error) throw new InstagramSendError(endpoint, res.status, data.error ?? null, fallback);
+}
+
+/**
+ * Private reply to a comment — the mechanism behind comment→DM campaigns.
+ * With an Instagram Login token this is the Send API on the account itself,
+ * `POST /{ig-user-id}/messages` with `recipient.comment_id`. The older
+ * `/{comment-id}/private_replies` edge belongs to the Facebook Login flow and
+ * is rejected for Instagram User tokens. Meta allows it within 7 days of the comment.
+ */
+export async function sendPrivateReply(igUserId: string, commentId: string, accessToken: string, message: string): Promise<void> {
+  await postGraph(`/${igUserId}/messages`, { recipient: { comment_id: commentId }, message: { text: message } }, accessToken, "خطا در ارسال پیام خصوصی");
 }
 
 /** Optional public reply left under the comment itself (e.g. "Check your DMs!") — separate call from the private reply. */
 export async function replyToComment(commentId: string, accessToken: string, message: string): Promise<void> {
-  const res = await fetch(`${IG_GRAPH_BASE}/${commentId}/replies`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, access_token: accessToken }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || "خطا در پاسخ به کامنت");
+  await postGraph(`/${commentId}/replies`, { message }, accessToken, "خطا در پاسخ به کامنت");
 }
 
 interface IgInsightNode { data?: { name: string; values?: { value: number }[] }[] }

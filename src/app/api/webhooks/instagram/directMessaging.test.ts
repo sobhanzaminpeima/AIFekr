@@ -116,9 +116,11 @@ describe("Instagram Auto Direct webhook delivery", () => {
 
     await deliverComment(`${prefix}-matching-comment`, "target-post");
     expect(sentPayloads).toHaveLength(2);
-    expect(String(fetchMock.mock.calls[0][0])).toContain(`/${prefix}-matching-comment/private_replies`);
+    expect(String(fetchMock.mock.calls[0][0])).toContain(`/${igUserId}/messages`);
+    expect(String(fetchMock.mock.calls[0][0])).not.toContain("private_replies");
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
-      message: "Here is the offer for this post: https://aifekr.test/offer",
+      recipient: { comment_id: `${prefix}-matching-comment` },
+      message: { text: "Here is the offer for this post: https://aifekr.test/offer" },
       access_token: "test-token",
     });
     expect(String(fetchMock.mock.calls[1][0])).toContain(`/${prefix}-matching-comment/replies`);
@@ -140,7 +142,7 @@ describe("Instagram Auto Direct webhook delivery", () => {
     fetchMock
       .mockImplementationOnce(async (_input: string | URL | Request, init?: RequestInit) => {
         if (init?.body) sentPayloads.push(JSON.parse(String(init.body)) as Record<string, unknown>);
-        return new Response(JSON.stringify({ error: { message: "permission denied" } }), { status: 403 });
+        return new Response(JSON.stringify({ error: { message: "permission denied", type: "OAuthException", code: 10, error_subcode: 2534022, fbtrace_id: "trace-1" } }), { status: 403 });
       })
       .mockImplementationOnce(async (_input: string | URL | Request, init?: RequestInit) => {
         if (init?.body) sentPayloads.push(JSON.parse(String(init.body)) as Record<string, unknown>);
@@ -150,7 +152,7 @@ describe("Instagram Auto Direct webhook delivery", () => {
     await deliverComment(`${prefix}-rejected-comment`, "target-post");
 
     expect(sentPayloads).toHaveLength(2);
-    expect(String(fetchMock.mock.calls[0][0])).toContain("/private_replies");
+    expect(String(fetchMock.mock.calls[0][0])).toContain(`/${igUserId}/messages`);
     expect(String(fetchMock.mock.calls[1][0])).toContain("/replies");
     expect(sentPayloads[1].message).toBe("Please check your DMs");
     expect(JSON.stringify(sentPayloads[1])).not.toContain("PRIVATE OFFER");
@@ -158,6 +160,46 @@ describe("Instagram Auto Direct webhook delivery", () => {
     const log = await prisma.instagramCommentReplyLog.findUniqueOrThrow({ where: { commentId: `${prefix}-rejected-comment` } });
     expect(log.status).toBe("failed");
     expect(log.error).toContain("permission denied");
+    expect(log.error).toContain(`POST graph.instagram.com/v21.0/${igUserId}/messages → HTTP 403`);
+    expect(log.error).toContain("code=10");
+    expect(log.error).toContain("subcode=2534022");
+    expect(log.error).not.toContain("test-token");
+    expect(log.commenterUsername).toBe("tester");
+    const logged = await prisma.errorLog.findFirst({ where: { source: "webhook:instagram:comment-dm", userId }, orderBy: { createdAt: "desc" } });
+    expect(logged?.message).toContain(`comment ${prefix}-rejected-comment by @tester`);
+    expect(logged?.message).toContain("HTTP 403");
+    await prisma.errorLog.deleteMany({ where: { userId } });
+  });
+
+  it("handles a recorded Instagram Login comment webhook (field comments) end to end", async () => {
+    await prisma.instagramCommentCampaign.create({ data: {
+      userId, businessId: `${prefix}-business`, keyword: "price", dmMessage: "Prices: https://aifekr.test/pricing", publicReplyMessage: "Sent you a DM",
+    } });
+    // Shape of a comments webhook from the Instagram API with Instagram
+    // Login, with synthetic ids.
+    const recorded = {
+      object: "instagram",
+      entry: [{
+        id: igUserId,
+        time: 1766252526,
+        changes: [{
+          field: "comments",
+          value: {
+            from: { id: senderId, username: "sample_tester" },
+            media: { id: "18000000000000001", media_product_type: "FEED" },
+            id: `${prefix}-recorded-comment`,
+            text: "Price?",
+          },
+        }],
+      }],
+    };
+    const response = await POST(signedRequest(recorded));
+    expect(response.status).toBe(200);
+    expect(String(fetchMock.mock.calls[0][0])).toContain(`/${igUserId}/messages`);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).recipient).toEqual({ comment_id: `${prefix}-recorded-comment` });
+    expect(String(fetchMock.mock.calls[1][0])).toContain(`/${prefix}-recorded-comment/replies`);
+    const log = await prisma.instagramCommentReplyLog.findUniqueOrThrow({ where: { commentId: `${prefix}-recorded-comment` } });
+    expect(log).toMatchObject({ status: "sent", commenterUsername: "sample_tester", error: null });
   });
 
   it("holds a gated reply until its signed postback and prevents repeated unlocks", async () => {

@@ -18,5 +18,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     orderBy: { createdAt: "desc" },
     take: 50,
   });
-  return NextResponse.json({ logs });
+  // The delivery-log table reads `commentText` and `errorMessage`; without
+  // these aliases every row showed "—" even when the error was stored.
+  return NextResponse.json({
+    logs: logs.map((log) => ({
+      ...log,
+      commentText: `${log.commenterUsername ? `@${log.commenterUsername}` : log.commenterId} · ${log.commentId}`,
+      errorMessage: log.error,
+    })),
+  });
 }

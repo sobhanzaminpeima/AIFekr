@@ -2,7 +2,14 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/db/prisma";
-import { sendPrivateReply, replyToComment, sendTextMessage, sendButtonMessage, sendTypingIndicator } from "@/lib/instagram";
+import { sendPrivateReply, replyToComment, sendTextMessage, sendButtonMessage, sendTypingIndicator, InstagramSendError } from "@/lib/instagram";
+import { logError } from "@/lib/logging/errorLog";
+
+/** Endpoint, HTTP status and Meta's error fields when available; never the token. */
+function describeIgError(e: unknown, fallback: string): string {
+  if (e instanceof InstagramSendError) return e.describe();
+  return e instanceof Error && e.message ? e.message : fallback;
+}
 import { routedStreamChat } from "@/lib/ai/router";
 import { reserveToolCredits } from "@/lib/utils/toolCredits";
 import { brandPromptFor } from "@/lib/social/brandProfile";
@@ -500,9 +507,22 @@ async function handleComment(igUserId: string, comment: CommentChangeValue) {
   let status: "sent" | "failed" = "sent";
   let error: string | null = null;
 
+  const who = `comment ${comment.id} by @${username || comment.from!.id}`;
+  const publicReplyFailure = async (publicErr: unknown) => {
+    const detail = describeIgError(publicErr, "Instagram public reply failed");
+    await logError({ source: "webhook:instagram:comment-public-reply", level: "warn", userId: conn.userId, error: new Error(`${who}: ${detail}`) });
+    return detail;
+  };
+
   try {
-    await sendPrivateReply(comment.id, conn.accessToken, dmMessage);
-    if (publicReply) await replyToComment(comment.id, conn.accessToken, publicReply).catch(() => {});
+    await sendPrivateReply(igUserId, comment.id, conn.accessToken, dmMessage);
+    if (publicReply) {
+      // The DM went out, so the run counts as sent; a failed public reply is
+      // still recorded so it is not silently lost.
+      await replyToComment(comment.id, conn.accessToken, publicReply).catch(async (publicErr) => {
+        error = `public reply failed: ${await publicReplyFailure(publicErr)}`;
+      });
+    }
   } catch (dmErr) {
     // Never expose the private campaign payload (which may contain a gated
     // offer, personal link, or customer-specific text) in a public comment.
@@ -511,13 +531,15 @@ async function handleComment(igUserId: string, comment: CommentChangeValue) {
     // delivered. Meta remains the authority on whether private replies are
     // permitted for this account and comment.
     status = "failed";
-    error = dmErr instanceof Error ? dmErr.message : "Instagram private reply failed";
+    error = `DM failed: ${describeIgError(dmErr, "Instagram private reply failed")}`;
+    await logError({ source: "webhook:instagram:comment-dm", userId: conn.userId, error: new Error(`${who}: ${error}`) });
     if (publicReply) {
-      await replyToComment(comment.id, conn.accessToken, publicReply).catch((publicErr) => {
-        console.warn("Instagram public acknowledgement failed after private reply was rejected", publicErr instanceof Error ? publicErr.message : "unknown error");
+      await replyToComment(comment.id, conn.accessToken, publicReply).catch(async (publicErr) => {
+        error = `${error} || public reply failed: ${await publicReplyFailure(publicErr)}`;
       });
     }
   }
+  if (error) error = error.slice(0, 2000);
 
   try {
     await prisma.instagramCommentReplyLog.create({
