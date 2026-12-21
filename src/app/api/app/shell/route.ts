@@ -62,14 +62,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ redirect: "/welcome/setup" + (path.includes("?") ? "?" + path.split("?")[1] : "") }, noStore);
   const chatPage = bare === "/chat" || bare.startsWith("/chat/") || /^\/assistants\/[^/]+$/.test(bare) || ["/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate"].includes(bare);
   const usage = await prisma.usageLog.findMany({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 30 * 86400000) } }, orderBy: { createdAt: "desc" }, take: 300, select: { type: true, metadata: true } });
-  const pack = chatPage && user.industryPackId ? await prisma.industryPack.findUnique({ where: { id: user.industryPackId }, select: { slug: true } }) : null;
+  // Every page: the sidebar shows real-estate tools only to real-estate businesses.
+  const pack = user.industryPackId ? await prisma.industryPack.findUnique({ where: { id: user.industryPackId }, select: { slug: true } }) : null;
   return NextResponse.json({
     redirect: null,
     lang,
     // The dashboard layout keeps every app page out of search engines.
     metadata: standaloneMetadata(lang, { robots: { index: false, follow: false } }),
     user: {
-      name: user.name, plan: user.plan, planName: copy.planNames[user.plan] ?? user.plan, role: user.role, accountType: user.accountType,
+      name: user.name, plan: user.plan, planName: copy.planNames[user.plan] ?? user.plan, role: user.role, accountType: user.accountType, industrySlug: pack?.slug ?? null,
       credits: data.displayCredits, pendingPaymentCount: data.pendingPaymentCount, studentWorkspaceEnabled: data.studentWorkspaceEnabled, showFitness: data.showFitness, tradeEnabled: process.env.TRADE_MODULE_ENABLED === "1" && await canUseTrade({ userId: user.id, role: user.role }), tradeTier: tradeTier(user),
     },
     access: sidebarAccess(user),
