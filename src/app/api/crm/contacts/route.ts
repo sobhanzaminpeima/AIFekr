@@ -18,9 +18,11 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status");
+  // "hide test data": test/demo records stay stored, they are just left out.
+  const hideTest = searchParams.get("hideTest") === "1";
 
   const contacts = await prisma.crmContact.findMany({
-    where: { userId: ws.workspaceUserId, ...businessFilter(ws), ...(status ? { status } : {}), ...agentFilter(ws) },
+    where: { userId: ws.workspaceUserId, ...businessFilter(ws), ...(status ? { status } : {}), ...(hideTest ? { isTest: false } : {}), ...agentFilter(ws) },
     orderBy: { updatedAt: "desc" },
     take: 500,
     include: { _count: { select: { properties: true, propertyInterests: true } } },

@@ -45,6 +45,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     if (key === "assignedToId" && ws.isAgentRestricted) continue;
     if (key in body) data[key] = body[key];
   }
+  if (typeof body.isTest === "boolean") data.isTest = body.isTest;
   if ("customFields" in body) data.customFields = body.customFields ? JSON.stringify(body.customFields) : null;
   if ("sourceDetails" in body) data.sourceDetails = body.sourceDetails ? JSON.stringify(body.sourceDetails) : null;
 

@@ -1466,6 +1466,8 @@ model CrmContact {
   company       String?
   status        String    @default("lead")
   source        String    @default("organic")
+  /// Test or demo record: kept, but hidden when the user picks "hide test data".
+  isTest        Boolean   @default(false)
   /// Source-specific detail as a JSON string (e.g. the Instagram conversation
   /// link, or the referring Contact's id) — shape varies by source, so this
   /// stays a free-form JSON blob rather than a rigid column set. Set once at
