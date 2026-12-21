@@ -22,6 +22,11 @@ const publicCopy = {
   de: { login: "Anmelden", create: "Konto erstellen", coaches: "KI-Coaches passend zu deinen Zielen", explore: "Coaches entdecken", proof: "Programme · Trainingsprotokoll · Fortschrittsberichte" },
 } as const;
 
+// What sets the two AI coaches apart (from their trainer profiles), so the cards are not identical.
+const COACH_FOCUS: Record<string, Record<string, string>> = {
+  FIKA: { en: "General fitness, mobility and healthy habits", fa: "تناسب اندام عمومی، تحرک مفاصل و عادت‌های سالم", tr: "Genel fitness, hareketlilik ve sağlıklı alışkanlıklar", ar: "اللياقة العامة والمرونة والعادات الصحية", de: "Allgemeine Fitness, Mobilität und gesunde Gewohnheiten" },
+  FIKO: { en: "Strength training and learning each exercise", fa: "تمرین قدرتی و یادگیری درست هر حرکت", tr: "Kuvvet antrenmanı ve her hareketi doğru öğrenme", ar: "تمارين القوة وتعلّم كل تمرين", de: "Krafttraining und jede Übung richtig lernen" },
+};
 export default async function Page() {
   const lang = await getServerLang();
   const c = fitCopy[lang];
@@ -53,7 +58,7 @@ export default async function Page() {
       <div className="fit-portraits" aria-label={c.trainers}><div className="fit-portrait fit-fika" role="img" aria-label="FIKA AI fitness coach"/><div className="fit-portrait fit-fiko" role="img" aria-label="FIKO AI fitness coach"/></div>
     </section>
 
-    <section id="coaches" className="fit-section"><h2>{c.trainers}</h2><div className="fit-card-grid mt-6">{["FIKA", "FIKO"].map(name => <article className="fit-card" key={name}><span className="fit-chip">{c.ai}</span><h3>{name} FIT</h3><p>{c.programs} · {c.nutrition} · {c.gym}</p><Link href={coachHref}>{c.ai} →</Link></article>)}</div></section>
+    <section id="coaches" className="fit-section"><h2>{c.trainers}</h2><div className="fit-card-grid mt-6">{["FIKA", "FIKO"].map(name => <article className="fit-card" key={name}><span className="fit-chip">{c.ai}</span><h3>{name} FIT</h3><p>{COACH_FOCUS[name][lang] ?? COACH_FOCUS[name].en}</p><p>{c.programs} · {c.nutrition} · {c.gym}</p><Link href={coachHref}>{c.ai} →</Link></article>)}</div></section>
     <section className="fit-card-grid fit-section">{[c.programs, c.gym, c.history, c.nutrition].map(x => <article className="fit-card" key={x}><h3>{x}</h3></article>)}</section>
     <section className="fit-card-grid fit-section">
       <article className="fit-card"><h2>{({ en:"Find your human coach",fa:"مربی انسانی مناسب خودت را پیدا کن",tr:"İnsan eğitmenini bul",ar:"اعثر على مدربك البشري",de:"Finde deinen Trainer" })[lang]}</h2><Link href="/fitness/marketplace?tab=trainers">{({ en:"Explore trainers & availability",fa:"مشاهده مربیان و زمان‌های رزرو",tr:"Eğitmenleri ve uygun saatleri keşfet",ar:"استكشف المدربين والمواعيد",de:"Trainer und Termine ansehen" })[lang]} →</Link></article>
