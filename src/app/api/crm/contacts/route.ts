@@ -67,6 +67,8 @@ export async function POST(req: NextRequest) {
       // An AGENT's own new contacts default to themselves — they still can't reassign to someone else.
       assignedToId: ws.isAgentRestricted ? ws.actingUserId : assignedToId || undefined,
       customFields: customFields ? JSON.stringify(customFields) : undefined,
+      // Sample records from "first result" are created already marked as test data.
+      isTest: body.isTest === true,
     },
   });
 
