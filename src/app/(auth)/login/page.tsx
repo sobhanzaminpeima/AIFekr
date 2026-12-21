@@ -78,7 +78,7 @@ export default function LoginPage() {
       if (!res.ok) throw new Error(data.error);
       toast.success(t.auth.login.loginSuccess);
       const role = data.user?.role;
-      window.location.href = getSafeRedirect() || ((role === "ADMIN" || role === "SUPER_ADMIN") ? "/admin/dashboard" : "/chat");
+      window.location.href = getSafeRedirect() || ((role === "ADMIN" || role === "SUPER_ADMIN") ? "/admin/dashboard" : "/home");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : t.auth.login.errOtpWrong);
     } finally {
@@ -101,7 +101,7 @@ export default function LoginPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       toast.success(t.auth.login.loginSuccess);
-      window.location.href = getSafeRedirect() || "/chat";
+      window.location.href = getSafeRedirect() || "/home";
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : t.auth.login.errEmailPassWrong);
     } finally {

@@ -81,7 +81,7 @@ export async function GET(req:NextRequest) {
     const payload={userId:user.id,role:user.role,plan:user.plan};
     const admin=["ADMIN","SUPER_ADMIN"].includes(user.role);
     const selected=context.selectedPlan?`?plan=${encodeURIComponent(context.selectedPlan)}&period=${context.period}`:"";
-    const dest=admin?"/admin/dashboard":created?(user.chatOnly?(context.redirect||"/explore"):contextual||`/welcome${selected}`):context.redirect|| (context.selectedPlan?`/plans${selected}`:"/chat");
+    const dest=admin?"/admin/dashboard":created?(user.chatOnly?(context.redirect||"/explore"):contextual||`/welcome${selected}`):context.redirect|| (context.selectedPlan?`/plans${selected}`:"/home");
     const res=clearOAuth(NextResponse.redirect(`${publicAppUrl()}${dest}`));
     const secure=process.env.NODE_ENV==="production";
     res.cookies.set("token",signToken(payload),{httpOnly:true,secure,sameSite:"lax",maxAge:7*86400,path:"/"});
