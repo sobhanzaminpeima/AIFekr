@@ -64,13 +64,16 @@ export async function GET(req: NextRequest) {
   const usage = await prisma.usageLog.findMany({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 30 * 86400000) } }, orderBy: { createdAt: "desc" }, take: 300, select: { type: true, metadata: true } });
   // Every page: the sidebar shows real-estate tools only to real-estate businesses.
   const pack = user.industryPackId ? await prisma.industryPack.findUnique({ where: { id: user.industryPackId }, select: { slug: true } }) : null;
+  // The goals picked in onboarding order the sidebar (presentation only, never access).
+  const growth = await prisma.growthProfile.findUnique({ where: { userId: user.id }, select: { goals: true, objective: true } });
+  const goals = (growth?.goals || growth?.objective || "").split(",").map((g) => g.trim()).filter(Boolean);
   return NextResponse.json({
     redirect: null,
     lang,
     // The dashboard layout keeps every app page out of search engines.
     metadata: standaloneMetadata(lang, { robots: { index: false, follow: false } }),
     user: {
-      name: user.name, plan: user.plan, planName: copy.planNames[user.plan] ?? user.plan, role: user.role, accountType: user.accountType, industrySlug: pack?.slug ?? null,
+      name: user.name, plan: user.plan, planName: copy.planNames[user.plan] ?? user.plan, role: user.role, accountType: user.accountType, industrySlug: pack?.slug ?? null, goals,
       credits: data.displayCredits, pendingPaymentCount: data.pendingPaymentCount, studentWorkspaceEnabled: data.studentWorkspaceEnabled, showFitness: data.showFitness, tradeEnabled: process.env.TRADE_MODULE_ENABLED === "1" && await canUseTrade({ userId: user.id, role: user.role }), tradeTier: tradeTier(user),
     },
     access: sidebarAccess(user),
