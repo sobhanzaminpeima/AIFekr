@@ -36,6 +36,7 @@ describe("attribution", () => {
   });
   it("allows only same-site product paths as a return destination", () => {
     expect(safeInternalPath("/voice-studio?project=abc")).toBe("/voice-studio?project=abc");
+    for (const ok of ["/voice", "/create"]) expect(safeInternalPath(ok)).toBe(ok);
     for (const bad of ["//evil.com", "https://evil.com", "/\\evil.com", "/voice-studio\u0000", "javascript:alert(1)", "/random-page", "/%2F%2Fevil.com"]) expect(safeInternalPath(bad)).toBeNull();
   });
 });
