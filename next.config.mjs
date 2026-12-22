@@ -1,5 +1,14 @@
 import { MOVED_ROUTES, SHORT_ROUTES } from "./src/lib/navigation/shortRoutes.mjs";
 
+// NEXT_PUBLIC_* values are baked in at build time. A release built on a
+// developer's machine once shipped http://localhost:3070, so a release build
+// now stops here unless it names the real public address.
+if (/^\.next-rel-/.test(process.env.NEXT_DIST_DIR || "") && process.argv.includes("build")) {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "";
+  if (!/^https:\/\/(?!localhost|127\.|\[::1\]|0\.0\.0\.0)[^/]+\.[a-z]{2,}\/?$/i.test(appUrl))
+    throw new Error(`Release build stopped: NEXT_PUBLIC_APP_URL is "${appUrl}". Run the build with NEXT_PUBLIC_APP_URL=https://aifekr.com`);
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Lets a deploy build into a scratch directory and swap it in afterwards,
