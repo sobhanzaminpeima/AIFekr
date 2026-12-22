@@ -340,7 +340,7 @@ function CreditUsageHistory({ lang }: { lang: "fa" | "en" | "de" | "tr" }) {
   useEffect(() => {
     fetch("/api/user/usage/history", { credentials: "include" })
       .then((r) => r.json())
-      .then((d) => setEntries(d.entries || []))
+      .then((d) => setEntries((d.entries || []).filter((e: UsageEntry) => e.credits !== 0)))
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, []);
@@ -370,7 +370,7 @@ function CreditUsageHistory({ lang }: { lang: "fa" | "en" | "de" | "tr" }) {
                 </p>
               </div>
               <span className="text-sm font-medium whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>
-                −{formatNumber(e.credits, lang)}
+                <bdi dir="ltr">{e.credits > 0 ? "−" : "+"}{formatNumber(Math.abs(e.credits), lang)}</bdi>
               </span>
             </div>
           ))}
