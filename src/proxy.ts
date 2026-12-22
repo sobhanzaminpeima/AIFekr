@@ -172,7 +172,7 @@ async function routeToV2(req: NextRequest): Promise<NextResponse | null> {
   }
   if (!v2Handles(localized.path)) return null;
   // Left to the classic routes: /fa/... redirects to the unprefixed URL, and
-  // the landing page sends signed-in visitors to /chat.
+  // the landing page sends signed-in visitors to /home.
   if (pathname !== localized.path && localized.lang === "fa") return null;
   if (localized.path === "/" && req.cookies.get("token")) return null;
   const theme = resolveTheme(await siteUiTheme(), req.cookies.get(UI_PREVIEW_COOKIE)?.value);

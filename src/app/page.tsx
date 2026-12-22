@@ -27,7 +27,7 @@ export default async function HomePage() {
   const session = verifyToken((await cookies()).get("token")?.value || "");
   if (session) {
     const user = await prisma.user.findUnique({where:{id:session.userId},select:{isBlocked:true}});
-    if (user && !user.isBlocked) redirect("/chat");
+    if (user && !user.isBlocked) redirect("/home");
   }
   const lang = await getServerLang();
 
