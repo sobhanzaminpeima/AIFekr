@@ -9,7 +9,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const admin = await requireAdmin(req);
   if (!admin) {
     const user = await (await import("@/lib/auth/middleware")).requireAuth(req);
-    return user ? forbiddenResponse() : unauthorizedResponse(req);
+    return user ? forbiddenResponse(req) : unauthorizedResponse(req);
   }
 
   const user = await prisma.user.findUnique({
@@ -32,7 +32,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const admin = await requireAdmin(req);
   if (!admin) {
     const user = await (await import("@/lib/auth/middleware")).requireAuth(req);
-    return user ? forbiddenResponse() : unauthorizedResponse(req);
+    return user ? forbiddenResponse(req) : unauthorizedResponse(req);
   }
 
   const body = await req.json();
@@ -71,7 +71,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   const admin = await requireAdmin(req);
   if (!admin) {
     const user = await (await import("@/lib/auth/middleware")).requireAuth(req);
-    return user ? forbiddenResponse() : unauthorizedResponse(req);
+    return user ? forbiddenResponse(req) : unauthorizedResponse(req);
   }
 
   try {
