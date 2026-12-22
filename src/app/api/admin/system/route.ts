@@ -3,12 +3,15 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, requireAuth, unauthorizedResponse, forbiddenResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
+import { allProviderHealth, isFailing } from "@/lib/monitoring/providerHealth";
+import { checkSpeechConnection } from "@/lib/voice-studio/connection";
 
 /**
  * Real system status for /admin/system, which used to render invented numbers
  * (see that page's comment). Only reports what this process can actually
- * observe. Integration status is presence of configuration only — never the
- * values, and never a claim that the external service is healthy.
+ * observe. Integration status is presence of configuration only, never the
+ * values. ElevenLabs is also asked directly (a free read), and `providers`
+ * lists how the last real call to every provider went.
  */
 
 // Names are the ones the code actually reads (several used to be wrong: SMS
@@ -22,7 +25,7 @@ const INTEGRATIONS: Integration[] = [
   { key: "llm", name: "AI chat (at least one provider)", required: true, env: [["ANTHROPIC_API_KEY"], ["OPENAI_API_KEY"], ["GEMINI_API_KEY"], ["GOOGLE_API_KEY"], ["DEEPSEEK_API_KEY"], ["OPENROUTER_API_KEY"], ["GROQ_API_KEY"], ["GITHUB_TOKEN_GPT"]], test: "Admin → LLM → Test sends one short prompt to each configured provider." },
   { key: "image", name: "Image generation", required: false, env: [["OPENAI_API_KEY"], ["DASHSCOPE_API_KEY"], ["FAL_KEY"]], test: "Generate one image at /image/generate; without a key production now returns an error instead of a stock photo." },
   { key: "video", name: "Video & music generation", required: false, env: [["DASHSCOPE_API_KEY"], ["REPLICATE_API_TOKEN"]], test: "Start a 5s video; unfinished jobs are refunded by /api/cron/media-job-refunds." },
-  { key: "voice_tts", name: "Voices & music (ElevenLabs)", required: false, env: [["ELEVENLABS_API_KEY"]], test: "Generate 30s of music at /music/generate." },
+  { key: "voice_tts", name: "Voices & music (ElevenLabs)", required: false, env: [["ELEVENLABS_API_KEY"]], settings: ["voiceStudioSecret"], test: "Generate 30s of music at /music/generate." },
   { key: "storage", name: "File storage (R2)", required: true, env: [["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_NAME"]], test: "Upload a file in CRM documents and open it again." },
   { key: "email", name: "Email (Resend)", required: true, env: [["RESEND_API_KEY"]], test: "Request a password/owner-portal email to your own address." },
   { key: "sms", name: "SMS login codes (SMS.ir)", required: true, env: [["SMSIR_API_KEY", "SMSIR_LINE_NUMBER"]], test: "Sign in by phone with your own number." },
@@ -53,7 +56,7 @@ export async function GET(req: NextRequest) {
     database = { ok: false, latencyMs: null, error: err instanceof Error ? err.message : String(err) };
   }
 
-  const settingKeys = ["zarinpal_merchant", "zarinpal_sandbox", "vapi_private_key", "telnyx_api_key"];
+  const settingKeys = ["zarinpal_merchant", "zarinpal_sandbox", "vapi_private_key", "telnyx_api_key", "voiceStudioSecret"];
   const settingValues = new Map(database.ok ? (await prisma.siteSetting.findMany({ where: { key: { in: settingKeys } }, select: { key: true, value: true } })).map((row) => [row.key, row.value]) : []);
 
   const mem = process.memoryUsage();
@@ -66,7 +69,11 @@ export async function GET(req: NextRequest) {
       })
     : [];
 
+  const [providers, speech] = database.ok ? await Promise.all([allProviderHealth(), checkSpeechConnection()]) : [[], null];
+
   return NextResponse.json({
+    speech,
+    providers: providers.map((p) => ({ ...p, failing: isFailing(p) })).sort((a, b) => b.failures - a.failures),
     process: {
       uptimeSeconds: Math.floor(process.uptime()),
       memoryRssMb: Math.round(mem.rss / 1024 / 1024),

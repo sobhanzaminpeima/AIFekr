@@ -1,3 +1,4 @@
+import { isProviderFault, recordProviderFailure, recordProviderSuccess, statusOf } from "@/lib/monitoring/providerHealth";
 import { fallbackReason } from "./fallbackReason";
 import { getDisabledProviders, refreshDisabledProviders } from "./providerConfig";
 import { PROVIDERS, getAvailableProviders, streamProvider, type ChatMessage, type Provider, type TokenUsage } from "./providers";
@@ -114,7 +115,15 @@ const coolingUntil = new Map<string, number>();
 /** A rejected key (401/403) will not fix itself: pause for a day and tell the admin, instead of retrying every 10 minutes. */
 const AUTH_COOLDOWN_MS = 24 * 60 * 60_000;
 export const isAuthProviderError = (error: Error) => /error (401|403)\b/.test(error.message.toLowerCase());
+/** Failures and successes feed /admin/system and the "three in a row" alert; never awaited, never in the way of an answer. */
+function noteFailure(provider: Provider, error: Error) {
+  const status = statusOf(error);
+  if (!isProviderFault(status) && !isPersistentProviderError(error)) return;
+  void recordProviderFailure(`llm:${provider.id}`, provider.name, { code: status ? `HTTP_${status}` : "UNREACHABLE", httpStatus: status, detail: error.message });
+}
+const noteSuccess = (provider: Provider) => void recordProviderSuccess(`llm:${provider.id}`, provider.name);
 function coolDown(provider: Provider, error: Error) {
+  noteFailure(provider, error);
   if (!isPersistentProviderError(error)) return;
   const auth = isAuthProviderError(error);
   const ms = auth ? AUTH_COOLDOWN_MS : COOLDOWN_MS;
@@ -254,6 +263,7 @@ export async function routedStreamChat(
   try {
     const usage = await streamWithStallGuard(primary, messages, systemPrompt, onChunk, maxTokensOverride);
     if (usage) onUsage?.(usage);
+    noteSuccess(primary);
     return primary;
   } catch (err) {
     const error = err instanceof Error ? err : new Error(String(err));
@@ -300,6 +310,7 @@ export async function routedStreamChat(
       onProviderSelected(fallback);
       const usage = await streamWithStallGuard(fallback, messages, systemPrompt, onChunk, maxTokensOverride);
       if (usage) onUsage?.(usage);
+      noteSuccess(fallback);
       return fallback;
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));

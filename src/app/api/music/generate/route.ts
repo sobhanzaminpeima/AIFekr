@@ -12,6 +12,7 @@ import { getAvailableCredits, chargeAndLog, refundCredits } from "@/lib/utils/te
 import { getLimitsForPlan } from "@/lib/utils/planLimits";
 import { isFeatureEnabled, FEATURE_DISABLED_MESSAGE } from "@/lib/utils/featureToggles";
 import { getCreditCosts } from "@/lib/utils/creditCosts";
+import { trackProvider } from "@/lib/monitoring/providerHealth";
 import { withGenerationTracking } from "@/lib/growth/generation";
 
 const MUSIC_DURATIONS = [30, 60, 120];
@@ -58,7 +59,7 @@ async function handleMusicRequest(req: NextRequest) {
     const fullPrompt = genre ? `${genre} music, ${prompt}` : prompt;
     let elevenLabsResult: Awaited<ReturnType<typeof generateMusicElevenLabs>> = null;
     try {
-      elevenLabsResult = await generateMusicElevenLabs({ prompt: fullPrompt, durationMs: duration * 1000 });
+      elevenLabsResult = await trackProvider("elevenlabs-music", "موسیقی (ElevenLabs)", () => generateMusicElevenLabs({ prompt: fullPrompt, durationMs: duration * 1000 }));
     } catch (err) {
       console.warn("ElevenLabs music generation failed, falling back to Replicate:", err);
     }
@@ -96,7 +97,7 @@ async function handleMusicRequest(req: NextRequest) {
     // Credits were charged above; if the job can't even be started, give them back.
     let started: Awaited<ReturnType<typeof generateMusic>>;
     try {
-      started = await generateMusic({ prompt, genre, duration });
+      started = await trackProvider("replicate-music", "موسیقی (Replicate)", () => generateMusic({ prompt, genre, duration }));
     } catch (err) {
       await refundCredits(user.id, creditCost, undefined, { module: "music" });
       console.error("music generate start error:", err);

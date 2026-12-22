@@ -7,7 +7,15 @@ import { inspectAudio } from "./audio";
 import { VoiceError, type VoicePolicy } from "./domain";
 import { notify } from "@/lib/notifications/create";
 import { recordGenerationFailed, recordGenerationSucceeded } from "@/lib/growth/generation";
+import { isProviderFault, recordProviderFailure, recordProviderSuccess } from "@/lib/monitoring/providerHealth";
 import { isLocalKey, LOCAL_PREFIX, readLocalAudio, removeLocalAudio, saveLocalAudio } from "./localAudio";
+/** Counts a failed job against ElevenLabs only when the service, not the text or our own storage, was the cause. */
+async function noteProviderFailure(error: unknown) {
+    if (!(error instanceof VoiceError) || !/^(ELEVENLABS_|PROVIDER_|QUOTA_UNAVAILABLE)/.test(error.code)) return;
+    const httpStatus = error instanceof SpeechFailure ? error.httpStatus : null;
+    if (!isProviderFault(httpStatus)) return;
+    await recordProviderFailure("elevenlabs", "ساخت صدا (ElevenLabs)", { code: error.code, httpStatus, detail: error instanceof SpeechFailure ? error.detail : null });
+}
 /** Transient database/network failures worth retrying: SQLite busy/timeouts, expired transactions, dropped sockets. */
 export function isTransient(error: unknown): boolean {
     const e = error as { code?: string; name?: string; message?: string } | null;
@@ -65,6 +73,7 @@ export async function processVoiceTick() {
         await prisma.voiceStudioGeneration.update({ where: { id: row.id }, data: { providerStartedAt: new Date() } });
         dispatched = true;
         const bytes = await synthesize({ text: row.text, voiceId: row.voiceId, modelId: row.modelId, language: row.language, settings: voiceSettingsSchema.parse(JSON.parse(row.voiceSettings)) }, async (requestId, billedCharacters) => { const snapshot = JSON.parse(row.pricingSnapshot) as VoicePolicy; const unit = snapshot.modelUsdPer1k[row.modelId]; await prisma.voiceStudioGeneration.update({ where: { id: row.id }, data: { providerRequestId: requestId, billedCharacters, providerCostUsd: unit !== undefined ? (billedCharacters ?? row.providerCharacters) * unit / 1000 : null } }); });
+        await recordProviderSuccess("elevenlabs", "ساخت صدا (ElevenLabs)");
         const audio = await inspectAudio(bytes), snapshot = JSON.parse(row.pricingSnapshot) as VoicePolicy;
         if (audio.durationMs > snapshot.maxDurationSeconds * 1000) {
             await finishGeneration(row.id, "FAILED", { durationMs: audio.durationMs, errorCode: "OUTPUT_OVER_LIMIT_FULL_REFUND" });
@@ -94,6 +103,7 @@ export async function processVoiceTick() {
     catch (error) {
         const e = error as { name?: string; code?: string; message?: string };
         console.error("voice_worker_generation_failed", row.id, e?.name, e?.code, String(e?.message ?? error).slice(0, 300));
+        await noteProviderFailure(error);
         if (!dispatched || error instanceof SpeechFailure && error.confirmedNoOutput) {
             await finishGeneration(row.id, "FAILED", { errorCode: error instanceof VoiceError ? error.code : "PRECHECK_FAILED_REFUNDED" });
             await recordGenerationFailed(row.userId, "voice", "provider", row.id);

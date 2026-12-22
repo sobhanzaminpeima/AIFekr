@@ -16,6 +16,7 @@ import { generateCustomImage } from "@/lib/ai/customImageProvider";
 import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
 import { isFeatureEnabled, FEATURE_DISABLED_MESSAGE } from "@/lib/utils/featureToggles";
 import { maxReferenceImages } from "@/lib/constants/imageUploadLimits";
+import { trackProvider } from "@/lib/monitoring/providerHealth";
 import { withGenerationTracking } from "@/lib/growth/generation";
 import {ImageSafetyError} from '@/lib/ai/imageErrors';
 
@@ -127,9 +128,10 @@ async function generateImage(req: NextRequest) {
     // built-in provider table entirely and go through the generic
     // OpenAI-compatible /images/generations contract in customImageProvider.ts —
     // reference-image (image-to-image) isn't part of that contract.
-    const run = (p: typeof provider) => refUrls.length > 0
+    const isSafety = (e: unknown) => e instanceof ImageSafetyError;
+    const run = (p: typeof provider) => trackProvider(p === openaiImage ? "openai-image" : "qwen-image", p === openaiImage ? "تصویر (OpenAI)" : "تصویر (Qwen)", async () => refUrls.length > 0
       ? p.generateImageFromReference({ prompt, style, ratio, count, imageUrls: refUrls })
-      : quality === "hd" ? p.generateImagesHQ({ prompt, style, ratio, count }) : p.generateImages({ prompt, style, ratio, count });
+      : quality === "hd" ? p.generateImagesHQ({ prompt, style, ratio, count }) : p.generateImages({ prompt, style, ratio, count }), isSafety);
     let usedProvider = provider === openaiImage ? "openai-image" : "qwen-image";
     const rawUrls = isCustomProviderModel(requestedProvider)
       ? await generateCustomImage(requestedProvider.slice("custom:".length), prompt, {
@@ -142,9 +144,9 @@ async function generateImage(req: NextRequest) {
           if (e instanceof ImageSafetyError || provider !== openaiImage || !falImage.isFalImageAvailable || (e instanceof Error && /HTTP_4(00|01|02|29)$/.test(e.message))) throw e;
           console.warn("image: OpenAI failed, falling back to Fal:", e instanceof Error ? e.message : e);
           usedProvider = "fal-image";
-          return refUrls.length > 0
+          return trackProvider("fal-image", "تصویر (Fal)", async () => refUrls.length > 0
             ? falImage.generateImageFromReference({ prompt, style, ratio, count, imageUrls: refUrls })
-            : falImage.generateImages({ prompt, style, ratio, count });
+            : falImage.generateImages({ prompt, style, ratio, count }), isSafety);
         });
 
     // Upload to R2 storage (base64 data URI decoded directly, remote URL fetched then uploaded)

@@ -12,6 +12,7 @@ import { getCreditCosts } from "@/lib/utils/creditCosts";
 import { getAvailableCredits, chargeAndLog } from "@/lib/utils/teamCredits";
 import { getLimitsForPlan } from "@/lib/utils/planLimits";
 import { isFeatureEnabled, FEATURE_DISABLED_MESSAGE } from "@/lib/utils/featureToggles";
+import { trackProvider } from "@/lib/monitoring/providerHealth";
 import { withGenerationTracking } from "@/lib/growth/generation";
 
 const VIDEO_DURATIONS = [5, 10, 30];
@@ -68,10 +69,10 @@ async function generateVideo(req: NextRequest) {
     const { predictionId, status } = isCustomProviderModel(provider)
       ? await startCustomVideoJob(provider.slice("custom:".length), prompt, { duration, ratio, style })
       : sourceImageUrl
-      ? await generateVideoFromReference({ prompt, duration, ratio, style, imageUrl: sourceImageUrl })
+      ? await trackProvider("qwen-video", "ویدیو (Qwen)", () => generateVideoFromReference({ prompt, duration, ratio, style, imageUrl: sourceImageUrl }))
       : provider === "replicate"
-      ? await generateVideoReplicate({ prompt, duration, ratio, style })
-      : await generateVideoQwen({ prompt, duration, ratio, style });
+      ? await trackProvider("replicate-video", "ویدیو (Replicate)", () => generateVideoReplicate({ prompt, duration, ratio, style }))
+      : await trackProvider("qwen-video", "ویدیو (Qwen)", () => generateVideoQwen({ prompt, duration, ratio, style }));
 
     // Charge immediately (the provider job is already running) together with
     // the usage row, so the two can't drift apart. A declined charge means a

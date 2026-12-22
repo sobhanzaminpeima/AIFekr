@@ -5,7 +5,14 @@ import { voiceCredentials } from "./config";
 import { VoiceError } from "./domain";
 import {voiceTransport} from "./transport";
 export class SpeechFailure extends VoiceError {
-    constructor(code: string, public confirmedNoOutput: boolean, status = 502) { super(code, status); }
+    constructor(code: string, public confirmedNoOutput: boolean, status = 502, public httpStatus: number | null = null, public detail: string | null = null) { super(code, status); }
+}
+/** The provider's own reason ({detail:{status|code,message}}) as a safe code plus its message for admins. */
+export function providerReason(httpStatus: number, body: unknown): { code: string; detail: string | null } {
+    const d = (body as { detail?: unknown } | null)?.detail as { status?: unknown; code?: unknown; message?: unknown } | string | undefined;
+    if (typeof d === "string") return { code: `ELEVENLABS_HTTP_${httpStatus}`, detail: d };
+    const status = [d?.status, d?.code].find((x): x is string => typeof x === "string" && /^[a-z][a-z0-9_]{2,60}$/i.test(x));
+    return { code: status ? `ELEVENLABS_${status.toUpperCase()}` : `ELEVENLABS_HTTP_${httpStatus}`, detail: typeof d?.message === "string" ? d.message : null };
 }
 export type SpeechModel = {
     id: string;
@@ -41,13 +48,14 @@ async function readOnly(path: string,secret?:string) { const { base, key } = awa
                 await new Promise(r => setTimeout(r, 300 + Math.random() * 300));
                 continue;
             }
-            throw new VoiceError(`ELEVENLABS_HTTP_${r.status}`, 503);
+            const reason = providerReason(r.status, error);
+            throw new SpeechFailure(reason.code, true, 503, r.status, reason.detail);
         }
         return await r.json();
     }
     catch (e) {
-        if (e instanceof VoiceError || attempt === 1)
-            throw new VoiceError(e instanceof VoiceError ? e.code : "ELEVENLABS_UNREACHABLE", 503);
+        if (e instanceof VoiceError) throw e;
+        if (attempt === 1) throw new VoiceError("ELEVENLABS_UNREACHABLE", 503);
     }
 } throw new VoiceError("ELEVENLABS_UNREACHABLE", 503); }
 export async function refreshSpeechCatalog(options:{secret?:string;persist?:boolean}={}) {
@@ -76,8 +84,9 @@ export async function keepCatalogFresh(maxAgeMs = CATALOG_TTL - 4 * 3600000) { t
     const row = await prisma.siteSetting.findUnique({ where: { key: "voiceStudioCatalog" } });
     if (row && Date.now() - Date.parse((JSON.parse(row.value) as SpeechCatalog).fetchedAt) > maxAgeMs) await renewCatalog();
 } catch { /* reported to users as CATALOG_EXPIRED only once it actually expires */ } }
-export async function assertSpeechQuota(characters: number) { const quota = await readOnly("/user/subscription"); if (typeof quota.character_limit !== "number" || typeof quota.character_count !== "number")
-    throw new VoiceError("QUOTA_UNAVAILABLE", 503); if (quota.character_limit - quota.character_count < characters)
+export async function readSpeechQuota() { const quota = await readOnly("/user/subscription"); if (typeof quota.character_limit !== "number" || typeof quota.character_count !== "number")
+    throw new VoiceError("QUOTA_UNAVAILABLE", 503); return { used: quota.character_count as number, limit: quota.character_limit as number }; }
+export async function assertSpeechQuota(characters: number) { const quota = await readSpeechQuota(); if (quota.limit - quota.used < characters)
     throw new VoiceError("PROVIDER_QUOTA_EXCEEDED", 429); }
 export const voiceSettingsSchema = z.object({ stability: z.number().min(0).max(1).optional(), similarity_boost: z.number().min(0).max(1).optional(), style: z.number().min(0).max(1).optional(), use_speaker_boost: z.boolean().optional(), emotion: z.enum(VOICE_EMOTIONS).optional() }).strict();
 export async function synthesize(input: {
@@ -96,8 +105,9 @@ export async function synthesize(input: {
         throw new SpeechFailure("PROVIDER_OUTCOME_UNKNOWN", false);
     }
     if (!response.ok) {
-        await response.body?.cancel();
-        throw new SpeechFailure(`ELEVENLABS_HTTP_${response.status}`, [400, 401, 403, 404, 422, 429].includes(response.status));
+        // The body says why (quota, permission, bad key…); without it every 401 looked the same.
+        const reason = providerReason(response.status, await response.json().catch(() => null));
+        throw new SpeechFailure(reason.code, [400, 401, 403, 404, 422, 429].includes(response.status), 502, response.status, reason.detail);
     }
     const billed = Number(response.headers.get("character-cost"));
     await onHeaders(response.headers.get("request-id"), Number.isFinite(billed) && billed > 0 ? billed : null);

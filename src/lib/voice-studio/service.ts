@@ -10,6 +10,7 @@ import { voicePolicy } from "./config";
 import { speechCatalog, voiceSettingsSchema } from "./provider";
 import { VoiceError, creditsFor, graphemes, splitProject, estimatedSeconds, projectText, trialRemaining, effectivePolicy, type VoicePolicy } from "./domain";
 import { trackEvent } from "@/lib/growth/events";
+import { providerPaused } from "@/lib/monitoring/providerHealth";
 export async function voiceScope(userId: string) { const context = await resolveOrganizationContext(userId); return { userId, businessId: context?.businessId ?? null }; }
 export type VoicePreset = {
     id: string;
@@ -67,7 +68,7 @@ export async function bootstrap(userId: string, device?: string | null) { const 
 }
 catch (e) {
     catalogError = e instanceof VoiceError ? e.code : "CATALOG_UNAVAILABLE";
-} return { access, policy: { enabled: policy.enabled, paidAccess: policy.paidAccess, version: policy.version, maxCharacters: policy.maxCharacters, maxDurationSeconds: effectivePolicy(policy, trialLeft > 0).maxDurationSeconds, trialFree: policy.trialFree, creditsPerInterval: policy.creditsPerInterval, modelCreditsPerInterval: policy.modelCreditsPerInterval, billingInterval: policy.billingInterval, allowedModels: policy.allowedModels, allowedVoices: policy.allowedVoices }, catalog, catalogError, presets: await presetsFor(userId), credits: await getAvailableCredits(userId), projects: await prisma.voiceStudioProject.findMany({ where: { ...await voiceScope(userId), deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 100 }) }; }
+} return { outage: await providerPaused("elevenlabs"), access, policy: { enabled: policy.enabled, paidAccess: policy.paidAccess, version: policy.version, maxCharacters: policy.maxCharacters, maxDurationSeconds: effectivePolicy(policy, trialLeft > 0).maxDurationSeconds, trialFree: policy.trialFree, creditsPerInterval: policy.creditsPerInterval, modelCreditsPerInterval: policy.modelCreditsPerInterval, billingInterval: policy.billingInterval, allowedModels: policy.allowedModels, allowedVoices: policy.allowedVoices }, catalog, catalogError, presets: await presetsFor(userId), credits: await getAvailableCredits(userId), projects: await prisma.voiceStudioProject.findMany({ where: { ...await voiceScope(userId), deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 100 }) }; }
 export async function saveProject(userId: string, input: {
     id?: string;
     name: string;
@@ -121,6 +122,7 @@ export async function enqueueSpeech(userId: string, input: GenerationInput, devi
     if (!text)
         throw new VoiceError("INVALID_SEGMENT", 400);
     const inputHash = createHash("sha256").update(JSON.stringify({ text, voice: voice.id, model: model.id, language: project.language, settings, segment: input.segmentIndex, project: project.id })).digest("hex"), id = randomUUID(), reserved = !planOk && policy.trialFree ? 0 : creditsFor(policy.maxDurationSeconds, policy, model.id);
+    const outage = await providerPaused("elevenlabs");
     return prisma.$transaction(async (tx) => {
         // Acquire SQLite's write lock before checking the shared lifetime allowance.
         await tx.user.update({where:{id:userId},data:{credits:{increment:0}}});
@@ -130,6 +132,9 @@ export async function enqueueSpeech(userId: string, input: GenerationInput, devi
                 throw new VoiceError("IDEMPOTENCY_CONFLICT");
             return previous;
         }
+        // The provider is known to be down: say so before any credit is reserved.
+        if (outage)
+            throw new VoiceError("VOICE_TEMPORARILY_UNAVAILABLE", 503);
         const currentProject = await tx.voiceStudioProject.findFirst({ where: { id: project.id, userId, businessId: project.businessId, deletedAt: null, archivedAt: null } });
         if (!currentProject)
             throw new VoiceError("PROJECT_NOT_FOUND", 404);
