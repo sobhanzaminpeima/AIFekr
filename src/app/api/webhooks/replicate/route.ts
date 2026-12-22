@@ -3,7 +3,8 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/db/prisma";
-import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
+import { logError } from "@/lib/logging/errorLog";
+import { storeRemoteFile, getStorageKey } from "@/lib/storage/r2";
 
 /**
  * Replicate signs webhooks in the Svix format (same scheme Svix itself uses):
@@ -68,11 +69,8 @@ export async function POST(req: NextRequest) {
     if (video) {
       let finalUrl = outputUrl;
       try {
-        const res = await fetch(outputUrl);
-        const buf = Buffer.from(await res.arrayBuffer());
-        const key = getStorageKey(video.userId, "video", `${video.id}.mp4`);
-        finalUrl = await uploadToStorage(buf, key, "video/mp4");
-      } catch { /* use original */ }
+        finalUrl = await storeRemoteFile(outputUrl, getStorageKey(video.userId, "video", `${video.id}.mp4`), "video/mp4");
+      } catch (e) { await logError({ source: "video:save", error: e, userId: video.userId }); /* use original */ }
 
       await prisma.generatedVideo.update({ where: { id: video.id }, data: { url: finalUrl } });
       return NextResponse.json({ ok: true });
@@ -86,11 +84,8 @@ export async function POST(req: NextRequest) {
     if (music) {
       let finalUrl = outputUrl;
       try {
-        const res = await fetch(outputUrl);
-        const buf = Buffer.from(await res.arrayBuffer());
-        const key = getStorageKey(music.userId, "music", `${music.id}.mp3`);
-        finalUrl = await uploadToStorage(buf, key, "audio/mpeg");
-      } catch { /* use original */ }
+        finalUrl = await storeRemoteFile(outputUrl, getStorageKey(music.userId, "music", `${music.id}.mp3`), "audio/mpeg");
+      } catch (e) { await logError({ source: "music:save", error: e, userId: music.userId }); /* use original */ }
 
       await prisma.generatedMusic.update({ where: { id: music.id }, data: { url: finalUrl } });
       return NextResponse.json({ ok: true });

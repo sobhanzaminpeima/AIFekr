@@ -13,9 +13,10 @@ import * as openaiImage from "@/lib/ai/openaiImage";
 import * as falImage from "@/lib/ai/fal";
 import { isCustomProviderModel } from "@/lib/ai/customProviders";
 import { generateCustomImage } from "@/lib/ai/customImageProvider";
-import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
+import { uploadWithRetry, storeRemoteFile, getStorageKey } from "@/lib/storage/r2";
 import { isFeatureEnabled, FEATURE_DISABLED_MESSAGE } from "@/lib/utils/featureToggles";
 import { maxReferenceImages } from "@/lib/constants/imageUploadLimits";
+import { logError } from "@/lib/logging/errorLog";
 import { trackProvider } from "@/lib/monitoring/providerHealth";
 import { withGenerationTracking } from "@/lib/growth/generation";
 import {ImageSafetyError} from '@/lib/ai/imageErrors';
@@ -150,53 +151,60 @@ async function generateImage(req: NextRequest) {
         });
 
     // Upload to R2 storage (base64 data URI decoded directly, remote URL fetched then uploaded)
-    const finalUrls = await Promise.all(
+    // Only a stored image counts as delivered, and only delivered images are charged.
+    const stored = await Promise.all(
       rawUrls.map(async (url, i) => {
         try {
           // If it's already a placeholder, skip upload
           if (url.includes("placehold.co") || url.includes("picsum.photos")) return url;
           const key = getStorageKey(user.id, "image", `${i}.webp`);
-          const buf = url.startsWith("data:")
-            ? Buffer.from(url.split(",")[1] || "", "base64")
-            : Buffer.from(await (await fetch(url, { signal: AbortSignal.timeout(30000) })).arrayBuffer());
+          if (!url.startsWith("data:")) return await storeRemoteFile(url, key, "image/webp");
           const type = url.startsWith("data:image/png") ? "image/png" : url.startsWith("data:image/jpeg") ? "image/jpeg" : "image/webp";
-          // One retry: a transient storage error should not turn a paid image into a megabyte data string.
-          return await uploadToStorage(buf, key, type).catch(() => uploadToStorage(buf, key, type));
+          return await uploadWithRetry(Buffer.from(url.split(",")[1] || "", "base64"), key, type);
         } catch (e) {
-          console.error("image upload failed:", e instanceof Error ? e.message : e);
-          return url; // the user still receives the image; a data: URL is not stored below
+          await logError({ source: "image:save", error: e, userId: user.id });
+          return null;
         }
       })
     );
-
-    // Charge + usage row in one transaction. The images are already
-    // generated at this point, so a declined charge here means a concurrent
-    // request drained the balance after this one's pre-flight check —
-    // surface it rather than handing over free generations.
-    const charged = await chargeAndLog(user.id, creditCost, {
-      type: "image",
-      model: usageModelTag,
-      metadata: { style, ratio, quality, count },
-      provider: usedProvider,
-      mediaSeconds: count,
-    });
-    if (!charged) {
-      return NextResponse.json({ error: "اعتبار کافی ندارید" }, { status: 402 });
+    const finalUrls = stored.filter((u): u is string => !!u);
+    if (!finalUrls.length) {
+      return NextResponse.json({ code: "IMAGE_NOT_SAVED", error: "تصویر ساخته شد ولی ذخیره نشد؛ کردیتی کم نشد. چند دقیقهٔ دیگر دوباره امتحان کنید." }, { status: 503 });
     }
+    const unitCost = creditCost / count;
+    const finalCost = Math.min(creditCost, Math.round(unitCost * finalUrls.length));
 
-    const saved = await Promise.all(
-      finalUrls.map(url => url.startsWith("data:") ? Promise.resolve({ id: null, url, prompt, style }) :
+    // Rows first, charge second: a failure in between never leaves a paid image missing from the gallery.
+    const saved = await prisma.$transaction(
+      finalUrls.map((url) =>
         prisma.generatedImage.create({
           // GeneratedImage only has one sourceImageUrl column (predates
           // multi-reference support) -- first reference photo is stored for
           // the gallery preview; the full set matters only at generation
           // time, not afterward.
-          data: { userId: user.id, prompt, style, url, sourceImageUrl: refUrls[0] || null, credits: Math.round(creditCost / count), kind: kind === "character_sheet" ? "character_sheet" : "standard" },
+          data: { userId: user.id, prompt, style, url, sourceImageUrl: refUrls[0] || null, credits: Math.round(unitCost), kind: kind === "character_sheet" ? "character_sheet" : "standard" },
         })
       )
     );
+    const discard = () => prisma.generatedImage.deleteMany({ where: { id: { in: saved.map((s) => s.id) } } });
 
-    return NextResponse.json({ images: saved, credits_used: creditCost });
+    // Charge + usage row in one transaction. The images are already
+    // generated at this point, so a declined charge here means a concurrent
+    // request drained the balance after this one's pre-flight check —
+    // surface it rather than handing over free generations.
+    const charged = await chargeAndLog(user.id, finalCost, {
+      type: "image",
+      model: usageModelTag,
+      metadata: { style, ratio, quality, count: finalUrls.length },
+      provider: usedProvider,
+      mediaSeconds: finalUrls.length,
+    }).catch(async (e) => { await discard(); throw e; });
+    if (!charged) {
+      await discard();
+      return NextResponse.json({ error: "اعتبار کافی ندارید" }, { status: 402 });
+    }
+
+    return NextResponse.json({ images: saved, credits_used: finalCost });
   } catch (err) {
     if(err instanceof ImageSafetyError)return NextResponse.json({code:'IMAGE_SAFETY_REJECTED',error:'درخواست تصویر توسط بررسی ایمنی سرویس پذیرفته نشد؛ متن یا تصویر مرجع را بررسی کنید. کردیتی کسر نشده است.'},{status:400});
     if (err instanceof Error && err.message === "INSUFFICIENT_CREDITS") {

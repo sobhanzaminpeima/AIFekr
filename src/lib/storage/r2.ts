@@ -33,7 +33,8 @@ export class StorageNotConfiguredError extends Error {
 export async function uploadToStorage(
   buffer: Buffer,
   key: string,
-  contentType: string
+  contentType: string,
+  timeoutMs?: number
 ): Promise<string> {
   const client = getClient();
 
@@ -54,7 +55,8 @@ export async function uploadToStorage(
       Key: key,
       Body: buffer,
       ContentType: contentType,
-    })
+    }),
+    timeoutMs ? { abortSignal: AbortSignal.timeout(timeoutMs) } : undefined
   );
 
   const publicUrl = process.env.R2_PUBLIC_URL;
@@ -67,6 +69,28 @@ export async function uploadToStorage(
     { expiresIn: 60 * 60 * 24 * 7 } // 7 days
   );
   return url;
+}
+
+/**
+ * Upload for something the user is paying for. The server's link to R2
+ * sometimes resets or hangs, so each try is bounded and repeated; after the
+ * last one it throws and the caller must not charge.
+ */
+export async function uploadWithRetry(buffer: Buffer, key: string, contentType: string, tries = 3, waitMs = 1000): Promise<string> {
+  for (let i = 1; ; i++) {
+    try { return await uploadToStorage(buffer, key, contentType, 15000); }
+    catch (e) {
+      if (i >= tries || e instanceof StorageNotConfiguredError) throw e;
+      await new Promise((r) => setTimeout(r, waitMs * i));
+    }
+  }
+}
+
+/** Copies a finished provider file into our storage. An error page is never stored as media. */
+export async function storeRemoteFile(url: string, key: string, contentType: string): Promise<string> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(60000) });
+  if (!res.ok) throw new Error(`Provider file HTTP ${res.status}`);
+  return uploadWithRetry(Buffer.from(await res.arrayBuffer()), key, contentType);
 }
 
 /**

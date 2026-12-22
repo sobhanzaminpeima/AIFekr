@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db/prisma";
 import { getPredictionStatus } from "@/lib/ai/replicate";
 import { getQwenTaskStatus } from "@/lib/ai/qwen";
 import { getCustomVideoStatus } from "@/lib/ai/customVideoProvider";
-import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
+import { logError } from "@/lib/logging/errorLog";
+import { storeRemoteFile, getStorageKey } from "@/lib/storage/r2";
 import { refundCredits } from "@/lib/utils/teamCredits";
 import { recordGenerationFailed, recordGenerationSucceeded } from "@/lib/growth/generation";
 
@@ -42,12 +43,9 @@ export async function GET(req: NextRequest) {
     let finalUrl = output;
     try {
       if (!output.includes("placehold.co")) {
-        const res = await fetch(output);
-        const buf = Buffer.from(await res.arrayBuffer());
-        const key = getStorageKey(user.id, "video", `${videoId}.mp4`);
-        finalUrl = await uploadToStorage(buf, key, "video/mp4");
+        finalUrl = await storeRemoteFile(output, getStorageKey(user.id, "video", `${videoId}.mp4`), "video/mp4");
       }
-    } catch { /* keep original url */ }
+    } catch (e) { await logError({ source: "video:save", error: e, userId: user.id }); /* the provider's own link still works for now */ }
 
     // Update video record
     await prisma.generatedVideo.updateMany({

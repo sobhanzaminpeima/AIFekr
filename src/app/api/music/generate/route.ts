@@ -7,7 +7,7 @@ import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { generateMusic } from "@/lib/ai/replicate";
 import { generateMusicElevenLabs } from "@/lib/ai/elevenlabs";
-import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
+import { uploadWithRetry, getStorageKey } from "@/lib/storage/r2";
 import { getAvailableCredits, chargeAndLog, refundCredits } from "@/lib/utils/teamCredits";
 import { getLimitsForPlan } from "@/lib/utils/planLimits";
 import { isFeatureEnabled, FEATURE_DISABLED_MESSAGE } from "@/lib/utils/featureToggles";
@@ -82,7 +82,7 @@ async function handleMusicRequest(req: NextRequest) {
       const key = getStorageKey(user.id, "music", `${music.id}.mp3`);
       let finalUrl: string;
       try {
-        finalUrl = await uploadToStorage(elevenLabsResult.buffer, key, elevenLabsResult.contentType);
+        finalUrl = await uploadWithRetry(elevenLabsResult.buffer, key, elevenLabsResult.contentType);
       } catch (err) {
         await prisma.generatedMusic.updateMany({ where: { id: music.id, refunded: false }, data: { refunded: true } });
         await refundCredits(user.id, creditCost, undefined, { module: "music" });

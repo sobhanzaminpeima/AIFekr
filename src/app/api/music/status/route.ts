@@ -4,7 +4,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { getPredictionStatus } from "@/lib/ai/replicate";
-import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
+import { logError } from "@/lib/logging/errorLog";
+import { storeRemoteFile, getStorageKey } from "@/lib/storage/r2";
 import { refundCredits } from "@/lib/utils/teamCredits";
 import { recordGenerationFailed, recordGenerationSucceeded } from "@/lib/growth/generation";
 
@@ -23,12 +24,9 @@ export async function GET(req: NextRequest) {
     let finalUrl = Array.isArray(output) ? output[0] : output;
     try {
       if (!finalUrl.includes("placehold.co")) {
-        const res = await fetch(finalUrl);
-        const buf = Buffer.from(await res.arrayBuffer());
-        const key = getStorageKey(user.id, "music", `${musicId}.mp3`);
-        finalUrl = await uploadToStorage(buf, key, "audio/mpeg");
+        finalUrl = await storeRemoteFile(finalUrl, getStorageKey(user.id, "music", `${musicId}.mp3`), "audio/mpeg");
       }
-    } catch { /* keep original */ }
+    } catch (e) { await logError({ source: "music:save", error: e, userId: user.id }); /* the provider's own link still works for now */ }
 
     await prisma.generatedMusic.updateMany({
       where: { id: musicId, userId: user.id },

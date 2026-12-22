@@ -5,11 +5,12 @@ import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { getCreditCosts } from "@/lib/utils/creditCosts";
 import { getAvailableCredits, chargeAndLog } from "@/lib/utils/teamCredits";
-import { uploadToStorage, getStorageKey } from "@/lib/storage/r2";
+import { uploadWithRetry, getStorageKey } from "@/lib/storage/r2";
 import { isFeatureEnabled, FEATURE_DISABLED_MESSAGE } from "@/lib/utils/featureToggles";
 import { checkForClearFace } from "@/lib/ai/faceCheck";
 import { generateCharacterBoard, type CharacterBrief, type Genre } from "@/lib/ai/characterBoard";
 import { getServerLang } from "@/lib/i18n/server";
+import { logError } from "@/lib/logging/errorLog";
 import { tri } from "@/lib/i18n/tri";
 
 const VALID_GENRES: Genre[] = [
@@ -70,16 +71,13 @@ export async function POST(req: NextRequest) {
   try {
     const { buffer } = await generateCharacterBoard(brief, referenceImageUrl);
 
-    // Same fallback the main /api/image/generate route already applies to
-    // every upload: storage being unconfigured shouldn't throw away a
-    // generation that already cost real API calls and credits -- fall back
-    // to a data: URI so the user still gets their board.
+    // Same rule as /api/image/generate: not stored means not charged.
     let url: string;
     try {
-      const key = getStorageKey(user.id, "image", "character-board.png");
-      url = await uploadToStorage(buffer, key, "image/png");
-    } catch {
-      url = `data:image/png;base64,${buffer.toString("base64")}`;
+      url = await uploadWithRetry(buffer, getStorageKey(user.id, "image", "character-board.png"), "image/png");
+    } catch (e) {
+      await logError({ source: "image:save", error: e, userId: user.id });
+      return NextResponse.json({ code: "IMAGE_NOT_SAVED", error: tri(lang, "کاراکتر بورد ساخته شد ولی ذخیره نشد؛ کردیتی کم نشد. چند دقیقهٔ دیگر دوباره امتحان کنید.", "The board was made but could not be saved. You were not charged; please try again in a few minutes.", "Das Board konnte nicht gespeichert werden. Es wurde nichts berechnet; bitte in einigen Minuten erneut versuchen.") }, { status: 503 });
     }
 
     const charged = await chargeAndLog(user.id, creditCost, {
