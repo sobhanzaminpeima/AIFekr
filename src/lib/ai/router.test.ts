@@ -3,6 +3,7 @@ const mocks=vi.hoisted(()=>({stream:vi.fn(),available:vi.fn()}));
 const providers=vi.hoisted(()=>[{id:"one",name:"One",model:"model-one",provider:"groq",apiKey:"test",baseURL:"https://invalid.test",strengths:[],maxTokens:100,creditCost:1},{id:"two",name:"Two",model:"model-two",provider:"groq",apiKey:"test",baseURL:"https://invalid.test",strengths:[],maxTokens:100,creditCost:1}]);
 vi.mock("./providers",()=>({PROVIDERS:providers,getAvailableProviders:mocks.available,streamProvider:mocks.stream}));
 vi.mock("./providerConfig",()=>({refreshDisabledProviders:async()=>{},getDisabledProviders:()=>new Set()}));
+vi.mock("@/lib/monitoring/providerHealth",async(original)=>({...await original<typeof import("@/lib/monitoring/providerHealth")>(),recordProviderFailure:vi.fn(async()=>{}),recordProviderSuccess:vi.fn(async()=>{})}));
 import {routedStreamChat,detectQueryType,isPersistentProviderError} from "./router";
 beforeEach(()=>{vi.useFakeTimers();vi.clearAllMocks();mocks.available.mockReturnValue(providers)});
 afterEach(()=>vi.useRealTimers());
