@@ -33,7 +33,17 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    ".next-accounting-local/types/**/*.ts",
+    ".next-accounting-local/dev/types/**/*.ts",
+    ".next-social-local/types/**/*.ts",
+    ".next-social-local/dev/types/**/*.ts",
+    ".next-leads-local/types/**/*.ts",
+    ".next-leads-local/dev/types/**/*.ts",
+    ".next-home-local/types/**/*.ts",
+    ".next-home-local/dev/types/**/*.ts",
+    ".next-team-local/types/**/*.ts",
+    ".next-team-local/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

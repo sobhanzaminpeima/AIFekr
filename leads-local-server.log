@@ -1,0 +1,72 @@
+▲ Next.js 16.4.3 (webpack)
+- Local:         http://localhost:3075
+- Network:       http://192.168.1.100:3075
+- Environments: .env.local
+✓ Ready in 1203ms
+✓ Running next.config.mjs took 68ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-leads-local/types/**/*.ts'
+  	- include was updated to add '.next-leads-local/dev/types/**/*.ts'
+
+⚠ The Edge Runtime is deprecated. You can use the "nodejs" runtime instead. Learn more: https://nextjs.org/docs/messages/edge-runtime-deprecated
+
+ GET /api/leadgen/forms 403 in 3.6s (next.js: 2.9s, proxy.ts: 277ms, application-code: 369ms)
+ GET /api/leadgen/forms 200 in 184ms (next.js: 3ms, proxy.ts: 161ms, application-code: 19ms)
+ GET /api/leadgen/connectors 200 in 1764ms (next.js: 1695ms, proxy.ts: 6ms, application-code: 62ms)
+ GET /api/leadgen/report 200 in 298ms (next.js: 235ms, proxy.ts: 6ms, application-code: 57ms)
+ POST /api/leadgen/forms 200 in 394ms (next.js: 4ms, proxy.ts: 6ms, application-code: 383ms)
+ PUT /api/leadgen/forms/cmvwfhpc20001qr7z7o4agzap 404 in 1545ms (next.js: 1495ms, proxy.ts: 19ms, application-code: 31ms)
+ GET /api/leadgen/forms/cmvwfhpc20001qr7z7o4agzap/submissions 404 in 1070ms (next.js: 1036ms, proxy.ts: 5ms, application-code: 29ms)
+ PUT /api/leadgen/forms/cmvwfhpc20001qr7z7o4agzap 200 in 461ms (next.js: 13ms, proxy.ts: 6ms, application-code: 442ms)
+ GET /api/leadgen/forms 200 in 29ms (next.js: 4ms, proxy.ts: 6ms, application-code: 18ms)
+ GET /api/leadgen/forms/cmvwfhpc20001qr7z7o4agzap/submissions 200 in 30ms (next.js: 10ms, proxy.ts: 6ms, application-code: 13ms)
+ DELETE /api/leadgen/forms/cmvwfhpc20001qr7z7o4agzap 404 in 23ms (next.js: 5ms, proxy.ts: 7ms, application-code: 11ms)
+ DELETE /api/leadgen/forms/cmvwfhpc20001qr7z7o4agzap 200 in 160ms (next.js: 4ms, proxy.ts: 6ms, application-code: 149ms)
+ GET /api/business-doctor?history=1 200 in 1543ms (next.js: 1338ms, proxy.ts: 144ms, application-code: 61ms)
+ GET /api/business-doctor?history=1 200 in 119ms (next.js: 2.0ms, proxy.ts: 108ms, application-code: 9ms)
+ GET /api/meeting/start 200 in 658ms (next.js: 418ms, proxy.ts: 5ms, application-code: 235ms)
+ GET /api/meeting/start 200 in 20ms (next.js: 3ms, proxy.ts: 7ms, application-code: 10ms)
+ GET /api/chat/history?conversationId=cmvwfv5db0005kn20pnoq89fz 404 in 335ms (next.js: 293ms, proxy.ts: 7ms, application-code: 35ms)
+ GET /api/website-designer/cmvwfv5dy0009kn20qd9v21pn 200 in 1310ms (next.js: 1275ms, proxy.ts: 7ms, application-code: 28ms)
+ GET /api/business-doctor?history=1 200 in 38ms (next.js: 6ms, proxy.ts: 10ms, application-code: 22ms)
+ GET /api/business-doctor?history=1 200 in 20ms (next.js: 3ms, proxy.ts: 7ms, application-code: 11ms)
+ GET /api/meeting/start 200 in 47ms (next.js: 9ms, proxy.ts: 8ms, application-code: 30ms)
+ GET /api/meeting/start 200 in 20ms (next.js: 2ms, proxy.ts: 6ms, application-code: 11ms)
+ GET /api/chat/history?conversationId=cmvwfw907000510soa21r74e9 404 in 25ms (next.js: 5ms, proxy.ts: 7ms, application-code: 14ms)
+ GET /api/website-designer/cmvwfw90h000910so4wx5ob05 200 in 44ms (next.js: 26ms, proxy.ts: 7ms, application-code: 11ms)
+⚠ Found a change in next.config.mjs. Restarting the server to apply the changes...
+▲ Next.js 16.4.3 (webpack)
+- Local:         http://localhost:3075
+- Network:       http://192.168.1.100:3075
+- Environments: .env.local
+✓ Ready in 708ms
+✓ Running next.config.mjs took 51ms
+⚠ The Edge Runtime is deprecated. You can use the "nodejs" runtime instead. Learn more: https://nextjs.org/docs/messages/edge-runtime-deprecated
+
+ GET /api/business-doctor?history=1 200 in 1611ms (next.js: 1266ms, proxy.ts: 266ms, application-code: 80ms)
+ GET /api/business-doctor?history=1 200 in 117ms (next.js: 3ms, proxy.ts: 105ms, application-code: 10ms)
+ GET /api/meeting/start 200 in 500ms (next.js: 310ms, proxy.ts: 5ms, application-code: 184ms)
+ GET /api/meeting/start 200 in 21ms (next.js: 3ms, proxy.ts: 8ms, application-code: 10ms)
+ GET /api/chat/history?conversationId=cmvwfyx500005i3kmxjyfe2i9 404 in 294ms (next.js: 252ms, proxy.ts: 7ms, application-code: 35ms)
+ GET /api/website-designer/cmvwfyx590009i3kmlbtjq09o 200 in 1061ms (next.js: 1024ms, proxy.ts: 7ms, application-code: 30ms)
+ GET /api/website-designer/cmvwfyx590009i3kmlbtjq09o 403 in 46ms (next.js: 27ms, proxy.ts: 7ms, application-code: 12ms)
+ GET /api/website-designer/cmvwfyx590009i3kmlbtjq09o?download=1 200 in 22ms (next.js: 5ms, proxy.ts: 7ms, application-code: 10ms)
+ GET /api/business-doctor?history=1 200 in 6.5s (next.js: 3.2s, proxy.ts: 2.3s, application-code: 1059ms)
+ GET /api/business-doctor?history=1 200 in 356ms (next.js: 6ms, proxy.ts: 329ms, application-code: 21ms)
+ GET /api/meeting/start 200 in 1184ms (next.js: 1011ms, proxy.ts: 9ms, application-code: 164ms)
+ GET /api/meeting/start 200 in 26ms (next.js: 3ms, proxy.ts: 10ms, application-code: 13ms)
+ GET /api/chat/history?conversationId=cmvwgikzp0005raxjfj906goj 404 in 721ms (next.js: 601ms, proxy.ts: 8ms, application-code: 112ms)
+ GET /api/website-designer/cmvwgil0r0009raxjd4ow2k1a 200 in 442ms (next.js: 370ms, proxy.ts: 9ms, application-code: 63ms)
+ GET /api/website-designer/cmvwgil0r0009raxjd4ow2k1a 403 in 57ms (next.js: 28ms, proxy.ts: 10ms, application-code: 19ms)
+ GET /api/website-designer/cmvwgil0r0009raxjd4ow2k1a?download=1 200 in 35ms (next.js: 7ms, proxy.ts: 13ms, application-code: 15ms)
+ GET /api/referral/me 200 in 1316ms (next.js: 1159ms, proxy.ts: 10ms, application-code: 147ms)
+ GET /api/referral/me?qr=1 200 in 49ms (next.js: 3ms, proxy.ts: 8ms, application-code: 38ms)
+ GET /api/wallet/me 200 in 483ms (next.js: 425ms, proxy.ts: 7ms, application-code: 52ms)
+ GET /api/startup/cmvwgiuim000braxj0c7r46lx 404 in 1385ms (next.js: 1290ms, proxy.ts: 16ms, application-code: 78ms)
+ GET /api/startup/cmvwgiuim000braxj0c7r46lx 200 in 29ms (next.js: 13ms, proxy.ts: 6ms, application-code: 10ms)
+ PUT /api/startup/cmvwgiuim000braxj0c7r46lx 200 in 250ms (next.js: 6ms, proxy.ts: 9ms, application-code: 236ms)
+ GET /api/startup/cmvwgiuim000braxj0c7r46lx 200 in 33ms (next.js: 7ms, proxy.ts: 10ms, application-code: 16ms)
+ PUT /api/startup/cmvwgiuim000braxj0c7r46lx 404 in 30ms (next.js: 6ms, proxy.ts: 10ms, application-code: 14ms)

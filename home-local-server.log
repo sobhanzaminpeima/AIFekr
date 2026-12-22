@@ -1,0 +1,43 @@
+▲ Next.js 16.4.3 (webpack)
+- Local:         http://localhost:3075
+- Network:       http://192.168.1.100:3075
+- Environments: .env.local
+✓ Ready in 1350ms
+✓ Running next.config.mjs took 74ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-home-local/types/**/*.ts'
+  	- include was updated to add '.next-home-local/dev/types/**/*.ts'
+
+⚠ The Edge Runtime is deprecated. You can use the "nodejs" runtime instead. Learn more: https://nextjs.org/docs/messages/edge-runtime-deprecated
+
+○ Compiling /api/app/shell/route ...
+ GET /api/app/shell?path=/home 200 in 7.5s (next.js: 5.9s, proxy.ts: 291ms, application-code: 1262ms)
+ GET /api/app/shell?path=%2Fhome 200 in 235ms (next.js: 12ms, proxy.ts: 157ms, application-code: 66ms)
+ GET /api/public/site?lang=fa&path=%2Fhome 200 in 1600ms (next.js: 1319ms, proxy.ts: 157ms, application-code: 123ms)
+ GET /api/app/shell?path=/home 200 in 263ms (next.js: 52ms, proxy.ts: 116ms, application-code: 95ms)
+ GET /api/public/site?lang=en&path=%2Fhome 200 in 35ms (next.js: 11ms, proxy.ts: 10ms, application-code: 13ms)
+ GET /api/app/shell?path=%2Fhome 200 in 50ms (next.js: 6ms, proxy.ts: 11ms, application-code: 33ms)
+ GET /api/app/shell?path=/home 200 in 56ms (next.js: 3ms, proxy.ts: 10ms, application-code: 43ms)
+ GET /api/public/site?lang=de&path=%2Fhome 200 in 28ms (next.js: 11ms, proxy.ts: 10ms, application-code: 8ms)
+ GET /api/app/shell?path=%2Fhome 200 in 48ms (next.js: 6ms, proxy.ts: 10ms, application-code: 32ms)
+ GET /api/app/shell?path=/home 200 in 53ms (next.js: 3ms, proxy.ts: 7ms, application-code: 43ms)
+ GET /api/public/site?lang=tr&path=%2Fhome 200 in 35ms (next.js: 11ms, proxy.ts: 9ms, application-code: 15ms)
+ GET /api/app/shell?path=%2Fhome 200 in 48ms (next.js: 6ms, proxy.ts: 9ms, application-code: 32ms)
+ POST /api/seo/sites 201 in 1788ms (next.js: 1456ms, proxy.ts: 148ms, application-code: 183ms)
+ GET /api/seo/sites 200 in 132ms (next.js: 3ms, proxy.ts: 115ms, application-code: 14ms)
+ GET /api/seo/intelligence/sites 200 in 533ms (next.js: 374ms, proxy.ts: 7ms, application-code: 152ms)
+ POST /api/seo/intelligence/sites 200 in 36ms (next.js: 2ms, proxy.ts: 7ms, application-code: 27ms)
+ POST /api/seo/intelligence/sites 404 in 32ms (next.js: 2ms, proxy.ts: 6ms, application-code: 23ms)
+ GET /api/seo/sites/cmvwlh2ny000110okps9ibiga/audits 404 in 1541ms (next.js: 1505ms, proxy.ts: 6ms, application-code: 30ms)
+ GET /api/seo/sites/cmvwlh2ny000110okps9ibiga/content-plan 404 in 1212ms (next.js: 1150ms, proxy.ts: 7ms, application-code: 54ms)
+ PUT /api/seo/sites/cmvwlh2ny000110okps9ibiga/content-plan 200 in 68ms (next.js: 12ms, proxy.ts: 8ms, application-code: 49ms)
+ GET /api/seo/sites/cmvwlh2ny000110okps9ibiga/content-plan 200 in 26ms (next.js: 6ms, proxy.ts: 6ms, application-code: 14ms)
+ GET /api/seo/connection 200 in 377ms (next.js: 339ms, proxy.ts: 7ms, application-code: 30ms)
+ GET /api/seo/gsc/status 200 in 502ms (next.js: 464ms, proxy.ts: 7ms, application-code: 31ms)
+ GET /api/seo/agent-pipeline/posts 200 in 360ms (next.js: 323ms, proxy.ts: 8ms, application-code: 29ms)
+ GET /api/seo/agent-pipeline/lessons 200 in 372ms (next.js: 337ms, proxy.ts: 6ms, application-code: 30ms)
+ GET /api/seo/intelligence/research?siteId=cmvwlh2ny000110okps9ibiga 200 in 811ms (next.js: 725ms, proxy.ts: 7ms, application-code: 79ms)
+ GET /api/seo/intelligence/ranks?siteId=cmvwlh2ny000110okps9ibiga 200 in 441ms (next.js: 384ms, proxy.ts: 7ms, application-code: 49ms)

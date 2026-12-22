@@ -52,6 +52,10 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   return NextResponse.json({ contact });
 }
 
+// The accounting owner-statements page saves an owner's email with PATCH; a
+// partial update is exactly what PUT already does.
+export const PATCH = PUT;
+
 export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const user = await requireAuth(req);

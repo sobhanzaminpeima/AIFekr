@@ -1,0 +1,12 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 C:/Claude Projects/AI Chat/ai-platform-voice
+
+
+ Test Files  10 passed (10)
+      Tests  69 passed (69)
+   Start at  00:33:46
+   Duration  3.19s (transform 1.59s, setup 234ms, import 4.36s, tests 9.63s, environment 5ms)
+

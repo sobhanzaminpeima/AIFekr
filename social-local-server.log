@@ -1,0 +1,23 @@
+▲ Next.js 16.4.3 (webpack)
+- Local:         http://127.0.0.1:3075
+- Network:       http://127.0.0.1:3075
+- Environments: .env.local
+✓ Ready in 8.0s
+✓ Running next.config.mjs took 195ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-social-local/types/**/*.ts'
+  	- include was updated to add '.next-social-local/dev/types/**/*.ts'
+
+⚠ The Edge Runtime is deprecated. You can use the "nodejs" runtime instead. Learn more: https://nextjs.org/docs/messages/edge-runtime-deprecated
+
+○ Compiling /api/social/instagram/status/route ...
+ GET /api/social/instagram/status 200 in 5.5s (next.js: 4.6s, proxy.ts: 457ms, application-code: 414ms)
+ GET /api/social/brand-profile 200 in 1720ms (next.js: 1530ms, proxy.ts: 125ms, application-code: 65ms)
+ GET /api/social/instagram/campaigns 200 in 313ms (next.js: 269ms, proxy.ts: 6ms, application-code: 38ms)
+ GET /api/social/instagram/direct-rules 200 in 335ms (next.js: 298ms, proxy.ts: 6ms, application-code: 32ms)
+ GET /api/social/competitors 200 in 321ms (next.js: 277ms, proxy.ts: 7ms, application-code: 37ms)
+ POST /api/social/instagram/studio 400 in 681ms (next.js: 583ms, proxy.ts: 8ms, application-code: 90ms)
+ GET /api/social/instagram/analytics 400 in 433ms (next.js: 366ms, proxy.ts: 6ms, application-code: 61ms)

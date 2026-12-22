@@ -1,0 +1,156 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 C:/Claude Projects/AI Chat/ai-platform-voice
+
+····stdout | src/lib/voice-studio/service.integration.test.ts > Voice Studio reservations and access > delivers a validated durable output and settles once
+prisma:error 
+Invalid `db.growthEvent.create()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/lib/growth/events.ts:48:26
+
+  45 try {
+  46   if (!(await growthFlag("customer_event_tracking_enabled"))) return false;
+  47   if (!/^[a-z0-9_]{2,60}$/.test(input.name) || (!input.userId && !input.anonId)) return false;
+→ 48   await db.growthEvent.create(
+Unique constraint failed on the fields: (`idempotencyKey`)
+
+stdout | src/lib/voice-studio/service.integration.test.ts > Voice Studio reservations and access > delivers a validated durable output and settles once
+prisma:error 
+Invalid `db.growthEvent.create()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/lib/growth/events.ts:48:26
+
+  45 try {
+  46   if (!(await growthFlag("customer_event_tracking_enabled"))) return false;
+  47   if (!/^[a-z0-9_]{2,60}$/.test(input.name) || (!input.userId && !input.anonId)) return false;
+→ 48   await db.growthEvent.create(
+Unique constraint failed on the fields: (`idempotencyKey`)
+
+stdout | src/lib/voice-studio/service.integration.test.ts > Voice Studio reservations and access > delivers a validated durable output and settles once
+prisma:error 
+Invalid `db.growthEvent.create()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/lib/growth/events.ts:48:26
+
+  45 try {
+  46   if (!(await growthFlag("customer_event_tracking_enabled"))) return false;
+  47   if (!/^[a-z0-9_]{2,60}$/.test(input.name) || (!input.userId && !input.anonId)) return false;
+→ 48   await db.growthEvent.create(
+Unique constraint failed on the fields: (`idempotencyKey`)
+
+··stdout | src/lib/voice-studio/service.integration.test.ts > Voice Studio reservations and access > reserves once, settles actual duration, releases unused funds and keeps ledger immutable
+prisma:error 
+Invalid `db.growthEvent.create()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/lib/growth/events.ts:48:26
+
+  45 try {
+  46   if (!(await growthFlag("customer_event_tracking_enabled"))) return false;
+  47   if (!/^[a-z0-9_]{2,60}$/.test(input.name) || (!input.userId && !input.anonId)) return false;
+→ 48   await db.growthEvent.create(
+Unique constraint failed on the fields: (`idempotencyKey`)
+
+stdout | src/lib/voice-studio/service.integration.test.ts > Voice Studio reservations and access > reserves once, settles actual duration, releases unused funds and keeps ledger immutable
+prisma:error 
+Invalid `db.growthEvent.create()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/lib/growth/events.ts:48:26
+
+  45 try {
+  46   if (!(await growthFlag("customer_event_tracking_enabled"))) return false;
+  47   if (!/^[a-z0-9_]{2,60}$/.test(input.name) || (!input.userId && !input.anonId)) return false;
+→ 48   await db.growthEvent.create(
+Unique constraint failed on the fields: (`idempotencyKey`)
+
+·······stdout | src/lib/voice-studio/service.integration.test.ts > Voice Studio reservations and access > rejects expired or unfinished downloads without charging
+prisma:error 
+Invalid `db.growthEvent.create()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/lib/growth/events.ts:48:26
+
+  45 try {
+  46   if (!(await growthFlag("customer_event_tracking_enabled"))) return false;
+  47   if (!/^[a-z0-9_]{2,60}$/.test(input.name) || (!input.userId && !input.anonId)) return false;
+→ 48   await db.growthEvent.create(
+Unique constraint failed on the fields: (`idempotencyKey`)
+
+stdout | src/lib/voice-studio/service.integration.test.ts > Voice Studio reservations and access > rejects expired or unfinished downloads without charging
+prisma:error 
+Invalid `db.growthEvent.create()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/lib/growth/events.ts:48:26
+
+  45 try {
+  46   if (!(await growthFlag("customer_event_tracking_enabled"))) return false;
+  47   if (!/^[a-z0-9_]{2,60}$/.test(input.name) || (!input.userId && !input.anonId)) return false;
+→ 48   await db.growthEvent.create(
+Unique constraint failed on the fields: (`idempotencyKey`)
+
+······················································stdout | src/lib/fitness/marketplace.permissions.test.ts > cannot download, refund or cancel another user's purchase
+prisma:error 
+Invalid `prisma.fitnessMarketOrder.findFirstOrThrow()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/app/api/fitness/marketplace/route.ts:19:158
+
+  16 export async function POST(req:NextRequest){const u=await requireAuth(req);if(!u)return unauthorizedResponse(req);if(!rateLimit("fit-market:"+u.id,30,60000).allowed)return NextResponse.json({error:"RATE_LIMIT"},{status:429});try{const b=await req.json();
+  17  if(b.action==="checkout"){const v=z.object({action:z.literal("checkout"),productId:z.string().optional(),slotId:z.string().optional(),quantity:z.number().int().min(1).max(10),currency:z.enum(["TRY","USD","EUR","IRR"]),clientKey:z.string().uuid(),shippingAddress:z.string().max(2000).optional()}).strict().refine(v=>!!v.productId!==!!v.slotId).parse(b);const order=await marketplaceCheckout(u.id,u.role,v);return NextResponse.json({order:publicOrder(order),paymentUrl:await marketplacePaymentUrl(order)});}
+  18  if(b.action==="apply"){const v=z.object({action:z.literal("apply"),name:z.string().min(2).max(100),biography:z.string().min(20).max(4000),qualifications:z.string().min(10).max(4000),credentials:z.array(z.string().max(300)).min(1).max(5),languages:z.array(z.string().max(50)).min(1).max(10),specialties:z.array(z.string().max(80)).min(1).max(15),country:z.string().min(2).max(80),timezone:z.string().max(80),consent:z.literal(true)}).strict().parse(b);if(v.credentials.some(key=>!key.startsWith(`fitness-credentials/${u.id}/`)))throw Error("INVALID_CREDENTIAL_OWNER");try{new Intl.DateTimeFormat("en",{timeZone:v.timezone});}catch{throw Error("INVALID_TIMEZONE");}const {action,consent,...input}=v;void action;void consent;const row=await prisma.fitnessTrainerApplication.upsert({where:{userId:u.id},create:{...input,credentials:JSON.stringify(v.credentials),languages:JSON.stringify(v.languages),specialties:JSON.stringify(v.specialties),userId:u.id,consentAt:new Date()},update:{...input,credentials:JSON.stringify(v.credentials),languages:JSON.stringify(v.languages),specialties:JSON.stringify(v.specialties),status:"PENDING",consentAt:new Date()}});return NextResponse.json({id:row.id});}
+→ 19  if(b.action==="download"){const v=z.object({action:z.literal("download"),orderId:z.string()}).strict().parse(b);const order=await prisma.fitnessMarketOrder.findFirstOrThrow(
+An operation failed because it depends on one or more records that were required but not found. Expected a record, found none.
+
+··stdout | src/lib/fitness/marketplace.permissions.test.ts > cannot download, refund or cancel another user's purchase
+prisma:error 
+Invalid `prisma.fitnessMarketOrder.findFirstOrThrow()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/app/api/fitness/marketplace/files/route.ts:11:162
+
+   8 import {rateLimit} from "@/lib/utils/rateLimit";
+   9 import {privateAssetLocation,readPrivateAsset} from "@/lib/fitness/privateAssets";
+  10 export async function POST(req:NextRequest){const u=await requireAuth(req);if(!u)return unauthorizedResponse(req);if(!rateLimit("fit-file:"+u.id,5,3600000).allowed)return new NextResponse(null,{status:429});const trainer=await prisma.fitnessTrainer.findFirst({where:{userId:u.id,status:"ACTIVE",type:"HUMAN"}});if(!req.headers.get("content-length")||Number(req.headers.get("content-length"))>11*1024*1024)return new NextResponse(null,{status:413});try{const form=await req.formData(),file=form.get("file"),credential=form.get("kind")==="credential";if(!trainer&&!credential)return new NextResponse(null,{status:403});if(!(file instanceof File)||file.size>10*1024*1024||file.size<5)throw Error("PDF_REQUIRED_MAX_10MB");const bytes=Buffer.from(await file.arrayBuffer());if(bytes.subarray(0,5).toString()!=="%PDF-")throw Error("PDF_REQUIRED");const key=`${credential?"fitness-credentials":"fitness-private"}/${u.id}/${randomUUID()}.pdf`;const target=privateAssetLocation(key);await mkdir(path.dirname(target),{recursive:true});await writeFile(target,bytes,{flag:"wx",mode:0o600});return NextResponse.json({key});}catch{return NextResponse.json({error:"INVALID_PDF"},{status:400});}}
+→ 11 export async function GET(req:NextRequest){const u=await requireAuth(req);if(!u)return unauthorizedResponse(req);try{const order=await prisma.fitnessMarketOrder.findFirstOrThrow(
+An operation failed because it depends on one or more records that were required but not found. Expected a record, found none.
+
+stdout | src/lib/fitness/marketplace.permissions.test.ts > cannot download, refund or cancel another user's purchase
+prisma:error 
+Invalid `tx.fitnessMarketOrder.findFirstOrThrow()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/app/api/fitness/marketplace/route.ts:20:261
+
+  17 if(b.action==="checkout"){const v=z.object({action:z.literal("checkout"),productId:z.string().optional(),slotId:z.string().optional(),quantity:z.number().int().min(1).max(10),currency:z.enum(["TRY","USD","EUR","IRR"]),clientKey:z.string().uuid(),shippingAddress:z.string().max(2000).optional()}).strict().refine(v=>!!v.productId!==!!v.slotId).parse(b);const order=await marketplaceCheckout(u.id,u.role,v);return NextResponse.json({order:publicOrder(order),paymentUrl:await marketplacePaymentUrl(order)});}
+  18 if(b.action==="apply"){const v=z.object({action:z.literal("apply"),name:z.string().min(2).max(100),biography:z.string().min(20).max(4000),qualifications:z.string().min(10).max(4000),credentials:z.array(z.string().max(300)).min(1).max(5),languages:z.array(z.string().max(50)).min(1).max(10),specialties:z.array(z.string().max(80)).min(1).max(15),country:z.string().min(2).max(80),timezone:z.string().max(80),consent:z.literal(true)}).strict().parse(b);if(v.credentials.some(key=>!key.startsWith(`fitness-credentials/${u.id}/`)))throw Error("INVALID_CREDENTIAL_OWNER");try{new Intl.DateTimeFormat("en",{timeZone:v.timezone});}catch{throw Error("INVALID_TIMEZONE");}const {action,consent,...input}=v;void action;void consent;const row=await prisma.fitnessTrainerApplication.upsert({where:{userId:u.id},create:{...input,credentials:JSON.stringify(v.credentials),languages:JSON.stringify(v.languages),specialties:JSON.stringify(v.specialties),userId:u.id,consentAt:new Date()},update:{...input,credentials:JSON.stringify(v.credentials),languages:JSON.stringify(v.languages),specialties:JSON.stringify(v.specialties),status:"PENDING",consentAt:new Date()}});return NextResponse.json({id:row.id});}
+  19 if(b.action==="download"){const v=z.object({action:z.literal("download"),orderId:z.string()}).strict().parse(b);const order=await prisma.fitnessMarketOrder.findFirstOrThrow({where:{id:v.orderId,userId:u.id,status:"DELIVERED"}});const snap=JSON.parse(order.snapshot);if(snap.kind!=="DIGITAL"||typeof snap.digitalAsset!=="string"||!snap.digitalAsset.startsWith("fitness-private/"))throw Error("ASSET_UNAVAILABLE");return NextResponse.json({url:"/api/fitness/marketplace/files?order="+encodeURIComponent(order.id)});}
+→ 20 if(b.action==="cancel"||b.action==="refundRequest"){const v=z.object({action:z.enum(["cancel","refundRequest"]),orderId:z.string(),reason:z.string().min(3).max(1000)}).strict().parse(b);await prisma.$transaction(async tx=>{const o=await tx.fitnessMarketOrder.findFirstOrThrow(
+An operation failed because it depends on one or more records that were required but not found. Expected a record, found none.
+
+stdout | src/lib/fitness/marketplace.permissions.test.ts > a normal user cannot create a seller listing or forge a verified review
+prisma:error 
+Invalid `prisma.fitnessTrainer.findFirstOrThrow()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/app/api/fitness/marketplace/route.ts:22:43
+
+  19 if(b.action==="download"){const v=z.object({action:z.literal("download"),orderId:z.string()}).strict().parse(b);const order=await prisma.fitnessMarketOrder.findFirstOrThrow({where:{id:v.orderId,userId:u.id,status:"DELIVERED"}});const snap=JSON.parse(order.snapshot);if(snap.kind!=="DIGITAL"||typeof snap.digitalAsset!=="string"||!snap.digitalAsset.startsWith("fitness-private/"))throw Error("ASSET_UNAVAILABLE");return NextResponse.json({url:"/api/fitness/marketplace/files?order="+encodeURIComponent(order.id)});}
+  20 if(b.action==="cancel"||b.action==="refundRequest"){const v=z.object({action:z.enum(["cancel","refundRequest"]),orderId:z.string(),reason:z.string().min(3).max(1000)}).strict().parse(b);await prisma.$transaction(async tx=>{const o=await tx.fitnessMarketOrder.findFirstOrThrow({where:{id:v.orderId,userId:u.id}});if(v.action==="cancel"){const claimed=await tx.payment.updateMany({where:{id:o.paymentId,status:"PENDING",gateway:"bank_transfer",receiptAt:null},data:{status:"REJECTED"}});if(!claimed.count)throw Error("ORDER_ALREADY_PAID");await settleMarketOrder(tx,o.paymentId,false);}else{if(!["PAID","DELIVERED"].includes(o.status))throw Error("REFUND_NOT_AVAILABLE");await tx.fitnessMarketOrder.update({where:{id:o.id},data:{status:"REFUND_REQUESTED",refundReason:v.reason}});}await tx.auditLog.create({data:{actorId:u.id,action:"fitness_order_"+v.action,targetId:o.id,metadata:JSON.stringify({reason:v.reason})}});});return NextResponse.json({ok:true});}
+  21 if(b.action==="review"){const v=z.object({action:z.literal("review"),bookingId:z.string(),rating:z.number().int().min(1).max(5),body:z.string().min(5).max(2000)}).strict().parse(b);const booking=await prisma.fitnessBooking.findFirstOrThrow({where:{id:v.bookingId,userId:u.id,status:"COMPLETED"}});return NextResponse.json({id:(await prisma.fitnessVerifiedReview.create({data:{bookingId:booking.id,userId:u.id,trainerId:booking.trainerId,rating:v.rating,body:v.body}})).id});}
+→ 22 const seller=await prisma.fitnessTrainer.findFirstOrThrow(
+An operation failed because it depends on one or more records that were required but not found. Expected a record, found none.
+
+stdout | src/lib/fitness/marketplace.permissions.test.ts > a normal user cannot create a seller listing or forge a verified review
+prisma:error 
+Invalid `prisma.fitnessBooking.findFirstOrThrow()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/app/api/fitness/marketplace/route.ts:21:225
+
+  18 if(b.action==="apply"){const v=z.object({action:z.literal("apply"),name:z.string().min(2).max(100),biography:z.string().min(20).max(4000),qualifications:z.string().min(10).max(4000),credentials:z.array(z.string().max(300)).min(1).max(5),languages:z.array(z.string().max(50)).min(1).max(10),specialties:z.array(z.string().max(80)).min(1).max(15),country:z.string().min(2).max(80),timezone:z.string().max(80),consent:z.literal(true)}).strict().parse(b);if(v.credentials.some(key=>!key.startsWith(`fitness-credentials/${u.id}/`)))throw Error("INVALID_CREDENTIAL_OWNER");try{new Intl.DateTimeFormat("en",{timeZone:v.timezone});}catch{throw Error("INVALID_TIMEZONE");}const {action,consent,...input}=v;void action;void consent;const row=await prisma.fitnessTrainerApplication.upsert({where:{userId:u.id},create:{...input,credentials:JSON.stringify(v.credentials),languages:JSON.stringify(v.languages),specialties:JSON.stringify(v.specialties),userId:u.id,consentAt:new Date()},update:{...input,credentials:JSON.stringify(v.credentials),languages:JSON.stringify(v.languages),specialties:JSON.stringify(v.specialties),status:"PENDING",consentAt:new Date()}});return NextResponse.json({id:row.id});}
+  19 if(b.action==="download"){const v=z.object({action:z.literal("download"),orderId:z.string()}).strict().parse(b);const order=await prisma.fitnessMarketOrder.findFirstOrThrow({where:{id:v.orderId,userId:u.id,status:"DELIVERED"}});const snap=JSON.parse(order.snapshot);if(snap.kind!=="DIGITAL"||typeof snap.digitalAsset!=="string"||!snap.digitalAsset.startsWith("fitness-private/"))throw Error("ASSET_UNAVAILABLE");return NextResponse.json({url:"/api/fitness/marketplace/files?order="+encodeURIComponent(order.id)});}
+  20 if(b.action==="cancel"||b.action==="refundRequest"){const v=z.object({action:z.enum(["cancel","refundRequest"]),orderId:z.string(),reason:z.string().min(3).max(1000)}).strict().parse(b);await prisma.$transaction(async tx=>{const o=await tx.fitnessMarketOrder.findFirstOrThrow({where:{id:v.orderId,userId:u.id}});if(v.action==="cancel"){const claimed=await tx.payment.updateMany({where:{id:o.paymentId,status:"PENDING",gateway:"bank_transfer",receiptAt:null},data:{status:"REJECTED"}});if(!claimed.count)throw Error("ORDER_ALREADY_PAID");await settleMarketOrder(tx,o.paymentId,false);}else{if(!["PAID","DELIVERED"].includes(o.status))throw Error("REFUND_NOT_AVAILABLE");await tx.fitnessMarketOrder.update({where:{id:o.id},data:{status:"REFUND_REQUESTED",refundReason:v.reason}});}await tx.auditLog.create({data:{actorId:u.id,action:"fitness_order_"+v.action,targetId:o.id,metadata:JSON.stringify({reason:v.reason})}});});return NextResponse.json({ok:true});}
+→ 21 if(b.action==="review"){const v=z.object({action:z.literal("review"),bookingId:z.string(),rating:z.number().int().min(1).max(5),body:z.string().min(5).max(2000)}).strict().parse(b);const booking=await prisma.fitnessBooking.findFirstOrThrow(
+An operation failed because it depends on one or more records that were required but not found. Expected a record, found none.
+
+···stdout | src/lib/fitness/service.test.ts > fitness security and offline synchronization > completion cannot be faked or edited by another account
+prisma:error 
+Invalid `tx.fitnessSession.findFirstOrThrow()` invocation in
+C:/Claude Projects/AI Chat/ai-platform-voice/src/lib/fitness/service.ts:6:213
+
+  3 export const logSchema=z.array(z.object({exerciseId:z.string(),setNumber:z.number().int().min(1).max(10),repetitions:z.number().int().min(0).max(100),weightGrams:z.number().int().min(0).max(500000),rpe:z.number().int().min(1).max(10).optional(),rir:z.number().int().min(0).max(10).optional(),completed:z.boolean().default(true)}).strict()).max(300);
+  4 export async function fitnessAccess(userId:string,role:string){if(["ADMIN","SUPER_ADMIN"].includes(role))return true;const u=await prisma.user.findUnique({where:{id:userId},select:{fitnessAccessExpiry:true,fitnessProfile:{select:{entitlementExpiry:true}}}});return [u?.fitnessAccessExpiry,u?.fitnessProfile?.entitlementExpiry].some(d=>!!d&&d>new Date());}
+  5 export async function startSession(userId:string,programId:string,clientKey:string,recovery:number){return prisma.$transaction(async tx=>{const existing=await tx.fitnessSession.findUnique({where:{userId_clientKey:{userId,clientKey}}});if(existing){if(existing.programId!==programId)throw Error("IDEMPOTENCY_CONFLICT");return existing;}const p=await tx.fitnessProgram.findFirstOrThrow({where:{id:programId,status:"PUBLISHED",OR:[{ownerUserId:null},{ownerUserId:userId}]}});workoutSchema.parse(JSON.parse(p.content));return tx.fitnessSession.create({data:{userId,programId,clientKey,recovery,programSnapshot:p.content}});});}
+→ 6 export async function syncSession(userId:string,id:string,revision:number,raw:unknown,complete:boolean){const sets=logSchema.parse(raw);return prisma.$transaction(async tx=>{const session=await tx.fitnessSession.findFirstOrThrow(
+An operation failed because it depends on one or more records that were required but not found. Expected a record, found none.
+
+···································································································-----------····················---------------
+
+ Test Files  45 passed | 2 skipped (47)
+      Tests  191 passed | 26 skipped (217)
+   Start at  00:54:42
+   Duration  20.07s (transform 2.71s, setup 363ms, import 12.97s, tests 11.80s, environment 8ms)
+

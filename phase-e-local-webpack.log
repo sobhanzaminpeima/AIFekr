@@ -1,0 +1,20 @@
+▲ Next.js 16.4.3 (webpack)
+- Local:         http://127.0.0.1:3073
+- Network:       http://127.0.0.1:3073
+- Environments: .env.local
+✓ Ready in 3.7s
+✓ Running next.config.mjs took 129ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-phase-e-webpack/types/**/*.ts'
+  	- include was updated to add '.next-phase-e-webpack/dev/types/**/*.ts'
+
+⚠ The Edge Runtime is deprecated. You can use the "nodejs" runtime instead. Learn more: https://nextjs.org/docs/messages/edge-runtime-deprecated
+
+○ Compiling /api/credits/costs/route ...
+ GET /api/credits/costs 401 in 7.6s (next.js: 6.8s, proxy.ts: 482ms, application-code: 293ms)
+ GET /api/credits/costs 200 in 823ms (next.js: 8ms, proxy.ts: 320ms, application-code: 494ms)
+○ Compiling /api/image/generate/route ...
+ POST /api/image/generate 400 in 9.4s (next.js: 7.7s, proxy.ts: 32ms, application-code: 1685ms)

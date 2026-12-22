@@ -1,0 +1,51 @@
+▲ Next.js 16.4.3 (webpack)
+- Local:         http://127.0.0.1:3073
+- Network:       http://127.0.0.1:3073
+- Environments: .env.local
+✓ Ready in 1259ms
+✓ Running next.config.mjs took 62ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-accounting-local/types/**/*.ts'
+  	- include was updated to add '.next-accounting-local/dev/types/**/*.ts'
+
+⚠ The Edge Runtime is deprecated. You can use the "nodejs" runtime instead. Learn more: https://nextjs.org/docs/messages/edge-runtime-deprecated
+
+○ Compiling /api/app/shell/route ...
+ GET /api/app/shell?path=/accounting 200 in 8.1s (next.js: 6.6s, proxy.ts: 320ms, application-code: 1192ms)
+ GET /api/accounting/dashboard 200 in 2.8s (next.js: 1685ms, proxy.ts: 118ms, application-code: 989ms)
+ GET /api/accounting/accounts 200 in 758ms (next.js: 383ms, proxy.ts: 132ms, application-code: 243ms)
+ GET /api/accounting/journal-entries 200 in 518ms (next.js: 419ms, proxy.ts: 16ms, application-code: 83ms)
+ GET /api/accounting/expenses 200 in 492ms (next.js: 406ms, proxy.ts: 11ms, application-code: 75ms)
+ GET /api/accounting/vendors 200 in 440ms (next.js: 347ms, proxy.ts: 7ms, application-code: 86ms)
+ GET /api/accounting/bank-accounts 200 in 430ms (next.js: 339ms, proxy.ts: 8ms, application-code: 83ms)
+ GET /api/accounting/bank-transactions 200 in 466ms (next.js: 371ms, proxy.ts: 7ms, application-code: 88ms)
+ GET /api/accounting/employees 200 in 487ms (next.js: 391ms, proxy.ts: 7ms, application-code: 90ms)
+ GET /api/accounting/payroll-runs 200 in 484ms (next.js: 389ms, proxy.ts: 8ms, application-code: 87ms)
+ GET /api/accounting/budgets 200 in 527ms (next.js: 418ms, proxy.ts: 8ms, application-code: 101ms)
+ GET /api/accounting/tax-rates 200 in 498ms (next.js: 412ms, proxy.ts: 9ms, application-code: 78ms)
+ GET /api/accounting/reports/vat 200 in 581ms (next.js: 480ms, proxy.ts: 7ms, application-code: 94ms)
+ GET /api/accounting/fiscal-periods 200 in 532ms (next.js: 436ms, proxy.ts: 7ms, application-code: 89ms)
+ GET /api/accounting/owner-statements 200 in 851ms (next.js: 733ms, proxy.ts: 7ms, application-code: 111ms)
+ GET /api/accounting/scheduled-reports 200 in 646ms (next.js: 537ms, proxy.ts: 6ms, application-code: 103ms)
+ POST /api/accounting/journal-entries 403 in 34ms (next.js: 9ms, proxy.ts: 10ms, application-code: 15ms)
+ GET /api/app/shell?path=/accounting 200 in 1288ms (next.js: 1035ms, proxy.ts: 11ms, application-code: 242ms)
+ GET /api/accounting/dashboard 200 in 419ms (next.js: 322ms, proxy.ts: 9ms, application-code: 87ms)
+ GET /api/accounting/accounts 200 in 404ms (next.js: 320ms, proxy.ts: 8ms, application-code: 76ms)
+ GET /api/accounting/journal-entries 200 in 64ms (next.js: 12ms, proxy.ts: 7ms, application-code: 46ms)
+ GET /api/accounting/expenses 200 in 377ms (next.js: 294ms, proxy.ts: 8ms, application-code: 76ms)
+ GET /api/accounting/vendors 200 in 397ms (next.js: 304ms, proxy.ts: 7ms, application-code: 86ms)
+ GET /api/accounting/bank-accounts 200 in 400ms (next.js: 317ms, proxy.ts: 18ms, application-code: 66ms)
+ GET /api/accounting/bank-transactions 200 in 360ms (next.js: 283ms, proxy.ts: 6ms, application-code: 71ms)
+ GET /api/accounting/employees 200 in 502ms (next.js: 407ms, proxy.ts: 9ms, application-code: 85ms)
+ GET /api/accounting/payroll-runs 200 in 472ms (next.js: 377ms, proxy.ts: 10ms, application-code: 85ms)
+ GET /api/accounting/budgets 200 in 441ms (next.js: 349ms, proxy.ts: 7ms, application-code: 85ms)
+ GET /api/accounting/tax-rates 200 in 97ms (next.js: 24ms, proxy.ts: 15ms, application-code: 58ms)
+ GET /api/accounting/reports/vat 200 in 60ms (next.js: 15ms, proxy.ts: 8ms, application-code: 36ms)
+ GET /api/accounting/fiscal-periods 200 in 59ms (next.js: 11ms, proxy.ts: 6ms, application-code: 41ms)
+ GET /api/accounting/owner-statements 200 in 77ms (next.js: 13ms, proxy.ts: 6ms, application-code: 57ms)
+ GET /api/accounting/scheduled-reports 200 in 62ms (next.js: 12ms, proxy.ts: 6ms, application-code: 43ms)
+ POST /api/accounting/journal-entries 201 in 96ms (next.js: 7ms, proxy.ts: 7ms, application-code: 81ms)
+ POST /api/accounting/journal-entries/cmvvrcm2h000v3avo84zkcndo 200 in 1956ms (next.js: 1816ms, proxy.ts: 6ms, application-code: 134ms)

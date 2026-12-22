@@ -1,0 +1,76 @@
+▲ Next.js 16.4.3 (Turbopack)
+- Local:         http://127.0.0.1:3073
+- Network:       http://127.0.0.1:3073
+- Environments: .env.local
+✓ Ready in 3.6s
+✓ Running next.config.mjs took 167ms
+Turbopack build encountered 1 error:
+./src/app
+Error: Could not find the Next.js package (next/package.json)
+Resolved from: C:\Claude Projects\AI Chat\ai-platform-voice\src\app
+Filesystem root used for resolution: C:\Claude Projects\AI Chat\ai-platform-voice
+
+Possible causes:
+  - node_modules is being reorganized by a concurrent install (e.g. pnpm adding a package with a `next` peer dependency). This is transient and should clear once the install completes.
+  - node_modules/next was removed, renamed, or has a broken symlink.
+  - The workspace root is incorrect — see turbopack.root in the Next.js config docs for how to configure it.
+  - In a monorepo, the Next.js package may only exist in a directory above the closest directory containing a package manager lockfile. The workspace root is detected by locating the nearest package manager lockfile.
+  - Next.js is installed globally rather than as a project dependency. This is not supported; install it locally.
+
+Note: To ensure a hermetic build and a portable cache, files outside of the workspace root are not compiled.
+
+https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory
+
+
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-phase-e-local/types/**/*.ts'
+  	- include was updated to add '.next-phase-e-local/dev/types/**/*.ts'
+
+⚠ The Edge Runtime is deprecated. You can use the "nodejs" runtime instead. Learn more: https://nextjs.org/docs/messages/edge-runtime-deprecated
+
+✓ Generated AGENTS.md for AI agents. Set `agentRules: false` in next.config to disable.
+Error: ENOENT: no such file or directory, open 'C:\Claude Projects\AI Chat\ai-platform-voice\.next-phase-e-local\dev\server\pages\_app\build-manifest.json'
+    at ignore-listed frames {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'C:\\Claude Projects\\AI Chat\\ai-platform-voice\\.next-phase-e-local\\dev\\server\\pages\\_app\\build-manifest.json'
+}
+Error: ENOENT: no such file or directory, open 'C:\Claude Projects\AI Chat\ai-platform-voice\.next-phase-e-local\dev\server\pages\_app\build-manifest.json'
+    at ignore-listed frames {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'C:\\Claude Projects\\AI Chat\\ai-platform-voice\\.next-phase-e-local\\dev\\server\\pages\\_app\\build-manifest.json'
+}
+Error: ENOENT: no such file or directory, open 'C:\Claude Projects\AI Chat\ai-platform-voice\.next-phase-e-local\dev\server\pages\_app\build-manifest.json'
+    at ignore-listed frames {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'C:\\Claude Projects\\AI Chat\\ai-platform-voice\\.next-phase-e-local\\dev\\server\\pages\\_app\\build-manifest.json'
+}
+Error: ENOENT: no such file or directory, open 'C:\Claude Projects\AI Chat\ai-platform-voice\.next-phase-e-local\dev\server\pages\_app\build-manifest.json'
+    at ignore-listed frames {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'C:\\Claude Projects\\AI Chat\\ai-platform-voice\\.next-phase-e-local\\dev\\server\\pages\\_app\\build-manifest.json'
+}
+Error: ENOENT: no such file or directory, open 'C:\Claude Projects\AI Chat\ai-platform-voice\.next-phase-e-local\dev\server\pages\_app\build-manifest.json'
+    at ignore-listed frames {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'C:\\Claude Projects\\AI Chat\\ai-platform-voice\\.next-phase-e-local\\dev\\server\\pages\\_app\\build-manifest.json'
+}
+Error: ENOENT: no such file or directory, open 'C:\Claude Projects\AI Chat\ai-platform-voice\.next-phase-e-local\dev\server\pages\_app\build-manifest.json'
+    at ignore-listed frames {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'C:\\Claude Projects\\AI Chat\\ai-platform-voice\\.next-phase-e-local\\dev\\server\\pages\\_app\\build-manifest.json'
+}
