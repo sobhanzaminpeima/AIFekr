@@ -10,7 +10,7 @@ import { graphemes, estimatedSeconds, splitProject, creditsFor, type VoicePolicy
 import type { SpeechCatalog } from "@/lib/voice-studio/provider";
 import "./voice-studio.css";
 import "./studio-layout.css";
-import {voiceErrorMessage} from "@/lib/voice-studio/errors";
+import {publicVoiceMessage} from "@/lib/voice-studio/errors";
 import UpgradeCard from "@/components/growth/UpgradeCard";
 import { growthEvent } from "@/components/growth/GrowthTracker";
 type Project = {
@@ -51,7 +51,7 @@ type Data = {
     access?: { planAllowed: boolean; storageReady: boolean; trialRemaining?: number; trialMaxSeconds?: number };
     policy: VoicePolicy;
     catalog: SpeechCatalog | null;
-    catalogError: string | null;
+    catalogError: string | null; outage?: boolean;
     credits: number;
     projects: Project[];
     presets: Preset[];
@@ -64,7 +64,7 @@ export default function VoiceStudio() {
         use_speaker_boost?: boolean;
         emotion?: (typeof VOICE_EMOTIONS)[number];
     }>({}), [audioVersion, setAudioVersion] = useState(0);
-    const errorText = (code: string) => { const known: Record<string, string> = { INSUFFICIENT_CREDITS: t("کردیت کافی نیست؛ کیف پول را شارژ کنید.", "Insufficient credits. Top up your wallet.", "Nicht genügend Credits. Guthaben aufladen.", "Yetersiz kredi. Bakiyenizi yükleyin."), VOICE_STUDIO_DISABLED: t("تولید صدا هنوز توسط مدیر فعال نشده است. متن شما قابل ذخیره است.", "Generation is not enabled by the admin yet. You can save your text.", "Generierung noch nicht freigeschaltet. Text kann gespeichert werden.", "Üretim yönetici tarafından açılmadı. Metninizi kaydedebilirsiniz."), CATALOG_NOT_VERIFIED: t("اتصال و فهرست صداها نیازمند بررسی مدیر است.", "The admin must verify connectivity and the voice catalog.", "Der Administrator muss Verbindung und Stimmen prüfen.", "Yönetici bağlantı ve ses listesini doğrulamalıdır.") }; if(voiceErrorMessage(code,lang)!==code)return voiceErrorMessage(code,lang);return known[code] || `${t("عملیات انجام نشد", "Action failed", "Aktion fehlgeschlagen", "İşlem başarısız")}: ${code}`; };
+    const errorText = (code: string) => { const known: Record<string, string> = { INSUFFICIENT_CREDITS: t("کردیت کافی نیست؛ کیف پول را شارژ کنید.", "Insufficient credits. Top up your wallet.", "Nicht genügend Credits. Guthaben aufladen.", "Yetersiz kredi. Bakiyenizi yükleyin."), VOICE_STUDIO_DISABLED: t("تولید صدا هنوز توسط مدیر فعال نشده است. متن شما قابل ذخیره است.", "Generation is not enabled by the admin yet. You can save your text.", "Generierung noch nicht freigeschaltet. Text kann gespeichert werden.", "Üretim yönetici tarafından açılmadı. Metninizi kaydedebilirsiniz."), CATALOG_NOT_VERIFIED: t("اتصال و فهرست صداها نیازمند بررسی مدیر است.", "The admin must verify connectivity and the voice catalog.", "Der Administrator muss Verbindung und Stimmen prüfen.", "Yönetici bağlantı ve ses listesini doğrulamalıdır.") }; if(publicVoiceMessage(code,lang)!==code)return publicVoiceMessage(code,lang);return known[code] || `${t("عملیات انجام نشد", "Action failed", "Aktion fehlgeschlagen", "İşlem başarısız")}: ${code}`; };
     const initialProject=useRef(false);
     const player=useRef<HTMLAudioElement|null>(null), [playing,setPlaying]=useState(""), [presetId,setPresetId]=useState("");
     // One shared player for voice previews instead of a full audio control per card.
@@ -154,7 +154,7 @@ export default function VoiceStudio() {
     const voices = data?.catalog?.voices.filter(v => (!data.policy.allowedVoices.length || data.policy.allowedVoices.includes(v.id)) && `${v.name} ${Object.values(v.labels).join(" ")}`.toLowerCase().includes(voiceSearch.toLowerCase()) && (!styleFilter || v.labels.gender === styleFilter)) || [];
     if (!data)
         return <div className="vs-shell" role="status">{error ? errorText(error) : t("در حال دریافت استودیو…", "Loading studio…", "Studio wird geladen…", "Stüdyo yükleniyor…")}</div>;
-    const blockedReason=!data.policy.enabled?errorText("VOICE_STUDIO_DISABLED"):data.access&&!data.access.planAllowed&&!(data.access.trialRemaining??0)?errorText(data.policy.paidAccess?"CREDITS_TO_CONTINUE":"PLAN_REQUIRED"):!text.trim()?t("اول متن گویندگی را بنویسید.","Write the narration text first.","Zuerst den Sprechtext schreiben.","Önce seslendirme metnini yazın."):!voiceId?t("یک صدا از فهرست صداها انتخاب کنید.","Choose a voice from the voice list.","Eine Stimme aus der Liste wählen.","Ses listesinden bir ses seçin."):!model?t("برای این زبان مدلی فعال نیست.","No enabled model supports this language.","Kein aktiviertes Modell unterstützt diese Sprache.","Bu dil için etkin model yok."):graphemes(text)>data.policy.maxCharacters?errorText("PROJECT_TEXT_TOO_LONG"):data.credits<reserved?errorText("INSUFFICIENT_CREDITS"):offline?t("اتصال اینترنت برقرار نیست.","You are offline.","Sie sind offline.","Çevrimdışısınız."):"";
+    const blockedReason=!data.policy.enabled?errorText("VOICE_STUDIO_DISABLED"):data.outage?errorText("VOICE_TEMPORARILY_UNAVAILABLE"):data.access&&!data.access.planAllowed&&!(data.access.trialRemaining??0)?errorText(data.policy.paidAccess?"CREDITS_TO_CONTINUE":"PLAN_REQUIRED"):!text.trim()?t("اول متن گویندگی را بنویسید.","Write the narration text first.","Zuerst den Sprechtext schreiben.","Önce seslendirme metnini yazın."):!voiceId?t("یک صدا از فهرست صداها انتخاب کنید.","Choose a voice from the voice list.","Eine Stimme aus der Liste wählen.","Ses listesinden bir ses seçin."):!model?t("برای این زبان مدلی فعال نیست.","No enabled model supports this language.","Kein aktiviertes Modell unterstützt diese Sprache.","Bu dil için etkin model yok."):graphemes(text)>data.policy.maxCharacters?errorText("PROJECT_TEXT_TOO_LONG"):data.credits<reserved?errorText("INSUFFICIENT_CREDITS"):offline?t("اتصال اینترنت برقرار نیست.","You are offline.","Sie sind offline.","Çevrimdışısınız."):"";
     const genders=[...new Set(data.catalog?.voices.map(v => v.labels.gender).filter(Boolean))];
     const current=data.projects.find(p=>p.id===id);
     const hasReady=generations.some(g=>g.status==="READY");

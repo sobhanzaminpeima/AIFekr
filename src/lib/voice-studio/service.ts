@@ -10,6 +10,7 @@ import { voicePolicy } from "./config";
 import { speechCatalog, voiceSettingsSchema } from "./provider";
 import { VoiceError, creditsFor, graphemes, splitProject, estimatedSeconds, projectText, trialRemaining, effectivePolicy, type VoicePolicy } from "./domain";
 import { trackEvent } from "@/lib/growth/events";
+import { publicJobCode, publicVoiceCode } from "./errors";
 import { providerPaused } from "@/lib/monitoring/providerHealth";
 export async function voiceScope(userId: string) { const context = await resolveOrganizationContext(userId); return { userId, businessId: context?.businessId ?? null }; }
 export type VoicePreset = {
@@ -67,7 +68,7 @@ export async function bootstrap(userId: string, device?: string | null) { const 
     catalog = await speechCatalog();
 }
 catch (e) {
-    catalogError = e instanceof VoiceError ? e.code : "CATALOG_UNAVAILABLE";
+    catalogError = publicVoiceCode(e instanceof VoiceError ? e.code : "CATALOG_UNAVAILABLE");
 } return { outage: await providerPaused("elevenlabs"), access, policy: { enabled: policy.enabled, paidAccess: policy.paidAccess, version: policy.version, maxCharacters: policy.maxCharacters, maxDurationSeconds: effectivePolicy(policy, trialLeft > 0).maxDurationSeconds, trialFree: policy.trialFree, creditsPerInterval: policy.creditsPerInterval, modelCreditsPerInterval: policy.modelCreditsPerInterval, billingInterval: policy.billingInterval, allowedModels: policy.allowedModels, allowedVoices: policy.allowedVoices }, catalog, catalogError, presets: await presetsFor(userId), credits: await getAvailableCredits(userId), projects: await prisma.voiceStudioProject.findMany({ where: { ...await voiceScope(userId), deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 100 }) }; }
 export async function saveProject(userId: string, input: {
     id?: string;
@@ -212,5 +213,5 @@ export async function audioUrl(userId: string, id: string, download = false) { c
 /** Audio kept on the server's disk (R2 fallback) is streamed by the route itself, with the same owner and expiry checks. */
 export async function localAudio(userId: string, id: string) { const row = await ownedGeneration(userId, id); if (row.status !== "READY" || !isLocalKey(row.storageKey) || !row.expiresAt || row.expiresAt <= new Date())
     return null; return readLocalAudio(row.storageKey); }
-export function publicGeneration(row: VoiceStudioGeneration) { const output = { ...row }; for (const key of ["storageKey", "pricingSnapshot", "usageLogId", "payerTeamId", "mirroredAi", "inputHash"] as const)
+export function publicGeneration(row: VoiceStudioGeneration) { const output = { ...row, errorCode: publicJobCode(row.status, row.errorCode) }; for (const key of ["storageKey", "pricingSnapshot", "usageLogId", "payerTeamId", "mirroredAi", "inputHash"] as const)
     Reflect.deleteProperty(output, key); return output; }

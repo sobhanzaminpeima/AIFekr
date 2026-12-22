@@ -4,6 +4,7 @@ import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { rateLimit } from "@/lib/utils/rateLimit";
 import { bootstrap, saveProject, deleteProject, ownedProject, ownedGeneration, enqueueSpeech, cancelGeneration, audioUrl, localAudio, voiceScope, publicGeneration, savePreset, deletePreset } from "@/lib/voice-studio/service";
 import { VoiceError } from "@/lib/voice-studio/domain";
+import { publicVoiceCode } from "@/lib/voice-studio/errors";
 import { prisma } from "@/lib/db/prisma";
 import { boundedJson } from "@/lib/voice-studio/request";
 import { randomUUID } from "node:crypto";
@@ -13,7 +14,7 @@ const DEVICE_COOKIE = "aifekr_did";
 const deviceOf = (req: NextRequest) => { const v = req.cookies.get(DEVICE_COOKIE)?.value; return v && /^[0-9a-f-]{36}$/.test(v) ? v : null; };
 import { classifyFailure, recordGenerationFailed, recordGenerationStarted } from "@/lib/growth/generation";
 export const dynamic = "force-dynamic";
-function failure(e: unknown) { return NextResponse.json({ code: e instanceof VoiceError ? e.code : e instanceof z.ZodError ? "INVALID_INPUT" : "VOICE_STUDIO_UNAVAILABLE" }, { status: e instanceof VoiceError ? e.status : e instanceof z.ZodError ? 400 : 503 }); }
+function failure(e: unknown) { return NextResponse.json({ code: e instanceof VoiceError ? publicVoiceCode(e.code) : e instanceof z.ZodError ? "INVALID_INPUT" : "VOICE_STUDIO_UNAVAILABLE" }, { status: e instanceof VoiceError ? e.status : e instanceof z.ZodError ? 400 : 503 }); }
 export async function GET(req: NextRequest) { const user = await requireAuth(req); if (!user)
     return unauthorizedResponse(req); try {
     const id = req.nextUrl.searchParams.get("audio");

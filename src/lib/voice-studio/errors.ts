@@ -43,8 +43,27 @@ export const VOICE_ERRORS:Record<string,[string,string,string,string]>={
  INVALID_ORIGIN:["درخواست از صفحهٔ معتبر ارسال نشد؛ صفحه را تازه کنید.", "The request didn't come from a valid page; refresh the page.", "Ungültige Herkunft; Seite neu laden.", "Geçersiz kaynak; sayfayı yenileyin."],
  VOICE_STUDIO_UNAVAILABLE:["استودیوی صدا موقتاً در دسترس نیست.", "Voice Studio is temporarily unavailable.", "Das Sprachstudio ist vorübergehend nicht verfügbar.", "Ses Stüdyosu geçici olarak kullanılamıyor."],
  LOAD_FAILED:["استودیو بارگذاری نشد؛ صفحه را تازه کنید.", "The studio couldn't load; refresh the page.", "Studio konnte nicht geladen werden.", "Stüdyo yüklenemedi; sayfayı yenileyin."],
+ // What customers read when the outside service fails: what happened, their credits, what to do. Never a provider name or code.
+ VOICE_TEMPORARILY_UNAVAILABLE:["ساخت صدا موقتاً در دسترس نیست. کردیتی کم نمی‌شود و متن شما می‌ماند؛ کمی بعد دوباره امتحان کنید.", "Voice generation is temporarily unavailable. No credits are used and your text is kept; please try again later.", "Die Sprachgenerierung ist vorübergehend nicht verfügbar. Es werden keine Credits berechnet und Ihr Text bleibt erhalten; bitte später erneut versuchen.", "Ses üretimi geçici olarak kullanılamıyor. Kredi düşülmez ve metniniz korunur; lütfen daha sonra tekrar deneyin."],
+ VOICE_FAILED_REFUNDED:["صدا ساخته نشد و کردیتی از شما کم نشد؛ هر مبلغ رزروشده کامل برگشت. متن شما مانده است؛ کمی بعد دوباره «ساخت» را بزنید.", "The voice was not made and you were not charged; anything reserved was returned in full. Your text is kept; try again a little later.", "Die Stimme wurde nicht erstellt und nichts berechnet; Reserviertes wurde vollständig erstattet. Ihr Text bleibt erhalten; bitte etwas später erneut versuchen.", "Ses üretilemedi ve ücret alınmadı; ayrılan kredi tamamen iade edildi. Metniniz duruyor; biraz sonra tekrar deneyin."],
+ VOICE_UNDER_REVIEW:["نتیجهٔ این ساخت هنوز مشخص نیست و در حال بررسی است. کردیت آن فعلاً رزرو مانده؛ اگر صدایی تحویل نشود کامل برمی‌گردد. لازم نیست دوباره بسازید.", "The result of this job is not confirmed yet and is being checked. Its credits stay reserved for now and are returned in full if no audio is delivered. You don't need to make it again.", "Das Ergebnis ist noch nicht bestätigt und wird geprüft. Die Credits bleiben vorerst reserviert und werden vollständig erstattet, falls kein Audio geliefert wird.", "Bu işin sonucu henüz kesin değil, inceleniyor. Kredisi şimdilik ayrılmış durumda; ses teslim edilmezse tamamen iade edilir."],
+ VOICE_TOO_LONG_REFUNDED:["صدای ساخته‌شده از سقف زمان بلندتر شد؛ کردیت کامل برگشت. متن را کوتاه‌تر کنید و دوباره بسازید.", "The audio came out longer than the limit, so your credits were returned in full. Shorten the text and try again.", "Das Audio war länger als erlaubt; Ihre Credits wurden vollständig erstattet. Bitte den Text kürzen.", "Ses süre sınırını aştı; krediniz tamamen iade edildi. Metni kısaltıp tekrar deneyin."],
  REQUEST_FAILED:["درخواست انجام نشد؛ دوباره تلاش کنید.", "The request failed; please try again.", "Anfrage fehlgeschlagen.", "İstek başarısız; tekrar deneyin."],
 };
+/** Codes about the outside service or our own set-up. They mean something to an admin and nothing to a customer. */
+const INTERNAL=/^(ELEVENLABS_|PROVIDER_|CATALOG_|QUOTA_UNAVAILABLE|NO_SUPPORTED_|INVALID_PROVIDER|PRECHECK_|MODULE_PAUSED|ADMIN_CONFIRMED|MALFORMED_|EMPTY_|AUDIO_TOO_LARGE|AUDIO_TRANSFER|OUTCOME_|WORKER_|INVALID_FINAL|RESERVATION_|JOB_CHANGED)/;
+/** The code a customer may receive for a refused request. */
+export const publicVoiceCode=(code:string)=>INTERNAL.test(code)?"VOICE_TEMPORARILY_UNAVAILABLE":code;
+/** The code a customer may receive for one of their finished or stuck jobs. */
+export function publicJobCode(status:string,code:string|null):string|null{
+ if(status==="REVIEW")return "VOICE_UNDER_REVIEW";
+ if(status!=="FAILED")return null;
+ return code==="OUTPUT_OVER_LIMIT_FULL_REFUND"?"VOICE_TOO_LONG_REFUNDED":"VOICE_FAILED_REFUNDED";
+}
+/** Admin wording: an unknown code is shown as it is. Customer screens use publicVoiceMessage. */
 export function voiceErrorMessage(code:string,lang:Lang){
  return VOICE_ERRORS[code]?tri(lang,...VOICE_ERRORS[code]):code;
+}
+export function publicVoiceMessage(code:string,lang:Lang){
+ return tri(lang,...(VOICE_ERRORS[publicVoiceCode(code)]??VOICE_ERRORS.REQUEST_FAILED));
 }
