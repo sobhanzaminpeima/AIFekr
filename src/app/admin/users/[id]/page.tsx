@@ -166,11 +166,23 @@ export default function AdminUserDetailPage() {
       });
       const data=await res.json();
       if (!res.ok) { toast.error(data.error||"خطا در بروزرسانی ماژول"); return; }
-      if(moduleKey==="student.workspace"){await load();toast.success(enabled?"فضای دانشجویی فعال و کاربر به فهرست دانشجویان اضافه شد":"دسترسی دانشجویی به‌روزرسانی شد");}
+      if(moduleKey==="student.workspace"){if(data.notice)toast(data.notice,{duration:9000});else toast.success("دسترسی دانشجویی به‌روزرسانی شد");}
       setModules((prev) => prev && prev.map((m) => (m.key === moduleKey ? { ...m, override: enabled } : m)));
     } finally {
       setSavingModuleKey(null);
     }
+  }
+
+  /** On purpose, with its own button: grants the 90-day student package (plan, account type and credits change). */
+  async function activateStudentPackage() {
+    setSavingModuleKey("student.workspace");
+    try {
+      const res = await fetch(`/api/admin/users/${id}/student`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days: 90 }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { toast.error(data.error || "فعال‌سازی دانشجویی انجام نشد"); return; }
+      await load();
+      toast.success("پکیج دانشجویی فعال و کاربر به فهرست دانشجویان اضافه شد");
+    } finally { setSavingModuleKey(null); }
   }
 
   async function saveProfile() {
@@ -431,7 +443,7 @@ export default function AdminUserDetailPage() {
       <section className="rounded-2xl border p-5 space-y-3" style={{borderColor:"var(--border)",background:"var(--surface-1)"}}>
         <h2 className="font-semibold">حساب دانشجویی</h2><p className="text-sm opacity-70">فعال‌سازی فضای دانشگاه/مدرسه، پکیج ۹۰ روزه و اعتبار دانشجویی؛ کاربر در فیلتر دانشجویان نمایش داده می‌شود. اعتبار حساب فعال دوباره اضافه نمی‌شود.</p>
         <p>نوع حساب: {user.accountType==="STUDENT"?"دانشجو":user.accountType==="BUSINESS"?"کسب‌وکار":"شخصی"}</p>
-        <button disabled={savingModuleKey!==null} onClick={()=>void setModuleOverride("student.workspace",true)} className="rounded-xl bg-indigo-600 px-4 py-3 text-white disabled:opacity-50">فعال‌سازی پکیج دانشجویی</button>
+        <button disabled={savingModuleKey!==null} onClick={()=>void activateStudentPackage()} className="rounded-xl bg-indigo-600 px-4 py-3 text-white disabled:opacity-50">فعال‌سازی پکیج دانشجویی</button>
       </section>
       {/* Per-user module toggles (e.g. enabling just "Property Management"
       */}

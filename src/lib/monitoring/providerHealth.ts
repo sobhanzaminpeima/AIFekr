@@ -24,12 +24,21 @@ export type ProviderHealth = {
   alertedAt: string | null;
   /** An admin fixed something: let the next request through before the pause ends. */
   retryNow?: boolean;
+  /** The service was reopened by our own free check, not by an admin (see `reopenAfterProbe`). */
+  probed?: boolean;
+  /** A real request failed right after such a check: the free check cannot see this problem, so only the timed retry or an admin reopens. */
+  probeFailed?: boolean;
 };
 export type ProviderFailure = { code: string; httpStatus?: number | null; detail?: string | null };
 
 export const ALERT_AFTER = 3;
 /** While down, one attempt is let through after this long, so the service comes back by itself. */
 export const RETRY_AFTER_MS = 15 * 60_000;
+/** A missing permission is fixed in the provider's own panel, where we cannot see it: try again sooner. A refused attempt is refunded. */
+export const PERMISSION_RETRY_MS = 3 * 60_000;
+const PROBE_AFTER_MS = 2 * 60_000;
+/** Problems of the account (key, permission, payment, quota) that a person fixes elsewhere. */
+const ACCOUNT = /(API_KEY|PERMISSION|AUTHORIZATION|UNUSUAL_ACTIVITY|PAYMENT|SUBSCRIPTION|QUOTA|HTTP_401|HTTP_403)/;
 const REALERT_AFTER_MS = 24 * 60 * 60_000;
 const PREFIX = "providerHealth:";
 /** These do not fix themselves, so one is enough to stop taking orders. */
@@ -71,7 +80,11 @@ export function isFailing(h: ProviderHealth | null): boolean {
 /** Should new paid requests be refused right now? */
 export function isPaused(h: ProviderHealth | null, now = Date.now()): boolean {
   if (!h || !isFailing(h) || h.retryNow || !h.lastFailureAt) return false;
-  return now - Date.parse(h.lastFailureAt) < RETRY_AFTER_MS;
+  return now - Date.parse(h.lastFailureAt) < (/MISSING_PERMISSIONS$/.test(h.code ?? "") ? PERMISSION_RETRY_MS : RETRY_AFTER_MS);
+}
+/** Is it worth asking the provider, with free read-only calls, whether the account problem is fixed? */
+export function shouldProbe(h: ProviderHealth | null, now = Date.now()): h is ProviderHealth {
+  return !!h && isPaused(h, now) && !h.probeFailed && ACCOUNT.test(h.code ?? "") && !/text_to_speech/i.test(h.detail ?? "") && now - Date.parse(h.lastFailureAt!) >= PROBE_AFTER_MS;
 }
 export const providerPaused = async (id: string) => isPaused(await providerHealth(id).catch(() => null));
 
@@ -87,6 +100,7 @@ export async function recordProviderFailure(id: string, name: string, failure: P
       const health: ProviderHealth = {
         id, name, failures: (old?.failures ?? 0) + 1, code: failure.code, httpStatus: failure.httpStatus ?? null, detail: redact(failure.detail),
         lastFailureAt: now.toISOString(), lastSuccessAt: old?.lastSuccessAt ?? null, alertedAt: old?.alertedAt ?? null,
+        ...(old?.probeFailed || (old?.retryNow && old.probed) ? { probeFailed: true } : {}),
       };
       const alert = health.failures >= ALERT_AFTER && (!health.alertedAt || now.getTime() - Date.parse(health.alertedAt) > REALERT_AFTER_MS);
       if (alert) health.alertedAt = now.toISOString();
@@ -116,7 +130,14 @@ export async function recordProviderSuccess(id: string, name: string): Promise<v
 export async function allowProviderRetry(id: string): Promise<void> {
   const old = await providerHealth(id);
   if (!old || !old.failures) return;
-  await prisma.siteSetting.update({ where: { key: PREFIX + id }, data: { value: JSON.stringify({ ...old, retryNow: true }) } });
+  await prisma.siteSetting.update({ where: { key: PREFIX + id }, data: { value: JSON.stringify({ ...old, retryNow: true, probed: undefined, probeFailed: undefined }) } });
+}
+
+/** Our free check passed: open again without waiting for an admin. */
+export async function reopenAfterProbe(id: string): Promise<void> {
+  const old = await providerHealth(id);
+  if (!old || !shouldProbe(old)) return;
+  await prisma.siteSetting.update({ where: { key: PREFIX + id }, data: { value: JSON.stringify({ ...old, retryNow: true, probed: true }) } });
 }
 
 /** Runs one provider call and records how it went. A null result means "not configured" and records nothing. */

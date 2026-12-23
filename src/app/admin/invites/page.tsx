@@ -6,6 +6,7 @@ import { Sparkles, Search, Copy, Check, RefreshCw, ArrowRight, Download } from "
 import toast from "react-hot-toast";
 import { toPng } from "html-to-image";
 import InviteCardCanvas, { CARD_WIDTH, CARD_HEIGHT, type CardLang } from "@/components/admin/InviteCardCanvas";
+import { inviteOffer, type InvitePackage } from "@/lib/admin/inviteOffer";
 import { generateQrDataUrl } from "@/lib/utils/qrCode";
 
 /**
@@ -35,6 +36,8 @@ interface UserDetail {
   accountType?:string;
   plan?:string;
   planExpiry?:string|null;
+  crmPlan?:string|null;
+  crmPlanExpiry?:string|null;
 }
 
 interface SearchResult {
@@ -47,7 +50,7 @@ interface SearchResult {
 const TEMPLATES: Record<Lang, string> = {
   fa: `سلام {نام کاربر} عزیز 👋
 
-به AIfekr خوش اومدی! یک هفته دسترسی کامل Pro + پکیج املاک برات فعال کردیم تا خودت امتحان کنی.
+به AIfekr خوش اومدی! {offer}
 
 🔑 یوزرنیم: {یوزرنیم}
 🔑 پسورد موقت: {پسورد}
@@ -59,7 +62,7 @@ const TEMPLATES: Record<Lang, string> = {
 تیم AIfekr`,
   en: `Hi {UserName} 👋
 
-Welcome to AIfekr! We've activated 7 days of full Pro access + the complete Real Estate package for you to try.
+Welcome to AIfekr! {offer}
 
 🔑 Username: {Username}
 🔑 Temporary password: {Password}
@@ -69,9 +72,9 @@ Your personal link: {ReferralLink}
 
 Reach out anytime with questions.
 The AIfekr Team`,
-  de: `Hallo {Benutzername} 👋
+  de: `Hallo {Name} 👋
 
-Willkommen bei AIfekr! Wir haben 7 Tage vollen Pro-Zugang + das komplette Immobilien-Paket für dich freigeschaltet.
+Willkommen bei AIfekr! {offer}
 
 🔑 Benutzername: {Benutzername}
 🔑 Vorläufiges Passwort: {Passwort}
@@ -83,7 +86,7 @@ Bei Fragen sind wir für dich da.
 Das AIfekr-Team`,
   tr: `Hi {UserName} 👋
 
-Welcome to AIfekr! We've activated 7 days of full Pro access + the complete Real Estate package for you to try.
+Welcome to AIfekr! {offer}
 
 🔑 Username: {Username}
 🔑 Temporary password: {Password}
@@ -97,15 +100,14 @@ The AIfekr Team`,
 
 const LANG_LABEL: Record<Lang, string> = { fa: "فارسی 🇮🇷", en: "English 🇬🇧", de: "Deutsch 🇩🇪", tr: "Türkçe 🇹🇷" };
 
-function fillTemplate(lang: Lang, vars: { name: string; username: string; password: string; referralLink: string; trialDays: number }): string {
-  const t = TEMPLATES[lang];
+function fillTemplate(lang: Lang, vars: { name: string; username: string; password: string; referralLink: string; offer: string }): string {
+  const t = TEMPLATES[lang].replaceAll("{offer}", vars.offer).replaceAll("{Name}", vars.name);
   if (lang === "fa") {
     return t
       .replaceAll("{نام کاربر}", vars.name)
       .replaceAll("{یوزرنیم}", vars.username)
       .replaceAll("{پسورد}", vars.password)
-      .replaceAll("{لینک رفرال}", vars.referralLink)
-      .replaceAll("{تعداد روز تریال}", String(vars.trialDays));
+      .replaceAll("{لینک رفرال}", vars.referralLink);
   }
   if (lang === "de") {
     return t
@@ -131,7 +133,7 @@ function InvitePageInner() {
   const [searching, setSearching] = useState(false);
 
   const [studentBusy,setStudentBusy]=useState(false);
-  async function activateStudent(){if(!user)return;setStudentBusy(true);try{const response=await fetch(`/api/admin/users/${user.id}/module-overrides`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({moduleKey:"student.workspace",enabled:true})});const data=await response.json();if(!response.ok)throw new Error(data.error||"فعال‌سازی دانشجویی انجام نشد");setUser(current=>current?{...current,...data.user}:current);toast.success("پکیج دانشجویی فعال شد");}catch(error){toast.error(error instanceof Error?error.message:"خطا");}finally{setStudentBusy(false);}}
+  async function activateStudent(){if(!user)return;setStudentBusy(true);try{const response=await fetch(`/api/admin/users/${user.id}/student`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({days:90})});const data=await response.json();if(!response.ok)throw new Error(data.error||"فعال‌سازی دانشجویی انجام نشد");setUser(current=>current?{...current,...data.user}:current);toast.success("پکیج دانشجویی فعال شد");}catch(error){toast.error(error instanceof Error?error.message:"خطا");}finally{setStudentBusy(false);}}
   const [password, setPassword] = useState<string | null>(null);
   const [generatingPassword, setGeneratingPassword] = useState(false);
   const [lang, setLang] = useState<Lang>("fa");
@@ -210,9 +212,10 @@ function InvitePageInner() {
   const referralLink = user?.referralCode && typeof window !== "undefined"
     ? `${window.location.origin}/register?ref=${user.referralCode}`
     : "";
-  const trialDays = user?.trialStartsAt && user?.trialEndsAt
-    ? Math.round((new Date(user.trialEndsAt).getTime() - new Date(user.trialStartsAt).getTime()) / (24 * 60 * 60 * 1000))
-    : 7;
+  // The text and the card say what the account really has (lib/admin/inviteOffer).
+  const [packages, setPackages] = useState<InvitePackage[]>([]);
+  useEffect(() => { fetch("/api/admin/packages").then((r) => r.json()).then((d) => setPackages(d.packages || [])).catch(() => {}); }, []);
+  const offer = inviteOffer(user ?? {}, lang, packages);
 
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | undefined>(undefined);
   useEffect(() => {
@@ -224,8 +227,8 @@ function InvitePageInner() {
   // manually edited the textarea — never clobber their edits out from under them.
   useEffect(() => {
     if (editedByUser || !user) return;
-    setInviteText(fillTemplate(lang, { name: user.name || username, username, password: password || "••••••••", referralLink, trialDays }));
-  }, [lang, user, username, password, referralLink, trialDays, editedByUser]);
+    setInviteText(fillTemplate(lang, { name: user.name || username, username, password: password || "••••••••", referralLink, offer: offer.line }));
+  }, [lang, user, username, password, referralLink, offer.line, editedByUser]);
 
   async function downloadCard() {
     if (!cardRef.current || !user) return;
@@ -394,7 +397,8 @@ function InvitePageInner() {
                   username={username}
                   password={password || "••••••••"}
                   referralLink={referralLink}
-                  trialDays={trialDays}
+                  badges={offer.badges}
+                  footer={offer.footer}
                   qrCodeDataUrl={qrCodeDataUrl}
                   inviteText={inviteText}
                 />

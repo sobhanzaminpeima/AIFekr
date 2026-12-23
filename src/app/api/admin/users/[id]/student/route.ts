@@ -10,9 +10,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   const admin = await requireAdmin(req);
   if (!admin) return unauthorizedResponse(req);
   if (req.headers.get("origin") !== (process.env.NODE_ENV === "production" ? "https://aifekr.com" : req.nextUrl.origin)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
-  let body: { days: number; reason?: string };
+  let body: { days?: number; reason?: string };
   try {
-    body = z.object({ days: z.number().int().min(1).max(366), reason: z.string().max(500).optional() }).strict().parse(await req.json());
+    body = z.object({ days: z.number().int().min(1).max(366).optional(), reason: z.string().max(500).optional() }).strict().parse(await req.json());
   } catch {
     return NextResponse.json({ error: "مدت باید عدد صحیح بین ۱ تا ۳۶۶ روز باشد" }, { status: 400 });
   }

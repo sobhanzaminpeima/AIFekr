@@ -2,12 +2,12 @@ import { prisma } from "@/lib/db/prisma";
 import { deletePrivateObject, uploadPrivateObject, privateStorageConfigured } from "@/lib/storage/r2";
 import { voicePolicy } from "./config";
 import { finishGeneration } from "./service";
-import { SpeechFailure, synthesize, voiceSettingsSchema, assertSpeechQuota, keepCatalogFresh } from "./provider";
+import { SpeechFailure, synthesize, voiceSettingsSchema, assertSpeechQuota, keepCatalogFresh, refreshSpeechCatalog } from "./provider";
 import { inspectAudio } from "./audio";
 import { VoiceError, type VoicePolicy } from "./domain";
 import { notify } from "@/lib/notifications/create";
 import { recordGenerationFailed, recordGenerationSucceeded } from "@/lib/growth/generation";
-import { isProviderFault, recordProviderFailure, recordProviderSuccess } from "@/lib/monitoring/providerHealth";
+import { isProviderFault, providerHealth, recordProviderFailure, recordProviderSuccess, reopenAfterProbe, shouldProbe } from "@/lib/monitoring/providerHealth";
 import { isLocalKey, LOCAL_PREFIX, readLocalAudio, removeLocalAudio, saveLocalAudio } from "./localAudio";
 /** Counts a failed job against ElevenLabs only when the service, not the text or our own storage, was the cause. */
 async function noteProviderFailure(error: unknown) {
@@ -15,6 +15,20 @@ async function noteProviderFailure(error: unknown) {
     const httpStatus = error instanceof SpeechFailure ? error.httpStatus : null;
     if (!isProviderFault(httpStatus)) return;
     await recordProviderFailure("elevenlabs", "ساخت صدا (ElevenLabs)", { code: error.code, httpStatus, detail: error instanceof SpeechFailure ? error.detail : null });
+}
+/**
+ * Voice creation closed because of the ElevenLabs account (key, permission, quota)?
+ * Each tick asks again with free read-only calls and reopens it once they pass, so nobody has to press "test connection".
+ */
+export async function reopenWhenFixed(): Promise<boolean> {
+    try {
+        if (!shouldProbe(await providerHealth("elevenlabs"))) return false;
+        const { quota } = await refreshSpeechCatalog();
+        if (typeof quota.limit === "number" && typeof quota.used === "number" && quota.limit - quota.used <= 0) return false;
+        await reopenAfterProbe("elevenlabs");
+        return true;
+    }
+    catch { return false; }
 }
 /** Transient database/network failures worth retrying: SQLite busy/timeouts, expired transactions, dropped sockets. */
 export function isTransient(error: unknown): boolean {
@@ -32,7 +46,7 @@ export async function withRetry<T>(fn: () => Promise<T>, attempts = 3, baseMs = 
 }
 export async function processVoiceTick() {
     const policy = await voicePolicy();
-    if (policy.enabled) await keepCatalogFresh();
+    if (policy.enabled) { await keepCatalogFresh(); await reopenWhenFixed(); }
     await prisma.voiceStudioGeneration.updateMany({ where: { status: "RUNNING", startedAt: { lt: new Date(Date.now() - 300000) } }, data: { status: "REVIEW", errorCode: "WORKER_INTERRUPTED_REVIEW_REQUIRED" } });
     // Object deletion is retryable and unbilled. Revoke access before removing bytes.
     const expired = await prisma.voiceStudioGeneration.findMany({ where: { status: "READY", expiresAt: { lte: new Date() } }, take: 10 });

@@ -1,11 +1,10 @@
-import {activateStudentAsAdmin} from "@/lib/student/adminActivation";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { getAllModules } from "@/lib/industry/moduleRegistry";
-import { STUDENT_WORKSPACE_MODULE_KEY } from "@/lib/student/access";
+import { STUDENT_WORKSPACE_MODULE_KEY, isStudentWorkspaceEnabled } from "@/lib/student/access";
 
 async function checkAdmin(req: NextRequest) {
   const user = await requireAuth(req);
@@ -47,6 +46,8 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
 
 // Set or clear a per-customer override. enabled: true/false sets an override;
 // enabled: null removes it so the pack-level default applies again.
+// An override never changes the plan, account type or credits; the student package is
+// granted on purpose through POST /api/admin/users/[id]/student.
 export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const admin = await checkAdmin(req);
@@ -56,19 +57,6 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   if (!moduleKey) return NextResponse.json({ error: "moduleKey is required" }, { status: 400 });
   if (moduleKey !== STUDENT_WORKSPACE_MODULE_KEY && !getAllModules().some((module) => module.key === moduleKey)) {
     return NextResponse.json({ error: "ماژول نامعتبر است" }, { status: 400 });
-  }
-
-  if(moduleKey===STUDENT_WORKSPACE_MODULE_KEY&&enabled===true){
-    try{const user=await activateStudentAsAdmin(params.id,admin.id);
-    return NextResponse.json({user,override:{moduleKey,enabled:true}});}
-    catch(error){
-      const code=error instanceof Error?error.message:"";
-      if(code==="STUDENT_PACKAGE_INACTIVE")return NextResponse.json({error:"پکیج سه‌ماههٔ دانشجویی در مدیریت پکیج‌ها غیرفعال است؛ ابتدا آن را فعال کنید."},{status:409});
-      if(code==="INVALID_STUDENT_DAYS")return NextResponse.json({error:"مدت فعال‌سازی دانشجویی معتبر نیست."},{status:400});
-      if(code.includes("Record to update not found")||code.includes("No User found"))return NextResponse.json({error:"کاربر موردنظر پیدا نشد."},{status:404});
-      console.error("Admin student activation failed",error);
-      return NextResponse.json({error:"فعال‌سازی دانشجویی به‌دلیل خطای داخلی انجام نشد. دوباره تلاش کنید."},{status:500});
-    }
   }
 
   if (enabled === null) {
@@ -87,5 +75,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   });
 
   await prisma.auditLog.create({data:{actorId:admin.id,action:"module_override_updated",targetId:params.id,metadata:JSON.stringify({moduleKey,enabled})}});
-  return NextResponse.json({ override });
+  // The student workspace also needs an active student package: tell the admin instead of granting one silently.
+  const needsPackage = moduleKey === STUDENT_WORKSPACE_MODULE_KEY && enabled && !(await isStudentWorkspaceEnabled({ id: params.id }));
+  return NextResponse.json({ override, ...(needsPackage ? { needsPackage, notice: "اجازهٔ ماژول ثبت شد. پلن، نوع حساب و اعتبار کاربر تغییر نکرد؛ فضای دانشجویی وقتی باز می‌شود که پکیج دانشجویی هم فعال باشد." } : {}) });
 }

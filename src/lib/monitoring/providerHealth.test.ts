@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mail = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("@/lib/email/resend", () => ({ sendEmail: mail }));
 import { prisma } from "@/lib/db/prisma";
-import { allowProviderRetry, isPaused, isProviderFault, providerHealth, providerPaused, recordProviderFailure, recordProviderSuccess, redact, statusOf, RETRY_AFTER_MS } from "./providerHealth";
+import { PERMISSION_RETRY_MS, reopenAfterProbe, shouldProbe, allowProviderRetry, isPaused, isProviderFault, providerHealth, providerPaused, recordProviderFailure, recordProviderSuccess, redact, statusOf, RETRY_AFTER_MS } from "./providerHealth";
 
 const quota = { code: "ELEVENLABS_QUOTA_EXCEEDED", httpStatus: 401, detail: "This request exceeds your quota" };
 let id = "";
@@ -42,6 +42,29 @@ describe("provider health", () => {
     await allowProviderRetry(id);
     expect(await providerPaused(id)).toBe(false);
     expect((await providerHealth(id))?.code).toBe("HTTP_401");
+  });
+  it("probes an account problem, reopens by itself, and does not flap when the real call still fails", async () => {
+    const fail = (code: string, detail: string) => recordProviderFailure(id, "Voice", { code, httpStatus: 401, detail });
+    const age = async () => { const key = `providerHealth:${id}`, h = await providerHealth(id); await prisma.siteSetting.update({ where: { key }, data: { value: JSON.stringify({ ...h, lastFailureAt: new Date(Date.now() - 121_000).toISOString() }) } }); };
+    await fail("ELEVENLABS_INVALID_API_KEY", "Invalid API key");
+    expect(shouldProbe(await providerHealth(id))).toBe(false);
+    await age();
+    expect(shouldProbe(await providerHealth(id))).toBe(true);
+    await reopenAfterProbe(id);
+    expect(await providerPaused(id)).toBe(false);
+    await fail("ELEVENLABS_INVALID_API_KEY", "Invalid API key");
+    await age();
+    expect(await providerPaused(id)).toBe(true);
+    expect(shouldProbe(await providerHealth(id))).toBe(false);
+    await allowProviderRetry(id);
+    expect(await providerPaused(id)).toBe(false);
+  });
+  it("retries a missing speech permission after three minutes without a free check", async () => {
+    await recordProviderFailure(id, "Voice", { code: "ELEVENLABS_MISSING_PERMISSIONS", httpStatus: 401, detail: "missing the permission text_to_speech" });
+    const h = await providerHealth(id);
+    expect(isPaused(h)).toBe(true);
+    expect(shouldProbe(h, Date.now() + 130_000)).toBe(false);
+    expect(isPaused(h, Date.now() + PERMISSION_RETRY_MS + 1000)).toBe(false);
   });
   it("reads statuses, ignores refused requests and removes keys", () => {
     expect(statusOf(new Error("IMAGE_PROVIDER_HTTP_403"))).toBe(403);

@@ -3,6 +3,7 @@ import {NextRequest} from "next/server";
 import {prisma} from "@/lib/db/prisma";
 import {signToken} from "@/lib/auth/jwt";
 import {PATCH as setModule} from "@/app/api/admin/users/[id]/module-overrides/route";
+import {POST as activateStudent} from "@/app/api/admin/users/[id]/student/route";
 import {GET as listUsers,POST as createUser} from "@/app/api/admin/users/route";
 import {GET as detail} from "@/app/api/admin/users/[id]/route";
 import {POST as provision} from "@/app/api/voice-agent/agents/[id]/provision/route";
@@ -11,7 +12,7 @@ import {isStudentWorkspaceEnabled} from "./access";
 vi.mock("@/lib/i18n/server",()=>({getServerLang:async()=>"fa"}));
 describe.runIf(process.env.RUN_BANK_INTEGRATION==="1")("admin student activation and account history",()=>{
  const ids:string[]=[];const stamp=Date.now();let admin:string,buyer:string;
- const request=(path:string,id:string,body?:unknown)=>new NextRequest(`http://localhost${path}`,{method:body?"POST":"GET",headers:{cookie:`token=${signToken({userId:id,role:"USER",plan:"FREE"})}`,"content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
+ const request=(path:string,id:string,body?:unknown)=>new NextRequest(`http://localhost${path}`,{method:body?"POST":"GET",headers:{origin:"http://localhost",cookie:`token=${signToken({userId:id,role:"USER",plan:"FREE"})}`,"content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
  beforeAll(async()=>{
   if(process.env.DATABASE_URL!=="file:./vitest.db")throw new Error("Isolated DB required");
   await prisma.package.upsert({where:{planCode:"STUDENT_QUARTERLY"},update:{},create:{planCode:"STUDENT_QUARTERLY",name:"Student QA",nameEn:"Student QA",price:80000,priceUsd:8000,credits:1000,features:"[]",duration:90}});
@@ -20,8 +21,16 @@ describe.runIf(process.env.RUN_BANK_INTEGRATION==="1")("admin student activation
  });
  afterAll(async()=>{await prisma.auditLog.deleteMany({where:{targetId:{in:ids}}});await prisma.user.deleteMany({where:{id:{in:ids}}});});
  it("blocks self-granted student activation",async()=>{expect((await setModule(request("/api/admin/users/x/module-overrides",buyer,{moduleKey:"student.workspace",enabled:true}),{params:Promise.resolve({id:buyer})})).status).toBe(401);});
+ it("a module override changes no plan, account type or credits",async()=>{
+  const before=await prisma.user.findUniqueOrThrow({where:{id:buyer}});
+  const response=await setModule(request("/api/admin/users/x/module-overrides",admin,{moduleKey:"student.workspace",enabled:true}),{params:Promise.resolve({id:buyer})});
+  expect(response.status).toBe(200);expect(await response.json()).toMatchObject({needsPackage:true,override:{enabled:true}});
+  const after=await prisma.user.findUniqueOrThrow({where:{id:buyer}});
+  for(const k of ["plan","accountType","credits","aiCredits","industryPackId"] as const)expect(after[k]).toEqual(before[k]);
+  expect(after.planExpiry).toEqual(before.planExpiry);
+ });
  it("activates an expired personal account and classifies it as a student",async()=>{
-  const response=await setModule(request("/api/admin/users/x/module-overrides",admin,{moduleKey:"student.workspace",enabled:true}),{params:Promise.resolve({id:buyer})});expect(response.status).toBe(200);
+  const response=await activateStudent(request("/api/admin/users/x/student",admin,{days:90}),{params:Promise.resolve({id:buyer})});expect(response.status).toBe(200);
   const u=await prisma.user.findUniqueOrThrow({where:{id:buyer},include:{industryPack:true}});expect(u.accountType).toBe("STUDENT");expect(u.plan).toBe("STUDENT_QUARTERLY");expect(u.industryPack?.slug).toBe("university");expect(await isStudentWorkspaceEnabled(u)).toBe(true);expect(u.planExpiry!.getTime()).toBeGreaterThan(Date.now()+89*86400000);
   const filtered=await listUsers(request(`/api/admin/users?accountType=STUDENT&search=activation-buyer-${stamp}`,admin));expect((await filtered.json()).users.map((u:{id:string})=>u.id)).toContain(buyer);
  });
