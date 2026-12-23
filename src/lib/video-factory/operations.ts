@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import {factoryQueueFilter} from "./flowScope";
 import { FactoryError } from "./domain";
 import { controlJob,settleJob } from "./service";
 import { listResources,alertConfig } from "./resources";
@@ -72,4 +73,3 @@ export async function adminAnalytics(){
   return {windowDays:30,limitedTo:1000,summary:{totalJobs:jobs.length,queued:jobs.filter(j=>j.status==="QUEUED").length,running:jobs.filter(j=>j.status==="RUNNING").length,delivered:finished.length,failed:jobs.filter(j=>j.status==="FAILED").length,spentCredits:jobs.reduce((n,j)=>n+j.spentCredits,0),heldCredits:jobs.filter(j=>!j.settledAt).reduce((n,j)=>n+j.credits-j.spentCredits,0),measuredProviderCostUsd:measured.length?measured.reduce((n,j)=>n+(j.actualCostUsd || 0),0):null,costCoverage:jobs.length?measured.length/jobs.length:null,averageJobSeconds:finished.length?finished.reduce((n,j)=>n+(j.settledAt!.getTime()-j.createdAt.getTime())/1000,0)/finished.length:null,storageBytes:storage._sum.usedBytes || 0},providers:providers.map(publicProvider),resources,assets,quality,users,audit,errors,publish,alerts};
 }
 
-import {factoryQueueFilter} from "./flowScope";
