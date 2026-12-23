@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/db/prisma";
+import { NextResponse } from "next/server";
 import { resolveOrganizationContext } from "@/lib/organization/context";
+import { crmContactLimit } from "@/lib/utils/planGates";
+import { crmTrialEndedText } from "./trial";
+import { getServerLang } from "@/lib/i18n/server";
 
 export type CrmRole = "OWNER" | "MANAGER" | "AGENT";
 
@@ -15,6 +19,8 @@ export interface CrmWorkspace {
   crmPlan: string;
   /** Verified BusinessWorkspace boundary for new multi-business CRM reads. */
   businessId: string | null;
+  /** The free trial is over and no plan was bought: everything stays visible and exportable, adding and editing is closed. */
+  readOnly?: boolean;
 }
 
 /**
@@ -49,7 +55,7 @@ export async function resolveCrmWorkspace(sessionUserId: string): Promise<CrmWor
         const selfContext = await resolveOrganizationContext(sessionUserId);
         const self = await prisma.user.findUnique({ where: { id: sessionUserId }, select: { crmPlan: true, crmPlanExpiry: true } });
         const crmPlan = self && !isExpired(self.crmPlanExpiry) ? self.crmPlan || "NONE" : "NONE";
-        return { workspaceUserId: sessionUserId, actingUserId: sessionUserId, crmRole: "OWNER", isAgentRestricted: false, crmPlan, businessId: selfContext?.businessId ?? null };
+        return { workspaceUserId: sessionUserId, actingUserId: sessionUserId, crmRole: "OWNER", isAgentRestricted: false, crmPlan, businessId: selfContext?.businessId ?? null, readOnly: crmPlan === "NONE" && await crmReadOnly(sessionUserId) };
       }
       const role = membership.crmRole as CrmRole;
       return {
@@ -66,7 +72,8 @@ export async function resolveCrmWorkspace(sessionUserId: string): Promise<CrmWor
   const self = await prisma.user.findUnique({ where: { id: sessionUserId }, select: { crmPlan: true, crmPlanExpiry: true } });
   const context = await resolveOrganizationContext(sessionUserId);
   const crmPlan = self && !isExpired(self.crmPlanExpiry) ? self.crmPlan || "NONE" : "NONE";
-  return { workspaceUserId: sessionUserId, actingUserId: sessionUserId, crmRole: "OWNER", isAgentRestricted: false, crmPlan, businessId: context?.businessId ?? null };
+  const readOnly = crmPlan === "NONE" && await crmReadOnly(sessionUserId);
+  return { workspaceUserId: sessionUserId, actingUserId: sessionUserId, crmRole: "OWNER", isAgentRestricted: false, crmPlan, businessId: context?.businessId ?? null, readOnly };
 }
 
 /**
@@ -79,6 +86,22 @@ export function businessFilter(ws: CrmWorkspace): { businessId?: string } {
   return ws.businessId ? { businessId: ws.businessId } : {};
 }
 
+/** After the free CRM trial (lib/crm/trial.ts), until a CRM plan is bought. Accounts that never had the trial keep the free 20-contact tier. */
+export async function crmReadOnly(userId: string): Promise<boolean> {
+  const trial = await prisma.crmTrial.findUnique({ where: { userId }, select: { expiresAt: true } });
+  if (!trial?.expiresAt || trial.expiresAt.getTime() > Date.now()) return false;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true, planExpiry: true, crmPlan: true, crmPlanExpiry: true } });
+  if (!user || (user.crmPlan !== "NONE" && !isExpired(user.crmPlanExpiry))) return false;
+  // A paid AIFekr plan already includes the basic CRM without a contact cap.
+  return isExpired(user.planExpiry) || crmContactLimit(user.plan) !== -1;
+}
+
+/** The answer to a write in a read-only CRM, or null when writing is allowed. Every CRM create/edit handler calls this. */
+export async function crmWriteBlock(ws: CrmWorkspace): Promise<NextResponse | null> {
+  if (!ws.readOnly) return null;
+  return NextResponse.json({ error: crmTrialEndedText(await getServerLang()), code: "CRM_TRIAL_ENDED", plansUrl: "/plans?category=BUSINESS&plan=CRM_SOLO" }, { status: 402 });
+}
+
 /** True once a stored expiry date has passed — null/undefined means no expiry (never purchased, or a non-expiring grant). */
 function isExpired(expiry: Date | null | undefined): boolean {
   return !!expiry && expiry.getTime() < Date.now();
@@ -87,6 +110,11 @@ function isExpired(expiry: Date | null | undefined): boolean {
 /** Gate for the paid CRM surfaces — invoices, contracts, product catalog, automation, CRM Agent, team roles. Pipeline/Contacts/Activities/Tasks/Notes stay available on the free-trial contact cap (crmContactLimit) regardless of this. Expiry is already folded into ws.crmPlan by resolveCrmWorkspace (an expired plan resolves to "NONE"), so this stays a plain plan check. */
 export function hasCrmAccess(ws: CrmWorkspace): boolean {
   return ws.crmPlan !== "NONE";
+}
+
+/** Reading invoices, contracts, products and projects stays possible after the free trial, so nobody loses sight of their own data. */
+export function canReadCrm(ws: CrmWorkspace): boolean {
+  return hasCrmAccess(ws) || !!ws.readOnly;
 }
 
 /** Prisma `where` fragment restricting Contact/Deal queries to the acting agent's own assigned records, when applicable. Spread into a where clause: `{ ...ws.baseWhere(), ...agentFilter(ws) }`. */

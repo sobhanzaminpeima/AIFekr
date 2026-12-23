@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { moveDealToStage } from "@/lib/repositories/crmRepository";
-import { resolveCrmWorkspace, dealAgentFilter, businessFilter } from "@/lib/crm/workspace";
+import { resolveCrmWorkspace, dealAgentFilter, businessFilter, crmWriteBlock } from "@/lib/crm/workspace";
 import { prisma } from "@/lib/db/prisma";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
@@ -13,6 +13,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   const user = await requireAuth(req);
   if (!user) return unauthorizedResponse(req);
   const ws = await resolveCrmWorkspace(user.id);
+  const blocked = await crmWriteBlock(ws);
+  if (blocked) return blocked;
   const lang = await getServerLang();
 
   const { stageId, lostReason } = await req.json();

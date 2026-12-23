@@ -77,6 +77,7 @@ export function safeInternalPath(target: string | null | undefined): string | nu
 
 export function moduleForPath(pathname: string): string | null {
   const path = pathname.replace(/^\/(en|de|tr)(?=\/)/, "");
+  if (path === "/lp/crm") return "crm";
   for (const m of GROWTH_MODULES) if (m.landingPath === path || m.paths.some(p => path === p || path.startsWith(p + "/"))) return m.id;
   return null;
 }

@@ -8,6 +8,7 @@ import { isStudentWorkspaceEnabled } from "@/lib/student/access";
 import { shouldShowTrialBanner } from "@/lib/subscriptions/trialBanner";
 import { standaloneChatOnly } from "@/lib/ai-chat/access";
 import { shouldShowFitness } from "@/lib/fitness/navigation";
+import { startCrmTrial } from "@/lib/crm/trial";
 
 /**
  * Everything the signed-in app frame decides before a page renders: where a
@@ -62,6 +63,8 @@ export async function shellGate(token: string | undefined, requestedPath: string
   // A buyer arriving from a buy button goes straight to the packages and their payments: the
   // onboarding wizard does not stand between them and the purchase.
   if (!fitness && !user.onboardingDone && !["/welcome", "/welcome/setup", COMPLETE_PHONE_PATH, "/plans", "/payments"].includes(path)) return { kind: "redirect", to: "/welcome" };
+  // A trial from /lp/crm that was waiting (e.g. for the mobile number) starts on the first visit to the CRM.
+  if (path === "/crm" && user.crmPlan === "NONE" && await startCrmTrial(user.id).catch(() => false)) return { kind: "full", user: (await loadUser(user.id))! };
   return { kind: "full", user };
 }
 

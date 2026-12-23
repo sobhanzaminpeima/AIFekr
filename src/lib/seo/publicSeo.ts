@@ -67,6 +67,12 @@ export function guideJsonLd(lang: Lang, guide: (typeof guides)[number]): Record<
 /** SEO for a public path served in the new design, or null when the path is not one of those pages. */
 export function publicSeo(lang: Lang, path: string): PublicSeo | null {
   if (path === "/") return { metadata: homeMetadata(lang), jsonLd: homeJsonLd(lang) };
+  // Persian only (Instagram visitors): one address, no language alternates. The image comes from the page itself (aifekr-ui).
+  if (path === "/lp/crm") {
+    const title = "CRM فارسی AI فکر | ۳ روز رایگان، بدون کارت بانکی", description = "مشتری‌ها، پیگیری‌ها، فاکتور و قراردادت یه‌جا. هر روز ببین اول سراغ کی بری. ۳ روز رایگان شروع کن.";
+    const url = `${SITE_URL}/lp/crm`;
+    return { metadata: { title: { absolute: title }, description, alternates: { canonical: url }, openGraph: { type: "website", url, siteName: "AIFekr", title, description, locale: "fa_IR" }, twitter: { card: "summary_large_image", title, description } }, jsonLd: [] };
+  }
   if (path === "/pricing") return { metadata: pageMetadata(lang, "/pricing", four(copy.pricing), four(copy.plansDesc)), jsonLd: pageJsonLd(lang, "/pricing", "WebPage", tri(lang, "قیمت پکیج‌های AIFekr", "AIFekr pricing", "AIFekr Preise", "AIFekr fiyatları")) };
   if (path === "/about") return { metadata: pageMetadata(lang, "/about", ABOUT_TITLE, ABOUT_DESCRIPTION), jsonLd: pageJsonLd(lang, "/about", "AboutPage") };
   if (path === "/contact") return { metadata: pageMetadata(lang, "/contact", CONTACT_TITLE, CONTACT_DESCRIPTION), jsonLd: pageJsonLd(lang, "/contact", "ContactPage") };

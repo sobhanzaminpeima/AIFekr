@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, unauthorizedResponse, forbiddenResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
+import { crmTrialReport } from "@/lib/crm/trial";
 
 /**
  * Admin-level, read-only, cross-tenant overview of CRM usage — grouped by
@@ -51,5 +52,6 @@ export async function GET(req: NextRequest) {
     totalContacts: contacts.length,
     totalWorkspaces: workspaces.length,
     workspaces,
+    trials: await crmTrialReport(),
   });
 }

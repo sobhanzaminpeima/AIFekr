@@ -14,6 +14,7 @@ import { createCopy } from "@/lib/chat/createCopy";
 import { characterCopy } from "@/lib/image/characterCopy";
 import { voiceCopy } from "@/lib/voice-studio/voiceCopy";
 import { factoryCopy } from "@/lib/video-factory/factoryCopy";
+import { crmTrialState } from "@/lib/crm/trial";
 import { crmCopy } from "@/lib/crm/crmCopy";
 import { accountingCopy } from "@/lib/accounting/accountingCopy";
 import { resolveCrmWorkspace, hasCrmAccess } from "@/lib/crm/workspace";
@@ -77,6 +78,8 @@ export async function GET(req: NextRequest) {
       credits: data.displayCredits, pendingPaymentCount: data.pendingPaymentCount, studentWorkspaceEnabled: data.studentWorkspaceEnabled, showFitness: data.showFitness, tradeEnabled: process.env.TRADE_MODULE_ENABLED === "1" && await canUseTrade({ userId: user.id, role: user.role }), tradeTier: tradeTier(user),
     },
     access: sidebarAccess(user),
+    // Only on /crm: the free trial of /lp/crm (running, over, or refused), for the bar on top of the CRM.
+    crmTrial: bare === "/crm" ? await crmTrialState(user) : null,
     // Only on /assistants/<type>: the assistant's name (its instructions stay on the server).
     assistant: /^\/assistants\/[^/]+$/.test(bare) ? { type: bare.split("/")[2], title: assistantFor(bare.split("/")[2], lang).title } : null,
     // Paid workspaces: open ones, and locked ones with the plan that opens them (suggestions follow the account's own usage).

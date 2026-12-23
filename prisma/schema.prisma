@@ -6165,3 +6165,23 @@ model TradeJournal {
   updatedAt DateTime @updatedAt
   createdAt DateTime @default(now())
 }
+
+/// One free 72-hour CRM trial per person (lib/crm/trial.ts). Access itself is
+/// User.crmPlan / crmPlanExpiry, as for a purchase. No relation to User on
+/// purpose: the hashed email and phone must outlive a deleted account.
+model CrmTrial {
+  id         String    @id @default(cuid())
+  userId     String    @unique
+  /// SHA-256 of the normalized email / mobile number.
+  emailKey   String?   @unique
+  phoneKey   String?   @unique
+  /// Why no trial was given: "USED_BEFORE" | "HAD_CRM".
+  denied     String?
+  /// Null until the account may enter the CRM (e.g. a Google sign-up without a mobile number yet).
+  startedAt  DateTime?
+  expiresAt  DateTime?
+  remindedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([expiresAt])
+}

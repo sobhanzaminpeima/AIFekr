@@ -3,7 +3,7 @@ import { signupCredits } from "@/lib/credits/freeCredits";
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/db/prisma";
-import { signToken, signRefreshToken } from "@/lib/auth/jwt";
+import { signToken, signRefreshToken, CRM_OFFER_COOKIE } from "@/lib/auth/jwt";
 import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 import { readGoogleContext } from "@/lib/auth/googleContext";
 import { accountTypeFor } from "@/lib/auth/accountAudience";
@@ -73,7 +73,7 @@ export async function GET(req:NextRequest) {
         user=await createUser({email,name,firstName:typeof profile.given_name==="string"?profile.given_name:undefined,lastName:typeof profile.family_name==="string"?profile.family_name:undefined,avatar:typeof profile.picture==="string"?profile.picture:undefined,googleId:profile.sub,authProvider:"google",credits:await signupCredits(200),plan:"FREE",language:context.language||"en",accountType:accountTypeFor(context.selectedPlan,context.accountType),referralCode:await generateUniqueReferralCode(name),referredBy:promo?.id||referrer?.id});
         if(["/chat","/explore","/choose-plan"].includes(context.redirect||"")&&!context.selectedPlan&&context.accountType==="PERSONAL")user=await prisma.user.update({where:{id:user.id},data:{chatOnly:true,onboardingDone:true}});
         created=true;
-        if(!user.chatOnly)contextual=await onAccountCreated(user.id,req.cookies.get(ANON_COOKIE)?.value,context.redirect,{selectedPlan:context.selectedPlan||undefined});
+        if(!user.chatOnly)contextual=await onAccountCreated(user.id,req.cookies.get(ANON_COOKIE)?.value,context.redirect,{selectedPlan:context.selectedPlan||undefined,crmOffer:req.cookies.get(CRM_OFFER_COOKIE)?.value});
       }
     }
     if(user.isBlocked)return fail(lang,"Your account is blocked. Contact support.");

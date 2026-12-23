@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { isCronAuthorized } from "@/lib/auth/cronAuth";
+import { remindCrmTrials } from "@/lib/crm/trial";
 import { sendEventSms } from "@/lib/sms/events";
 
 const DAY = 24 * 3600 * 1000;
@@ -36,5 +37,7 @@ export async function GET(req: NextRequest) {
       if (await sendEventSms("plan_expiring", u.phone, [label, days.toLocaleString("fa-IR")], key)) result.expiring++;
     } else if (await sendEventSms("plan_expired", u.phone, [label], key)) result.expired++;
   }
-  return NextResponse.json(result);
+  // Same hourly run: the free CRM trials that end within 24 hours (in-app notice and email, no SMS).
+  const crmTrials = await remindCrmTrials().catch((e) => { console.error("[crm-trial] reminders failed:", e); return null; });
+  return NextResponse.json({ ...result, crmTrials });
 }

@@ -3,7 +3,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {z} from 'zod';
 import {requireAuth,unauthorizedResponse} from '@/lib/auth/middleware';
 import {prisma} from '@/lib/db/prisma';
-import {resolveCrmWorkspace,agentFilter,businessFilter} from '@/lib/crm/workspace';
+import {resolveCrmWorkspace,agentFilter,businessFilter,crmWriteBlock} from '@/lib/crm/workspace';
 import {resolveOrganizationContext,hasOrganizationPermission} from '@/lib/organization/context';
 import {rateLimit} from '@/lib/utils/rateLimit';
 export const dynamic='force-dynamic';
@@ -14,6 +14,7 @@ export async function POST(req:NextRequest, props:{params: Promise<{id:string}>}
  if(process.env.MOBILE_API_ENABLED!=='true')return reply({error:'Mobile API disabled'},503);const user=await requireAuth(req);if(!user)return unauthorizedResponse(req);const ws=await resolveCrmWorkspace(user.id);const org=await resolveOrganizationContext(user.id);if(org&&!hasOrganizationPermission(org,'crm.edit'))return reply({error:'CRM write permission required'},403);
  const parsed=input.safeParse(await req.json().catch(()=>null));if(!parsed.success)return reply({error:'Invalid activity'},400);const body=parsed.data;
  if(!rateLimit(`mobile-activity:${user.id}`,30,60000).allowed)return reply({error:'Rate limit'},429);
+ const blocked=await crmWriteBlock(ws);if(blocked)return blocked;
  if(body.context.workspaceUserId!==ws.workspaceUserId||body.context.businessId!==ws.businessId)return reply({error:'Workspace changed; reload contact'},409);
  const scope={id:params.id,userId:ws.workspaceUserId,...businessFilter(ws),...agentFilter(ws)};
  if(!(await prisma.crmContact.findFirst({where:scope,select:{id:true}})))return reply({error:'Contact not found'},404);

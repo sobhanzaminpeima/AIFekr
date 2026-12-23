@@ -1,3 +1,4 @@
+import { onCrmTrial } from "@/lib/crm/trial";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
     // viewing modules. A pack can only be switched on with an active CRM plan
     // (same rule as POST /api/packs/[slug]); without one the user lands on the
     // pack page that explains it and leads to purchase.
-    const crmActive = !!auth.crmPlan && auth.crmPlan !== "NONE" && (!auth.crmPlanExpiry || auth.crmPlanExpiry.getTime() > Date.now());
+    const crmActive = !!auth.crmPlan && auth.crmPlan !== "NONE" && (!auth.crmPlanExpiry || auth.crmPlanExpiry.getTime() > Date.now()) && !(await onCrmTrial(auth.id));
     const pack = crmActive ? await prisma.industryPack.findFirst({ where: { slug: "real-estate", isActive: true }, select: { id: true } }) : null;
     if (pack) {
       await prisma.user.update({ where: { id: auth.id }, data: { industryPackId: pack.id } });

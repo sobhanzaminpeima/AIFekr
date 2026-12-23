@@ -148,6 +148,7 @@ const createTasks: ToolDef = {
     if (!p) throw new ToolError("not_found", "Preview not found");
     if (p.consumedAt) return JSON.parse(p.resultJson || "{}");
     if (p.expiresAt <= new Date()) throw new ToolError("quote_expired", "Preview expired; create a new preview");
+    if (ws.readOnly) throw new ToolError("disabled", "The free CRM trial is over; a CRM plan is needed to add tasks");
     const items: { contact_id: string; title: string; due_date: string | null }[] = JSON.parse(p.payload);
     if (hash(items) !== p.payloadHash) throw new ToolError("conflict", "Preview payload mismatch");
     const result = await prisma.$transaction(async (tx) => {

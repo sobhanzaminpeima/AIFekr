@@ -6,7 +6,7 @@ import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { crmContactLimit } from "@/lib/utils/planGates";
 import { countUserContacts } from "@/lib/repositories/crmRepository";
-import { resolveCrmWorkspace, agentFilter, businessFilter } from "@/lib/crm/workspace";
+import { resolveCrmWorkspace, hasCrmAccess, agentFilter, businessFilter, crmWriteBlock } from "@/lib/crm/workspace";
 import { notify } from "@/lib/notifications/create";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
@@ -34,9 +34,12 @@ export async function POST(req: NextRequest) {
   const user = await requireAuth(req);
   if (!user) return unauthorizedResponse(req);
   const ws = await resolveCrmWorkspace(user.id);
+  const blocked = await crmWriteBlock(ws);
+  if (blocked) return blocked;
   const lang = await getServerLang();
 
-  const limit = crmContactLimit(gatePlan(user));
+  // A CRM plan (bought or on trial) has no contact cap; the cap is for the free CRM.
+  const limit = hasCrmAccess(ws) ? -1 : crmContactLimit(gatePlan(user));
   if (limit !== -1) {
     const count = await countUserContacts(ws.workspaceUserId, ws.businessId);
     if (count >= limit) {

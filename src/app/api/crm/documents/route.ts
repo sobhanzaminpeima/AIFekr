@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { uploadToStorage, getStorageKey, deleteFromStorage, StorageNotConfiguredError } from "@/lib/storage/r2";
-import { resolveCrmWorkspace, businessFilter } from "@/lib/crm/workspace";
+import { resolveCrmWorkspace, businessFilter, crmWriteBlock } from "@/lib/crm/workspace";
 import { isModuleEnabled } from "@/lib/industry/moduleAccess";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
@@ -76,6 +76,8 @@ export async function POST(req: NextRequest) {
   const user = await requireAuth(req);
   if (!user) return unauthorizedResponse(req);
   const ws = await resolveCrmWorkspace(user.id);
+  const blocked = await crmWriteBlock(ws);
+  if (blocked) return blocked;
   const lang = await getServerLang();
 
   const form = await req.formData();

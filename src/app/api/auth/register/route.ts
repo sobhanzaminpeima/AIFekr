@@ -4,7 +4,7 @@ import { resolvePromo } from "@/lib/utils/referralPromo";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
-import { signToken, signRefreshToken } from "@/lib/auth/jwt";
+import { signToken, signRefreshToken, CRM_OFFER_COOKIE } from "@/lib/auth/jwt";
 import { hashPassword } from "@/lib/auth/password";
 import { findUserByEmail, findUserByPhone, findUserByReferralCode, createUser, recordLogin } from "@/lib/repositories/userRepository";
 import { generateUniqueReferralCode } from "@/lib/utils/referralCode";
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Links campaign attribution and, for a module campaign, returns the module page to open instead of /welcome.
-    const redirect = user.chatOnly ? null : await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, bodyForLang.redirect, { selectedPlan, marketingConsent: bodyForLang.marketingConsent === true });
+    const redirect = user.chatOnly ? null : await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, bodyForLang.redirect, { selectedPlan, marketingConsent: bodyForLang.marketingConsent === true, crmOffer: req.cookies.get(CRM_OFFER_COOKIE)?.value });
 
     // Welcome SMS for Iranian mobiles when the admin has it on; never blocks sign-up.
     void import("@/lib/sms/welcome").then(m => m.sendWelcomeSms(user)).catch(() => {});

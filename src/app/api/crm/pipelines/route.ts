@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { createPipelineFromTemplate } from "@/lib/repositories/crmRepository";
-import { resolveCrmWorkspace, businessFilter } from "@/lib/crm/workspace";
+import { resolveCrmWorkspace, businessFilter, crmWriteBlock } from "@/lib/crm/workspace";
 import { getCrmTemplate, crmIndustryTemplates, defaultCrmTemplate } from "@/lib/crm/industryTemplates";
 import { getServerLang } from "@/lib/i18n/server";
 import { tri } from "@/lib/i18n/tri";
@@ -71,6 +71,8 @@ export async function POST(req: NextRequest) {
   const user = await requireAuth(req);
   if (!user) return unauthorizedResponse(req);
   const ws = await resolveCrmWorkspace(user.id);
+  const blocked = await crmWriteBlock(ws);
+  if (blocked) return blocked;
   const lang = await getServerLang();
   if (ws.isAgentRestricted) return NextResponse.json({ error: tri(lang, "فقط مدیر یا مالک می‌تواند پایپلاین بسازد", "Only a manager or owner can create a pipeline", "Nur ein Manager oder Inhaber kann eine Pipeline erstellen") }, { status: 403 });
 

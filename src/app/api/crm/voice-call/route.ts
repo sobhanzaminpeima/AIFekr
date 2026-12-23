@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
-import { resolveCrmWorkspace, businessFilter } from "@/lib/crm/workspace";
+import { resolveCrmWorkspace, businessFilter, crmWriteBlock } from "@/lib/crm/workspace";
 import { hasVoiceAccess } from "@/lib/voice/workspace";
 import { createOutboundCall, VapiNotConfiguredError, VapiRejectedError } from "@/lib/voice/vapiClient";
 import { reserveVoiceCall, settleVoiceCall } from "@/lib/voice/billing";
@@ -23,6 +23,8 @@ export async function POST(req: NextRequest) {
   if (!user) return unauthorizedResponse(req);
 
   const ws = await resolveCrmWorkspace(user.id);
+  const blocked = await crmWriteBlock(ws);
+  if (blocked) return blocked;
   const lang = await getServerLang();
   const owner = await prisma.user.findUnique({ where: { id: ws.workspaceUserId }, select: { voicePlan: true, voicePlanExpiry: true,plan:true,planExpiry:true,trialEndsAt:true } });
   if (!owner || !hasVoiceAccess(owner)) {

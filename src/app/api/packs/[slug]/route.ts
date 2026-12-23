@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { onCrmTrial } from "@/lib/crm/trial";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireAuth } from "@/lib/auth/middleware";
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   try {
     const account = await prisma.user.findUnique({ where: { id: user.id }, select: { crmPlan: true, crmPlanExpiry: true } });
     const crmActive = !!account && account.crmPlan !== "NONE" && (!account.crmPlanExpiry || account.crmPlanExpiry.getTime() > Date.now());
-    if (!crmActive) return NextResponse.json({ error: "برای فعال‌کردن بسته‌های صنعتی ابتدا اشتراک کسب‌وکار/CRM را تهیه کنید" }, { status: 402 });
+    if (!crmActive || await onCrmTrial(user.id)) return NextResponse.json({ error: "برای فعال‌کردن بسته‌های صنعتی ابتدا اشتراک کسب‌وکار/CRM را تهیه کنید" }, { status: 402 });
     const pack = await prisma.industryPack.findFirst({ where: { slug: params.slug, isActive: true } });
     if (!pack) return NextResponse.json({ error: "Pack not found" }, { status: 404 });
 

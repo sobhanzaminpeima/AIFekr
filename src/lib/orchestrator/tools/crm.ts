@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { buildCrmSnapshot } from "@/lib/agents/crmSnapshot";
 import { sanitizeFreeText } from "@/lib/agents/crmAgent";
+import { crmReadOnly } from "@/lib/crm/workspace";
 import { contextHasCrmAccess } from "../isolation";
 import { defineTool, validDays, validId, validText, type NoArgs, type ToolDefinition } from "./types";
 
@@ -179,6 +180,7 @@ export const crmDraftFollowUpTask = defineTool<{ title: string; contactId: strin
       contactId = contact?.id ?? null;
     }
 
+    if (await crmReadOnly(ctx.workspaceUserId)) throw new Error("CRM_TRIAL_ENDED");
     const task = await prisma.crmTask.create({
       data: {
         userId: ctx.workspaceUserId, ...ctx.businessFilter,

@@ -52,3 +52,17 @@ export function verifyMobileAccess(token: string): { userId: string; sessionId: 
     return { userId: payload.userId, sessionId: payload.sessionId };
   } catch { return null; }
 }
+
+/** Proof that this browser opened the CRM landing page; set only by the server (proxy), so a URL alone never earns the free trial. */
+export const CRM_OFFER_COOKIE = "afk_crm_offer";
+export const CRM_OFFER_SECONDS = 7 * 24 * 60 * 60;
+export function signCrmOffer(): string {
+  return jwt.sign({ tokenKind: "crm-offer" }, JWT_SECRET, { algorithm: "HS256", expiresIn: CRM_OFFER_SECONDS });
+}
+export function verifyCrmOffer(token: string | undefined | null): boolean {
+  if (!token) return false;
+  try {
+    const payload = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
+    return typeof payload !== "string" && payload.tokenKind === "crm-offer";
+  } catch { return false; }
+}

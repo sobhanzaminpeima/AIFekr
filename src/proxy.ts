@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, getClientIp } from "@/lib/utils/rateLimit";
 import { isPublicRoute, stripPublicLocale } from "@/lib/seo/locales";
+import { CRM_OFFER_COOKIE, CRM_OFFER_SECONDS, signCrmOffer } from "@/lib/auth/jwt";
 import { moduleKeyForPath } from "@/lib/modules/moduleRoutes";
 import { blockedModules } from "@/lib/modules/moduleStatus";
 import { shellGate } from "@/lib/layout/platformShellData";
@@ -190,10 +191,13 @@ async function routeToV2(req: NextRequest): Promise<NextResponse | null> {
   const target = new URL(localized.path + search, origin);
   // Public pages take their language from the URL, as in the classic design;
   // the others from the lang cookie or the site's default language.
-  target.searchParams.set("__lang", isPublicRoute(localized.path) ? localized.lang : await pageLang(req.cookies.get("lang")?.value));
+  target.searchParams.set("__lang", localized.path === "/lp/crm" ? "fa" : isPublicRoute(localized.path) ? localized.lang : await pageLang(req.cookies.get("lang")?.value));
   const headers = new Headers(req.headers);
   headers.set("x-aifekr-path", pathname + search);
-  return NextResponse.rewrite(target, { request: { headers } });
+  const res = NextResponse.rewrite(target, { request: { headers } });
+  // The CRM landing page: a signed proof that this browser saw the offer. Sign-up reads it to start the free trial (lib/crm/trial.ts).
+  if (localized.path === "/lp/crm" && !req.cookies.get("token")) res.cookies.set(CRM_OFFER_COOKIE, signCrmOffer(), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: CRM_OFFER_SECONDS });
+  return res;
 }
 
 export async function proxy(req: NextRequest) {

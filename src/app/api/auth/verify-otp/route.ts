@@ -6,7 +6,7 @@ import { getServerLang } from "@/lib/i18n/server";
 import { createUser } from "@/lib/repositories/userRepository";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
-import { signToken, signRefreshToken } from "@/lib/auth/jwt";
+import { signToken, signRefreshToken, CRM_OFFER_COOKIE } from "@/lib/auth/jwt";
 import { rateLimit } from "@/lib/utils/rateLimit";
 import { onAccountCreated } from "@/lib/growth/signup";
 import { ANON_COOKIE } from "@/lib/growth/attribution";
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       });
       const created = user;
       void import("@/lib/sms/welcome").then(m => m.sendWelcomeSms(created)).catch(() => {});
-      if (!user.chatOnly) redirect = await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, requestedRedirect);
+      if (!user.chatOnly) redirect = await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, requestedRedirect, { crmOffer: req.cookies.get(CRM_OFFER_COOKIE)?.value });
     } else {
       await prisma.user.update({
         where: { id: user.id },
