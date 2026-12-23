@@ -47,7 +47,8 @@ afterAll(async () => {
   await prisma.payment.deleteMany({ where: { userId: { in: ids } } });
 });
 
-describe("free CRM trial", () => {
+// Real sign-ups hash real passwords, slow while the whole suite runs.
+describe("free CRM trial", { timeout: 30_000 }, () => {
   it("opens the CRM for exactly 72 hours after sign-up from the page and changes nothing else", async () => {
     const { status, data, user } = await signUp({}, offer());
     expect(status).toBe(200);

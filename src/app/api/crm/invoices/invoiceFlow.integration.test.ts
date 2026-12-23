@@ -10,6 +10,7 @@ vi.mock("@/lib/auth/middleware", () => ({
 vi.mock("@/lib/i18n/server", () => ({ getServerLang: async () => "en" }));
 vi.mock("@/lib/crm/workspace", () => ({
   resolveCrmWorkspace: async (id: string) => ({ workspaceUserId: id, actingUserId: id, isAgentRestricted: false, businessId: null, crmPlan: "SOLO", crmRole: "OWNER" }),
+  canReadCrm: () => true,
   hasCrmAccess: () => true,
   businessFilter: () => ({}),
 }));

@@ -10,7 +10,7 @@ vi.mock("@/lib/auth/middleware", () => ({
 vi.mock("@/lib/i18n/server", () => ({ getServerLang: async () => "en" }));
 vi.mock("@/lib/crm/workspace", () => ({
   resolveCrmWorkspace: async (id: string) => ({ workspaceUserId: id, actingUserId: id, isAgentRestricted: auth.agent, businessId: null, crmPlan: "SOLO", crmRole: auth.agent ? "AGENT" : "OWNER" }),
-  hasCrmAccess: () => true,
+  canReadCrm: () => true, hasCrmAccess: () => true,
   businessFilter: () => ({}),
 }));
 import { POST as createPo, GET as listPo } from "./route";

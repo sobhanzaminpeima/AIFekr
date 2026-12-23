@@ -5,7 +5,7 @@ vi.mock("@/lib/db/prisma",()=>({prisma:{user:{findUnique:m.find,update:m.update}
 vi.mock("@/lib/repositories/userRepository",()=>({createUser:m.create,findUserByReferralCode:m.ref}));
 vi.mock("@/lib/utils/referralCode",()=>({generateUniqueReferralCode:async()=>"newname"}));
 vi.mock("@/lib/utils/referralPromo",()=>({resolvePromo:m.promo}));
-vi.mock("@/lib/auth/jwt",()=>({signToken:()=>"test-token",signRefreshToken:()=>"test-refresh"}));
+vi.mock("@/lib/auth/jwt",()=>({CRM_OFFER_COOKIE:"afk_crm_offer",signToken:()=>"test-token",signRefreshToken:()=>"test-refresh"}));
 import {GET} from "./route";
 function request(extra="",state="same"){
  const req=new NextRequest(`https://aifekr.com/api/auth/google/callback?code=code&state=${state}${extra}`);

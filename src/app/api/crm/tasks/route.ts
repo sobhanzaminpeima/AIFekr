@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
       // contact stay manager/owner-only).
       ...(ws.isAgentRestricted ? { contact: { assignedToId: ws.actingUserId } } : {}),
     },
+    include: { contact: { select: { id: true, name: true } } },
     orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
     take: 200,
   });
