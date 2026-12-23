@@ -47,6 +47,8 @@ export class MarketDataError extends Error {
   }
 }
 
+const PRICE_PROBLEMS = new Set(["non-positive or non-finite price", "high/low do not contain open/close"]);
+
 type RawValue = { datetime: string; open: string; high: string; low: string; close: string; volume?: string };
 
 /**
@@ -70,6 +72,10 @@ export function parseTimeSeries(body: unknown, interval: Interval, nowMs: number
     .filter((c) => c.t <= nowMs && (includeForming || c.t + barMs <= nowMs))
     .sort((x, y) => x.t - y.t);
   const issues = validateCandles(candles, nowMs + 1);
+  // A long history can hold a stray bar with impossible prices; leave that bar out instead of losing the series.
+  // Anything else (order, future bars, or more than 1% bad prices) still rejects the whole answer.
+  const badPrice = new Set(issues.filter((i) => PRICE_PROBLEMS.has(i.problem)).map((i) => i.index));
+  if (badPrice.size && badPrice.size * 100 <= candles.length && issues.every((i) => PRICE_PROBLEMS.has(i.problem))) return candles.filter((_, i) => !badPrice.has(i));
   if (issues.length) throw new MarketDataError(`invalid candles: ${issues.slice(0, 3).map((i) => `#${i.index} ${i.problem}`).join("; ")}`, "invalid_data");
   return candles;
 }

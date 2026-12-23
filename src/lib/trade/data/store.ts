@@ -2,9 +2,29 @@ import { prisma } from "@/lib/db/prisma";
 import type { Candle } from "../types";
 import { fetchCandles, INTERVALS, type Interval } from "./twelveData";
 
+/** Open time of the newest stored bar, or null when nothing is stored. */
+export async function latestStored(symbol: string, interval: Interval): Promise<number | null> {
+  const row = await prisma.tradeCandle.findFirst({ where: { symbol, interval }, orderBy: { t: "desc" }, select: { t: true } });
+  return row ? row.t.getTime() : null;
+}
+
 export async function saveCandles(symbol: string, interval: Interval, candles: readonly Candle[], source = "twelvedata"): Promise<number> {
+  if (!candles.length) return 0;
+  // Bars newer than the stored ones are inserted together, so filling a long hole stays one short write.
+  const newest = (await latestStored(symbol, interval)) ?? -Infinity;
+  let rest: readonly Candle[] = candles;
   let n = 0;
-  for (const c of candles) {
+  const added = candles.filter((c) => c.t > newest);
+  if (added.length > 1) {
+    try {
+      n = (await prisma.tradeCandle.createMany({ data: added.map((c) => ({ symbol, interval, t: new Date(c.t), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v ?? null, source })) })).count;
+      rest = candles.filter((c) => c.t <= newest);
+    } catch {
+      // Another writer stored some of them first: go bar by bar below.
+      n = 0;
+    }
+  }
+  for (const c of rest) {
     await prisma.tradeCandle.upsert({
       where: { symbol_interval_t: { symbol, interval, t: new Date(c.t) } },
       create: { symbol, interval, t: new Date(c.t), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v ?? null, source },

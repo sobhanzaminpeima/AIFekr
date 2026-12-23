@@ -9,6 +9,8 @@ const body = {
   ],
 };
 
+const latest = async () => Date.parse("2026-12-15T09:00:00Z");
+
 describe("live snapshot", () => {
   beforeEach(() => {
     clearLiveCache();
@@ -23,8 +25,8 @@ describe("live snapshot", () => {
     }) as unknown as typeof fetch;
     const now = () => Date.parse("2026-12-15T10:30:00Z");
     const save = (async (_s: string, _i: string, c: { t: number }[]) => (saved.push(...c.map((x) => x.t)), c.length)) as never;
-    const [a, b] = await Promise.all([liveSnapshot("EURUSD", "1h", { fetch: fake, now, save }), liveSnapshot("EURUSD", "1h", { fetch: fake, now, save })]);
-    await liveSnapshot("EURUSD", "1h", { fetch: fake, now, save });
+    const [a, b] = await Promise.all([liveSnapshot("EURUSD", "1h", { fetch: fake, now, save, latest }), liveSnapshot("EURUSD", "1h", { fetch: fake, now, save, latest })]);
+    await liveSnapshot("EURUSD", "1h", { fetch: fake, now, save, latest });
     expect(calls).toBe(1);
     expect(a).toBe(b);
     expect(a.forming?.c).toBe(1.0852);
@@ -38,7 +40,31 @@ describe("live snapshot", () => {
       return new Response("", { status: 503 });
     }) as unknown as typeof fetch;
     const now = () => Date.parse("2026-12-15T10:30:00Z");
-    for (let i = 0; i < 5; i++) await liveSnapshot("GBPUSD", "1h", { fetch: down, now }).catch(() => null);
+    for (let i = 0; i < 5; i++) await liveSnapshot("GBPUSD", "1h", { fetch: down, now, latest }).catch(() => null);
     expect(calls).toBe(1);
+  });
+  it.each([
+    ["fills the hole since the newest stored bar", Date.parse("2026-12-14T10:30:00Z"), 99, 96],
+    ["loads a first chart when nothing is stored", null, 400, 399],
+    ["asks for a few bars when the store is current", Date.parse("2026-12-15T10:15:00Z"), 4, 2],
+  ])("%s, in one call", async (_name, newest, size, stored) => {
+    const urls: string[] = [];
+    const nowMs = Date.parse("2026-12-15T10:40:00Z");
+    const vendor = (async (u: string) => {
+      urls.push(u);
+      const n = Number(new URL(u).searchParams.get("outputsize"));
+      const last = Date.parse("2026-12-15T10:30:00Z");
+      return new Response(JSON.stringify({ status: "ok", values: Array.from({ length: n }, (_, i) => ({ datetime: new Date(last - i * 900_000).toISOString().slice(0, 19).replace("T", " "), open: "1.08", high: "1.09", low: "1.07", close: "1.08" })) }));
+    }) as unknown as typeof fetch;
+    const saved: number[] = [];
+    const save = (async (_s: string, _i: string, c: { t: number }[]) => (saved.push(...c.map((x) => x.t)), c.length)) as never;
+    const snap = await liveSnapshot("BTCUSD", "15min", { fetch: vendor, now: () => nowMs, save, latest: async () => newest });
+    expect(urls).toHaveLength(1);
+    expect(new URL(urls[0]).searchParams.get("outputsize")).toBe(String(size));
+    expect(saved).toHaveLength(stored);
+    for (let i = 1; i < saved.length; i++) expect(saved[i] - saved[i - 1]).toBe(900_000);
+    if (newest !== null) expect(saved[0]).toBeLessThanOrEqual(newest);
+    expect(snap.bars.length).toBeLessThanOrEqual(300);
+    expect(snap.forming?.t).toBe(Date.parse("2026-12-15T10:30:00Z"));
   });
 });

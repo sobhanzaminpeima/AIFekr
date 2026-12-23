@@ -30,6 +30,18 @@ describe("twelve data", () => {
     expect(() => parseTimeSeries(bad, "1h", NOW)).toThrow(/invalid candles/);
   });
 
+  it("leaves out a stray impossible bar in a long history, but not when many are bad", () => {
+    const at = (i: number) => new Date(Date.parse("2026-12-01T00:00:00Z") + i * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
+    const series = (bad: number[]) => ({ status: "ok", values: Array.from({ length: 200 }, (_, i) => ({ datetime: at(i), open: "1.08", high: bad.includes(i) ? "1.07" : "1.09", low: "1.06", close: "1.08" })) });
+    const c = parseTimeSeries(series([50]), "1h", NOW);
+    expect(c).toHaveLength(199);
+    expect(c.some((x) => x.t === Date.parse("2026-12-03T02:00:00Z"))).toBe(false);
+    expect(() => parseTimeSeries(series([1, 2, 3]), "1h", NOW)).toThrow(/invalid candles/);
+    const twice = series([]);
+    twice.values[10] = twice.values[11];
+    expect(() => parseTimeSeries(twice, "1h", NOW)).toThrow(/ascending/);
+  });
+
   it("never leaks the key and needs one", async () => {
     await expect(fetchCandles("EURUSD", "1h", { env: {} as never })).rejects.toMatchObject({ kind: "not_configured" });
     let url = "";
