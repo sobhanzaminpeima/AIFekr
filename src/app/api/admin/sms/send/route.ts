@@ -30,6 +30,7 @@ const audience = z.discriminatedUnion("type", [
       languages: z.array(z.enum(["fa", "en", "de", "tr"])).optional(),
       consentedOnly: z.boolean().optional(),
       zeroCredits: z.boolean().optional(),
+      crm: z.enum(["trial", "ending", "ended", "bought"]).optional(),
     }).strict(),
   }),
 ]);

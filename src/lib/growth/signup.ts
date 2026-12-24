@@ -25,10 +25,11 @@ export async function setMarketingConsent(userId: string, consent: boolean, sour
  * replaces the general /welcome wizard), or null to keep the existing flow.
  * A plan picked during signup keeps its checkout flow.
  */
-export async function onAccountCreated(userId: string, anonId: string | null | undefined, requestedPath: unknown, opts: { selectedPlan?: string; marketingConsent?: boolean; crmOffer?: string | null } = {}): Promise<string | null> {
+export async function onAccountCreated(userId: string, anonId: string | null | undefined, requestedPath: unknown, opts: { selectedPlan?: string; marketingConsent?: boolean; crmOffer?: string | null; crmSmsConsent?: boolean } = {}): Promise<string | null> {
   // From /lp/crm straight into the CRM, with its free trial. Kept apart from the rest: a tracking failure must not cost the visitor the trial.
   const crmPath = !opts.selectedPlan && typeof requestedPath === "string" && /^\/crm(\?|$)/.test(requestedPath) ? safeInternalPath(requestedPath) : null;
   const trial = crmPath ? await offerCrmTrial(userId, opts.crmOffer).catch((e) => { console.error("[crm-trial] offer failed:", e instanceof Error ? e.message : e); return false; }) : false;
+  if (trial && opts.crmSmsConsent === true) await prisma.crmTrial.update({ where: { userId }, data: { smsConsentAt: new Date() } });
   if (trial) await prisma.user.update({ where: { id: userId }, data: { onboardingDone: true } });
   try {
     const intended = safeInternalPath(typeof requestedPath === "string" ? requestedPath : null);

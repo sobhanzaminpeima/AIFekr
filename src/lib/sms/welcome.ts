@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeMobile } from "./audience";
 import { sendSingleSms } from "./send";
+import { trialSmsReplacesWelcome } from "./trialSetting";
 
 /**
  * Welcome SMS for people who sign up themselves with an Iranian mobile (+98 / 09…).
@@ -36,7 +37,7 @@ export async function sendWelcomeSms(user: { id: string; name?: string | null; p
     const mobile = user.phone ? normalizeMobile(user.phone) : null;
     if (!mobile) return false;
     const s = await getWelcomeSettings();
-    if (!s.enabled) return false;
+    if (!s.enabled || await trialSmsReplacesWelcome(user.id)) return false;
     if (await prisma.auditLog.findFirst({ where: { action: "sms.welcome", targetId: user.id }, select: { id: true } })) return false;
     // Recorded before sending, so a retry or a second sign-up path can never send twice.
     await prisma.auditLog.create({ data: { actorId: "SYSTEM", action: "sms.welcome", targetId: user.id } });

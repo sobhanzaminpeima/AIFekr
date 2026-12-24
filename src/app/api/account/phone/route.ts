@@ -19,6 +19,8 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     required: mustCompletePhone(user, await phoneRequired()), hasPhone: !!user.phone, lang,
     copy: PHONE_COPY[lang],
+    // Someone from /lp/crm who signed up with Google: the SMS consent is asked here, next to the number.
+    crmTrial: !!(await prisma.crmTrial.findFirst({ where: { userId: user.id, denied: null }, select: { id: true } })),
     countries: COUNTRIES.map(c => ({ code: c.code, name: c[lang] ?? c.en, dialCode: c.dialCode })),
   });
 }
@@ -48,6 +50,7 @@ export async function POST(req: NextRequest) {
     // Only fills an empty number: a parallel request can never replace one.
     const r = await prisma.user.updateMany({ where: { id: user.id, phone: null }, data: { phone } });
     if (!r.count) return NextResponse.json({ ok: true, redirect: to });
+    if (body.crmSmsConsent === true) await prisma.crmTrial.updateMany({ where: { userId: user.id }, data: { smsConsentAt: new Date() } });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return NextResponse.json({ error: copy.taken }, { status: 409 });
     throw e;

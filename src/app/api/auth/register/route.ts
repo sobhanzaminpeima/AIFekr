@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Links campaign attribution and, for a module campaign, returns the module page to open instead of /welcome.
-    const redirect = user.chatOnly ? null : await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, bodyForLang.redirect, { selectedPlan, marketingConsent: bodyForLang.marketingConsent === true, crmOffer: req.cookies.get(CRM_OFFER_COOKIE)?.value });
+    const redirect = user.chatOnly ? null : await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, bodyForLang.redirect, { selectedPlan, marketingConsent: bodyForLang.marketingConsent === true, crmSmsConsent: bodyForLang.crmSmsConsent === true, crmOffer: req.cookies.get(CRM_OFFER_COOKIE)?.value });
 
     // Welcome SMS for Iranian mobiles when the admin has it on; never blocks sign-up.
     void import("@/lib/sms/welcome").then(m => m.sendWelcomeSms(user)).catch(() => {});

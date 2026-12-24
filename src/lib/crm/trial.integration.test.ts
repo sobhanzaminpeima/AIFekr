@@ -7,6 +7,7 @@ vi.mock("@/lib/sms/welcome", () => ({ sendWelcomeSms: vi.fn(async () => undefine
 import { prisma } from "@/lib/db/prisma";
 import { signCrmOffer, signToken, CRM_OFFER_COOKIE } from "@/lib/auth/jwt";
 import { POST as register } from "@/app/api/auth/register/route";
+import { GET as phoneStep, POST as savePhone } from "@/app/api/account/phone/route";
 import { GET as listContacts, POST as createContact } from "@/app/api/crm/contacts/route";
 import { GET as listInvoices } from "@/app/api/crm/invoices/route";
 import { DELETE as deleteContact, PUT as editContact } from "@/app/api/crm/contacts/[id]/route";
@@ -62,6 +63,18 @@ describe("free CRM trial", { timeout: 30_000 }, () => {
     expect(plain.user!.credits).toBe(user!.credits);
     expect(plain.user).toMatchObject({ plan: "FREE", crmPlan: "NONE" });
     expect(await prisma.crmTrial.findUnique({ where: { userId: plain.user!.id } })).toBeNull();
+  });
+  it("keeps the SMS consent only when its own box was ticked", async () => {
+    const consent = async (body: object) => (await prisma.crmTrial.findUniqueOrThrow({ where: { userId: (await signUp(body, offer())).user!.id } })).smsConsentAt;
+    expect(await consent({ crmSmsConsent: true })).toBeInstanceOf(Date);
+    expect(await consent({ marketingConsent: true })).toBeNull();
+    expect(await consent({ crmSmsConsent: "yes" })).toBeNull();
+    // Google sign-up gives the number later, and the box is next to it there.
+    const u = await mk({ phone: null });
+    await offerCrmTrial(u.id, signCrmOffer());
+    expect((await (await phoneStep(req("/api/account/phone", u.id))).json()).crmTrial).toBe(true);
+    expect((await savePhone(req("/api/account/phone", u.id, "POST", { country: "IR", phone: phone(), crmSmsConsent: true }))).status).toBe(200);
+    expect((await prisma.crmTrial.findUniqueOrThrow({ where: { userId: u.id } })).smsConsentAt).toBeInstanceOf(Date);
   });
   it("is never granted by the address alone or by a forged cookie", async () => {
     for (const cookie of ["", `${CRM_OFFER_COOKIE}=1`, `${CRM_OFFER_COOKIE}=${signToken({ userId: "x", role: "USER", plan: "FREE" })}`]) {

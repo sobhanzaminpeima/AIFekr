@@ -33,6 +33,8 @@ export type Segment = {
   consentedOnly?: boolean;
   /** Only customers whose credit balance has run out (0 or below). */
   zeroCredits?: boolean;
+  /** Where they are with the free CRM trial. */
+  crm?: "trial" | "ending" | "ended" | "bought";
 };
 
 /** Why people were left out of a send, so the admin can see the list is what they expect. */
@@ -93,7 +95,8 @@ export async function resolveAudience(a: Audience): Promise<{ mobiles: string[];
       else raw.push(u.phone);
     }
   } else {
-    const users = await prisma.user.findMany({ where: segmentWhere(a.segment), select: { phone: true }, take: MAX_RECIPIENTS + 1 });
+    const inCrm = a.segment.crm ? [{ id: { in: await (await import("@/lib/crm/trialSms")).crmSegmentUserIds(a.segment.crm) } }] : [];
+    const users = await prisma.user.findMany({ where: { AND: [segmentWhere(a.segment), ...inCrm] }, select: { phone: true }, take: MAX_RECIPIENTS + 1 });
     raw = users.map((u) => u.phone);
   }
   const seen = new Set<string>();
@@ -152,10 +155,14 @@ export async function audienceStats(): Promise<AudienceStats> {
   return { customers: users.length, withNumber, iranian: iranian.size, notIranian, optedOut: optedOut.size, reachable: reachable.size, consented: consented.size, zeroCredit: zeroCredit.size };
 }
 
-/** Recipients already reached by admin sends in the last 24 hours, against the daily cap. */
+/** Recipients already reached by admin and CRM trial sends in the last 24 hours, against the daily cap. */
 export async function smsQuota(now = new Date()) {
-  const r = await prisma.smsBroadcast.aggregate({ where: { createdAt: { gte: new Date(now.getTime() - 864e5) }, status: { not: "failed" } }, _sum: { recipients: true } });
-  const used = r._sum.recipients ?? 0;
+  const since = new Date(now.getTime() - 864e5);
+  const [r, automatic] = await Promise.all([
+    prisma.smsBroadcast.aggregate({ where: { createdAt: { gte: since }, status: { not: "failed" } }, _sum: { recipients: true } }),
+    prisma.crmTrialSms.count({ where: { sentAt: { gte: since } } }),
+  ]);
+  const used = (r._sum.recipients ?? 0) + automatic;
   const cap = dailyCap();
   return { used, cap, remaining: Math.max(0, cap - used) };
 }

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 const m = vi.hoisted(() => ({ admin: vi.fn(), users: vi.fn(), create: vi.fn(), update: vi.fn(), audit: vi.fn(), send: vi.fn(), sum: vi.fn(), first: vi.fn() }));
 vi.mock("@/lib/auth/middleware", () => ({ requireAdmin: m.admin, unauthorizedResponse: () => new Response(null, { status: 401 }) }));
-vi.mock("@/lib/db/prisma", () => ({ prisma: { user: { findMany: m.users }, smsBroadcast: { create: m.create, update: m.update, aggregate: m.sum, findFirst: m.first }, auditLog: { create: m.audit } } }));
+vi.mock("@/lib/db/prisma", () => ({ prisma: { user: { findMany: m.users }, crmTrialSms: { count: async () => 0 }, smsBroadcast: { create: m.create, update: m.update, aggregate: m.sum, findFirst: m.first }, auditLog: { create: m.audit } } }));
 vi.mock("@/lib/sms/send", () => ({ sendTextSms: m.send }));
 vi.mock("@/lib/utils/rateLimit", () => ({ rateLimit: () => ({ allowed: true }) }));
 import { POST } from "./route";

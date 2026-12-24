@@ -62,8 +62,9 @@ export async function POST(req: NextRequest) {
         ...(entry==="chat"?{chatOnly:true,onboardingDone:true}:{}),
       });
       const created = user;
-      void import("@/lib/sms/welcome").then(m => m.sendWelcomeSms(created)).catch(() => {});
       if (!user.chatOnly) redirect = await onAccountCreated(user.id, req.cookies.get(ANON_COOKIE)?.value, requestedRedirect, { crmOffer: req.cookies.get(CRM_OFFER_COOKIE)?.value });
+      // After onAccountCreated: a CRM trial has its own first SMS.
+      void import("@/lib/sms/welcome").then(m => m.sendWelcomeSms(created)).catch(() => {});
     } else {
       await prisma.user.update({
         where: { id: user.id },

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({ users: vi.fn(), sum: vi.fn() }));
-vi.mock("@/lib/db/prisma", () => ({ prisma: { user: { findMany: m.users }, smsBroadcast: { aggregate: m.sum } } }));
+vi.mock("@/lib/db/prisma", () => ({ prisma: { user: { findMany: m.users }, crmTrialSms: { count: async () => 0 }, smsBroadcast: { aggregate: m.sum } } }));
 import { audienceStats, dailyCap, normalizeMobile, smsQuota } from "./audience";
 
 const row = (phone: string | null, over: { consent?: boolean; unsub?: boolean; suppressed?: number } = {}) => ({
