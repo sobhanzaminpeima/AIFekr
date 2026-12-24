@@ -70,15 +70,15 @@ async function runJob(job: { kind: string; igUserId: string; payload: string | n
   if (job.kind === "message") return handleInboundDirect(job.igUserId, senderId, msg.message!.text!.trim(), msg.message!.mid, job.attempts > 1);
   const payload = msg.postback!.payload;
   if (payload.startsWith(DIRECT_FOLLOW_GATE_PREFIX)) return handleDirectFollowConfirmation(job.igUserId, senderId, payload);
-  if (payload.startsWith(FOLLOW_GATE_PREFIX)) return handleFollowConfirmation(job.igUserId, senderId, payload);
+  if (payload.startsWith(FOLLOW_GATE_PREFIX)) return handleFollowConfirmation(job.igUserId, senderId, payload, msg.postback);
 }
 
-/** Works through waiting jobs until none is left or the time is up. Several drains may run at once; each job is claimed by one. */
-export async function drainInstagramJobs(budgetMs = 90_000): Promise<number> {
+/** Works through waiting jobs, of these accounts or of all, until none is left or the time is up. Several drains may run at once; each job is claimed by one. */
+export async function drainInstagramJobs({ budgetMs = 90_000, accounts }: { budgetMs?: number; accounts?: string[] } = {}): Promise<number> {
   const until = Date.now() + budgetMs;
   let done = 0;
   while (Date.now() < until) {
-    const next = await prisma.instagramWebhookJob.findFirst({ where: { status: "pending" }, orderBy: { createdAt: "asc" } });
+    const next = await prisma.instagramWebhookJob.findFirst({ where: { status: "pending", ...(accounts ? { igUserId: { in: accounts } } : {}) }, orderBy: { createdAt: "asc" } });
     if (!next) break;
     const claim = await prisma.instagramWebhookJob.updateMany({ where: { id: next.id, status: "pending" }, data: { status: "processing", lockedAt: new Date(), attempts: { increment: 1 } } });
     if (claim.count !== 1) continue;
@@ -100,8 +100,8 @@ export async function drainInstagramJobs(budgetMs = 90_000): Promise<number> {
 }
 
 /** Puts interrupted jobs back in line and forgets old finished ones. */
-export async function requeueInterruptedJobs(now = new Date()): Promise<number> {
+export async function requeueInterruptedJobs(accounts?: string[], now = new Date()): Promise<number> {
   await prisma.instagramWebhookJob.deleteMany({ where: { status: "done", doneAt: { lt: new Date(now.getTime() - KEEP_DONE_MS) } } });
-  const r = await prisma.instagramWebhookJob.updateMany({ where: { status: "processing", lockedAt: { lt: new Date(now.getTime() - STALE_MS) } }, data: { status: "pending" } });
+  const r = await prisma.instagramWebhookJob.updateMany({ where: { ...(accounts ? { igUserId: { in: accounts } } : {}), status: "processing", lockedAt: { lt: new Date(now.getTime() - STALE_MS) } }, data: { status: "pending" } });
   return r.count;
 }

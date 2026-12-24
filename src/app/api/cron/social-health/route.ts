@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
           // "sent_public_fallback" counts as delivered too — that's the
           // interim path while instagram_manage_messages awaits App Review;
           // it must not trip the same alarm as a genuinely dead campaign.
-          prisma.instagramCommentReplyLog.count({ where: { userId, businessId: conn.businessId, status: { in: ["sent", "sent_public_fallback"] }, createdAt: { gte: since } } }),
+          prisma.instagramCommentReplyLog.count({ where: { userId, businessId: conn.businessId, status: { in: ["sent", "sent_public_fallback", "awaiting_follow"] }, createdAt: { gte: since } } }),
         ]);
         if (commentsSeen > 0 && dmsSent === 0) {
           const notified = await warn(

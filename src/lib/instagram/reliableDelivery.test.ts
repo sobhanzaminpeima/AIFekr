@@ -8,7 +8,8 @@ const held = vi.hoisted(() => ({ tasks: [] as (() => Promise<unknown>)[] }));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (t: () => Promise<unknown>) => { held.tasks.push(t); } }));
 import { POST } from "@/app/api/webhooks/instagram/route";
 import { GET as cron } from "@/app/api/cron/instagram-comments/route";
-import { drainInstagramJobs, requeueInterruptedJobs } from "./webhookQueue";
+import { catchUpComments } from "./commentCatchUp";
+import { drainInstagramJobs, requeueInterruptedJobs, STALE_MS } from "./webhookQueue";
 import { recoverInterruptedComments } from "./inboundHandlers";
 import { attachMessageId } from "./outbound";
 
@@ -46,7 +47,14 @@ function webhook(entry: Record<string, unknown>) {
 }
 const commentHook = (id: string, text = "CRM") => webhook({ changes: [{ field: "comments", value: { id, text, from: { id: `igsid-${id}`, username: "sara" }, media: { id: media } } }] });
 const echoHook = (to: string, mid: string, text: string) => webhook({ messaging: [{ sender: { id: ig }, recipient: { id: to }, timestamp: Date.now(), message: { mid, text, is_echo: true } }] });
-const runCron = async (send = true) => (await cron(new NextRequest(`https://aifekr.test/api/cron/instagram-comments${send ? "?send=1" : ""}`, { headers: { "x-cron-secret": "rel-cron" } }))).json();
+// The cron's own steps, kept to this file's account: test files share one database and run side by side.
+async function runCron(send = true) {
+  if (!send) return catchUpComments({ dryRun: true, accounts: [ig] });
+  await recoverInterruptedComments(ago(STALE_MS), userId);
+  await requeueInterruptedJobs([ig]);
+  await drainInstagramJobs({ accounts: [ig] });
+  return catchUpComments({ dryRun: false, accounts: [ig] });
+}
 const afterResponse = () => Promise.all(held.tasks.splice(0).map((t) => t()));
 const log = (id: string) => prisma.instagramCommentReplyLog.findUnique({ where: { commentId: id } });
 const missed = (id: string, more: Partial<C> = {}): C => ({ id: `${p}-${id}`, text: "crm", username: "sara", timestamp: ago(5 * MIN), ...more });
@@ -79,7 +87,7 @@ describe("comments whose webhook never came", () => {
   it("list what would happen on a dry run and change nothing", async () => {
     comments = [missed("d1"), missed("d2", { text: "👏" })];
     const r = await runCron(false);
-    expect(r.items.map((i: { action: string }) => i.action).sort()).toEqual(["no_match", "send"]);
+    expect(r.items.map((i) => i.action).sort()).toEqual(["no_match", "send"]);
     expect(sends).toHaveLength(0);
     expect(await prisma.instagramCommentReplyLog.count({ where: { userId } })).toBe(0);
   });
@@ -102,11 +110,15 @@ describe("comments whose webhook never came", () => {
   });
   it("send at most ten in one run", async () => {
     comments = Array.from({ length: 13 }, (_, i) => missed(`many${i}`));
-    expect((await runCron()).catchUp.postponed).toBe(3);
+    expect((await runCron()).postponed).toBe(3);
     expect(dms()).toHaveLength(10);
     await runCron();
     expect(dms()).toHaveLength(13);
   });
+});
+
+it("the cron address needs the shared secret", async () => {
+  expect((await cron(new NextRequest("https://aifekr.test/api/cron/instagram-comments?send=1"))).status).toBe(401);
 });
 
 describe("webhook", () => {
@@ -123,7 +135,7 @@ describe("webhook", () => {
     sendDelay = 50;
     comments = [missed("race")];
     await POST(commentHook(`${p}-race`)); await POST(commentHook(`${p}-race`));
-    await Promise.all([afterResponse(), runCron(), runCron(), drainInstagramJobs()]);
+    await Promise.all([afterResponse(), runCron(), runCron(), drainInstagramJobs({ accounts: [ig] })]);
     expect(dms()).toHaveLength(1);
     expect(publics()).toHaveLength(1);
   });
@@ -144,7 +156,7 @@ describe("webhook", () => {
     const half = (id: string, commenterId: string) => prisma.instagramCommentReplyLog.create({ data: { campaignId: `${p}-camp`, commentId: `${p}-${id}`, commenterId, commentText: "crm", dmText: `text ${id}`, publicReplyText: "sent you a DM", userId, businessId, status: "processing", dmStartedAt: ago(20 * MIN), createdAt: ago(20 * MIN) } });
     await half("u1", "c-u1"); await half("u2", "c-u2");
     await POST(echoHook("c-u2", "mid-echo", "text u2")); await afterResponse();
-    expect(await recoverInterruptedComments(ago(10 * MIN))).toMatchObject({ unknown: 1, confirmed: 1, publicReplies: 1 });
+    expect(await recoverInterruptedComments(ago(10 * MIN), userId)).toMatchObject({ unknown: 1, confirmed: 1, publicReplies: 1 });
     expect(await log(`${p}-u1`)).toMatchObject({ status: "unknown" });
     expect(await log(`${p}-u2`)).toMatchObject({ status: "sent", dmMessageId: "mid-echo", publicReplyStatus: "accepted" });
     expect(dms()).toHaveLength(0);
@@ -154,7 +166,7 @@ describe("webhook", () => {
     await prisma.instagramDirectMessageLog.create({ data: { userId, businessId, eventId: `${p}-msg`, senderId: "c9", direction: "inbound", text: "hi", status: "received" } });
     await prisma.instagramWebhookJob.create({ data: { dedupeKey: `message:${p}-msg`, kind: "message", igUserId: ig, status: "processing", attempts: 1, lockedAt: ago(20 * MIN), payload: JSON.stringify({ sender: { id: "c9" }, message: { mid: `${p}-msg`, text: "hi" } }) } });
     await prisma.instagramWebhookJob.create({ data: { dedupeKey: `bad:${p}`, kind: "message", igUserId: ig, status: "pending", attempts: 4, payload: "{}" } });
-    await requeueInterruptedJobs(); await drainInstagramJobs();
+    await requeueInterruptedJobs([ig]); await drainInstagramJobs({ accounts: [ig] });
     expect(dms()).toHaveLength(1);
     await prisma.instagramDirectRule.deleteMany({ where: { userId } });
     expect((await prisma.instagramWebhookJob.findUniqueOrThrow({ where: { dedupeKey: `bad:${p}` } })).status).toBe("failed");

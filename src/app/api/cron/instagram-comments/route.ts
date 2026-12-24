@@ -16,9 +16,10 @@ export async function GET(req: NextRequest) {
   if (!isCronAuthorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (req.nextUrl.searchParams.get("send") !== "1") return NextResponse.json(await catchUpComments({ dryRun: true }));
 
-  const requeued = await requeueInterruptedJobs();
-  const jobs = await drainInstagramJobs(30_000);
+  // Half-done comments first: a requeued tap finds its row waiting again.
   const recovered = await recoverInterruptedComments(new Date(Date.now() - STALE_MS));
+  const requeued = await requeueInterruptedJobs();
+  const jobs = await drainInstagramJobs({ budgetMs: 30_000 });
   const { items, ...catchUp } = await catchUpComments({ dryRun: false });
   const counts = items.reduce<Record<string, number>>((n, i) => ({ ...n, [i.action]: (n[i.action] ?? 0) + 1 }), {});
   return NextResponse.json({ requeued, jobs, recovered, catchUp: { ...catchUp, counts } });

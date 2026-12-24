@@ -27,11 +27,11 @@ export function ownerAnswer(comment: IgComment, all: IgComment[], own: (username
   return later.some((r) => !r.username) ? "unknown" : "no";
 }
 
-export async function catchUpComments({ dryRun, now = new Date(), budgetMs = 80_000 }: { dryRun: boolean; now?: Date; budgetMs?: number }): Promise<CatchUpReport> {
+export async function catchUpComments({ dryRun, accounts, now = new Date(), budgetMs = 80_000 }: { dryRun: boolean; accounts?: string[]; now?: Date; budgetMs?: number }): Promise<CatchUpReport> {
   const report: CatchUpReport = { dryRun, accounts: 0, items: [], handled: 0, postponed: 0, errors: [] };
   const until = Date.now() + budgetMs;
   const windowStart = new Date(now.getTime() - WINDOW_MS);
-  const connections = await prisma.instagramConnection.findMany({ where: { OR: [{ tokenExpiry: null }, { tokenExpiry: { gt: now } }] }, select: { igUserId: true } });
+  const connections = await prisma.instagramConnection.findMany({ where: { ...(accounts ? { igUserId: { in: accounts } } : {}), OR: [{ tokenExpiry: null }, { tokenExpiry: { gt: now } }] }, select: { igUserId: true } });
 
   for (const { igUserId } of connections) {
     const ctx = await campaignContext(igUserId);

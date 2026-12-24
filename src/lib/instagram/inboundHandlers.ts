@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { getContactUsername, sendPrivateReply, replyToComment, sendTextMessage, sendButtonMessage, sendTypingIndicator, InstagramSendError } from "@/lib/instagram";
+import { getContactUsername, getFollowsBusiness, sendPrivateReply, sendPrivateReplyButton, replyToComment, sendTextMessage, sendButtonMessage, sendTypingIndicator, InstagramSendError } from "@/lib/instagram";
 import { logError } from "@/lib/logging/errorLog";
 import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 import { routedStreamChat } from "@/lib/ai/router";
@@ -29,7 +29,7 @@ export interface MessagingEvent {
   timestamp?: number;
   sender?: { id: string };
   recipient?: { id: string };
-  postback?: { payload: string; mid?: string };
+  postback?: { payload: string; mid?: string; title?: string };
   message?: { mid?: string; text?: string; is_echo?: boolean; is_deleted?: boolean };
 }
 
@@ -65,7 +65,7 @@ export async function handleInboundDirect(igUserId: string, senderId: string, te
   const existing = await prisma.instagramDirectMessageLog.findUnique({ where: { eventId } });
   // "received" is only ever left behind when the server stopped before any send,
   // so a resumed job may carry on from it; every later state is final here.
-  if (existing && !(resume && existing.status === "received")) return;
+  if (existing && !(resume && (existing.status === "received" || existing.status === "follow_gate"))) return;
 
   const inbound = existing ?? await prisma.instagramDirectMessageLog.create({
     data: {
@@ -82,6 +82,18 @@ export async function handleInboundDirect(igUserId: string, senderId: string, te
     throw error;
   });
   if (!inbound) return;
+
+  // Whatever someone writes while we wait for their follow continues that
+  // conversation; the general reply rules do not answer it as well.
+  const waiting = await prisma.instagramCommentReplyLog.findFirst({
+    where: { userId: conn.userId, businessId: conn.businessId, commenterId: senderId, status: "awaiting_follow", gateSentAt: { gte: new Date(Date.now() - FOLLOW_WAIT_MS) } },
+    orderBy: { gateSentAt: "desc" },
+  });
+  if (waiting || inbound.status === "follow_gate") {
+    await prisma.instagramDirectMessageLog.update({ where: { id: inbound.id }, data: { status: "follow_gate" } });
+    if (waiting) await continueFollowGate(conn, waiting);
+    return;
+  }
 
   const rules = await prisma.instagramDirectRule.findMany({
     where: { userId: conn.userId, businessId: conn.businessId, isActive: true },
@@ -295,6 +307,15 @@ function buildMessageWithLinks(baseMessage: string, links: CampaignLink[], appUr
   return `${baseMessage}\n\n${lines.join("\n")}`;
 }
 
+/** The campaign's message with its tracked links, as it is sent. */
+function campaignMessage(campaign: Campaign, username: string | null | undefined): string {
+  let links: CampaignLink[] = [];
+  try {
+    links = campaign.links ? JSON.parse(campaign.links) : [];
+  } catch { links = []; }
+  return buildMessageWithLinks(personalize(campaign.dmMessage, username ?? undefined), links, publicAppUrl(), campaign.id);
+}
+
 type Connection = NonNullable<Awaited<ReturnType<typeof findUnambiguousConnection>>>;
 type Campaign = Awaited<ReturnType<typeof prisma.instagramCommentCampaign.findMany>>[number];
 
@@ -326,6 +347,8 @@ export function matchCampaign(campaigns: Campaign[], text: string, mediaId?: str
   return campaigns.find((c) => (!c.postId || c.postId === mediaId) && (!commentedAt || c.createdAt <= commentedAt) && matchesAnyKeyword(text, c.keyword));
 }
 
+type ReplyLog = NonNullable<Awaited<ReturnType<typeof prisma.instagramCommentReplyLog.findUnique>>>;
+type Reserve = (data: { status: string; campaignId?: string; error?: string; dmText?: string; publicReplyText?: string | null }) => Promise<ReplyLog | null>;
 export interface CommentSource { source: "webhook" | "catchup"; commentedAt?: Date }
 
 /** One comment, from the webhook or the catch-up cron: the same rules and the same reservation for both. */
@@ -350,8 +373,8 @@ export async function handleComment(igUserId: string, comment: CommentChangeValu
     source: origin.source,
   };
   // The unique commentId decides who handles a comment: whoever creates the row first.
-  const reserve = (data: { status: string; campaignId?: string; error?: string; dmText?: string; publicReplyText?: string | null }) =>
-    prisma.instagramCommentReplyLog.create({ data: { ...base, ...data } }).catch((e) => { if (isDuplicate(e)) return null; throw e; });
+  const reserve: Reserve = (data) =>
+    prisma.instagramCommentReplyLog.create({ data: { ...base, ...data, ...(data.status === "processing" ? { lockedAt: new Date() } : {}) } }).catch((e) => { if (isDuplicate(e)) return null; throw e; });
 
   if (!matched) {
     // Record that a comment DID reach us even though no campaign wanted it.
@@ -372,35 +395,14 @@ export async function handleComment(igUserId: string, comment: CommentChangeValu
     return;
   }
 
-  // Follow Gate: withhold the real content behind a self-reported "I
-  // followed" button instead of sending it straight away — Meta gives no
-  // API to check an arbitrary commenter's follow status.
+  // Follow Gate: ask for the follow first and hold the link back. Whether they
+  // follow can only be read once they have answered (see continueFollowGate).
   if (matched.followGateEnabled) {
-    const contactId = comment.from?.id;
-    if (!contactId) {
-      // The button goes to a contact id, which Meta's comment list does not include.
-      await reserve({ status: "skipped", campaignId: matched.id, error: "follow_gate_needs_contact_id" });
-      return;
-    }
-    const row = await reserve({ status: "processing", campaignId: matched.id });
-    if (!row) return;
-    const prompt = personalize(matched.followGatePrompt || "برای دریافت اطلاعات، اول پیج رو فالو کن و بعد دکمه زیر رو بزن 👇", username);
-    await prisma.instagramCommentReplyLog.update({ where: { id: row.id }, data: { dmStartedAt: new Date() } });
-    try {
-      const gate = await sendButtonMessage(igUserId, contactId, conn.accessToken, prompt, "فالو کردم ✅", `${FOLLOW_GATE_PREFIX}:${matched.id}:${comment.id}`);
-      await prisma.instagramCommentReplyLog.update({ where: { id: row.id }, data: { status: "awaiting_follow" } });
-      if (gate.messageId) await saveOutbound({ conn, contactId, username, text: prompt, messageId: gate.messageId, origin: "campaign", campaignId: matched.id });
-    } catch (e) {
-      await prisma.instagramCommentReplyLog.update({ where: { id: row.id }, data: { status: "failed", error: (e instanceof Error ? e.message : "خطای نامشخص").slice(0, 2000) } });
-    }
+    await openFollowGate(conn, matched, comment, reserve);
     return;
   }
 
-  let links: CampaignLink[] = [];
-  try {
-    links = matched.links ? JSON.parse(matched.links) : [];
-  } catch { links = []; }
-  const dmMessage = buildMessageWithLinks(personalize(matched.dmMessage, username), links, publicAppUrl(), matched.id);
+  const dmMessage = campaignMessage(matched, username);
   const publicReply = matched.publicReplyMessage ? personalize(matched.publicReplyMessage, username) : null;
 
   const row = await reserve({ status: "processing", campaignId: matched.id, dmText: dmMessage, publicReplyText: publicReply });
@@ -452,11 +454,17 @@ async function sendPublicReply(rowId: string, accessToken: string) {
  * may have been sent is settled by the echo Instagram delivered for it, or
  * marked "unknown" for a person to check. It is never sent a second time.
  */
-export async function recoverInterruptedComments(staleBefore: Date) {
+export async function recoverInterruptedComments(staleBefore: Date, userId?: string) {
   const result = { retried: 0, confirmed: 0, unknown: 0, publicReplies: 0 };
-  const stale = await prisma.instagramCommentReplyLog.findMany({ where: { status: "processing", createdAt: { lt: staleBefore }, OR: [{ dmStartedAt: null }, { dmStartedAt: { lt: staleBefore } }] }, take: 20 });
+  const stale = await prisma.instagramCommentReplyLog.findMany({ where: { userId, status: "processing", OR: [{ lockedAt: { lt: staleBefore } }, { lockedAt: null, createdAt: { lt: staleBefore } }] }, take: 20 });
   for (const row of stale) {
     const connection = await prisma.instagramConnection.findFirst({ where: { userId: row.userId ?? "", businessId: row.businessId } });
+    if (!row.dmStartedAt && row.gateSentAt) {
+      // Stopped while checking the follow: the contact's next answer, or the same one run again, continues it.
+      const reopened = await prisma.instagramCommentReplyLog.updateMany({ where: { id: row.id, status: "processing", dmStartedAt: null }, data: { status: "awaiting_follow" } });
+      result.retried += reopened.count;
+      continue;
+    }
     if (!row.dmStartedAt) {
       if (!connection || !row.commentText) continue;
       const freed = await prisma.instagramCommentReplyLog.deleteMany({ where: { id: row.id, status: "processing", dmStartedAt: null } });
@@ -472,7 +480,7 @@ export async function recoverInterruptedComments(staleBefore: Date) {
       : null;
     const settled = await prisma.instagramCommentReplyLog.updateMany({
       where: { id: row.id, status: "processing" },
-      data: echo ? { status: "sent", dmMessageId: echo.messageId, publicReplyStatus: row.publicReplyText ? "pending" : null } : { status: "unknown", error: "interrupted_while_sending" },
+      data: echo ? { status: "sent", dmMessageId: echo.messageId, publicReplyStatus: row.publicReplyStatus ?? (row.publicReplyText ? "pending" : null) } : { status: "unknown", error: "interrupted_while_sending" },
     });
     if (settled.count !== 1) continue;
     if (echo) {
@@ -481,8 +489,8 @@ export async function recoverInterruptedComments(staleBefore: Date) {
       result.confirmed++;
     } else result.unknown++;
   }
-  await prisma.instagramCommentReplyLog.updateMany({ where: { publicReplyStatus: "sending", createdAt: { lt: staleBefore } }, data: { publicReplyStatus: "unknown", publicReplyError: "interrupted_while_sending" } });
-  const waiting = await prisma.instagramCommentReplyLog.findMany({ where: { publicReplyStatus: "pending", createdAt: { lt: staleBefore } }, take: 20 });
+  await prisma.instagramCommentReplyLog.updateMany({ where: { userId, publicReplyStatus: "sending", createdAt: { lt: staleBefore } }, data: { publicReplyStatus: "unknown", publicReplyError: "interrupted_while_sending" } });
+  const waiting = await prisma.instagramCommentReplyLog.findMany({ where: { userId, publicReplyStatus: "pending", createdAt: { lt: staleBefore } }, take: 20 });
   for (const row of waiting) {
     const connection = await prisma.instagramConnection.findFirst({ where: { userId: row.userId ?? "", businessId: row.businessId } });
     if (!connection) continue;
@@ -514,39 +522,109 @@ export async function nameContact(conn: Connection, contactId: string) {
   if (username) await prisma.instagramDirectMessageLog.updateMany({ where: { ...scope, senderId: contactId, contactUsername: null }, data: { contactUsername: username } });
 }
 
-/** Handles a tap on the Follow Gate's "I followed" button — delivers the real campaign content. */
-export async function handleFollowConfirmation(igUserId: string, senderId: string, postbackPayload: string) {
+const FOLLOW_BUTTON = "فالو کردم ✅";
+/** Meta accepts a reply for 24 hours after the contact writes; a first answer much later is not about this comment any more. */
+const FOLLOW_WAIT_MS = 7 * 86_400_000;
+const MAX_FOLLOW_REMINDERS = 2;
+const GATE_PUBLIC_REPLY = "سلام! برات دایرکت فرستادم 📩 اگه ندیدی، بخش درخواست‌ها (Requests) رو چک کن.";
+const followPayload = (campaignId: string, commentId: string) => `${FOLLOW_GATE_PREFIX}:${campaignId}:${commentId}`;
+
+/**
+ * Step 1: the first message. Someone who only commented can be reached through
+ * `comment_id` alone; sending to their contact id is refused. If Meta rejects
+ * the button there, the same message goes as text and a written answer continues.
+ */
+async function openFollowGate(conn: Connection, campaign: Campaign, comment: CommentChangeValue, reserve: Reserve) {
+  const username = comment.from?.username;
+  const page = conn.igUsername ? `پیج @${conn.igUsername}` : "پیج";
+  const custom = campaign.followGatePrompt ? personalize(campaign.followGatePrompt, username) : null;
+  const prompt = custom ?? `سلام! 👋 لینک آماده‌ست. اول ${page} رو فالو کن، بعد دکمهٔ «فالو کردم» رو بزن (یا همین‌جا بنویس «فالو کردم») تا لینک برات بیاد.`;
+  const textOnly = custom ? `${custom}\n\nبعد از فالو، همین‌جا بنویس «فالو کردم».` : `سلام! 👋 لینک آماده‌ست. اول ${page} رو فالو کن، بعد همین‌جا بنویس «فالو کردم» تا لینک برات بیاد.`;
+
+  const publicReplyText = campaign.publicReplyMessage ? personalize(campaign.publicReplyMessage, username) : GATE_PUBLIC_REPLY;
+  const row = await reserve({ status: "processing", campaignId: campaign.id, publicReplyText });
+  if (!row) return;
+  await prisma.instagramCommentReplyLog.update({ where: { id: row.id }, data: { dmStartedAt: new Date() } });
+  let text = prompt;
+  try {
+    let sent;
+    try {
+      sent = await sendPrivateReplyButton(conn.igUserId, comment.id, conn.accessToken, prompt, FOLLOW_BUTTON, followPayload(campaign.id, comment.id));
+    } catch (e) {
+      // Only a clear refusal means nothing was sent; anything else may have gone out.
+      if (!(e instanceof InstagramSendError) || e.httpStatus < 400 || e.httpStatus >= 500 || e.httpStatus === 429) throw e;
+      text = textOnly;
+      sent = await sendPrivateReply(conn.igUserId, comment.id, conn.accessToken, textOnly);
+    }
+    const contactId = sent.recipientId ?? comment.from?.id ?? "";
+    await prisma.instagramCommentReplyLog.update({ where: { id: row.id }, data: { status: "awaiting_follow", gateSentAt: new Date(), dmStartedAt: null, publicReplyStatus: "pending", ...(contactId ? { commenterId: contactId } : {}) } });
+    if (contactId && sent.messageId) await saveOutbound({ conn, contactId, username, text, messageId: sent.messageId, origin: "campaign", campaignId: campaign.id });
+  } catch (e) {
+    const error = `DM failed: ${describeIgError(e, "Instagram private reply failed")}`;
+    await prisma.instagramCommentReplyLog.update({ where: { id: row.id }, data: { status: "failed", error: error.slice(0, 2000) } });
+    await logError({ source: "webhook:instagram:comment-dm", userId: conn.userId, error: new Error(`comment ${comment.id} by @${username || comment.from?.id || "unknown"}: ${error}`) });
+    return;
+  }
+  await sendPublicReply(row.id, conn.accessToken);
+}
+
+/**
+ * Step 2: they tapped or wrote. Now Meta lets us read whether they follow.
+ * Not following gets a reminder, twice at most; an unclear answer or a third
+ * try gets the link, so nobody is left without a reply because of us.
+ */
+async function continueFollowGate(conn: Connection, log: ReplyLog) {
+  const campaign = await prisma.instagramCommentCampaign.findFirst({ where: { id: log.campaignId ?? "", userId: conn.userId, businessId: conn.businessId } });
+  if (!campaign) return;
+  // Claimed before anything is sent: a double tap is two jobs, which may run side by side.
+  const claim = await prisma.instagramCommentReplyLog.updateMany({ where: { id: log.id, status: "awaiting_follow" }, data: { status: "processing", lockedAt: new Date(), dmStartedAt: null } });
+  if (claim.count !== 1) return;
+  const { followReminders } = await prisma.instagramCommentReplyLog.findUniqueOrThrow({ where: { id: log.id }, select: { followReminders: true } });
+  const contactId = log.commenterId, scope = { conn, contactId, username: log.commenterUsername, origin: "campaign" as const, campaignId: campaign.id };
+
+  const follows = await getFollowsBusiness(contactId, conn.accessToken);
+  const followCheck = follows === null ? "unknown" : follows ? "following" : "not_following";
+  if (follows === false && followReminders < MAX_FOLLOW_REMINDERS) {
+    const reminder = "هنوز فالوت رو نمی‌بینم 🙂 پیج رو فالو کن و دوباره بزن.";
+    try {
+      const sent = await sendButtonMessage(conn.igUserId, contactId, conn.accessToken, reminder, FOLLOW_BUTTON, followPayload(campaign.id, log.commentId));
+      await prisma.instagramCommentReplyLog.update({ where: { id: log.id }, data: { status: "awaiting_follow", followCheck, followReminders: { increment: 1 } } });
+      if (sent.messageId) await saveOutbound({ ...scope, text: reminder, messageId: sent.messageId });
+      return;
+    } catch (e) {
+      console.warn("Instagram follow reminder not sent; sending the link instead:", e instanceof Error ? e.message : "unknown error");
+    }
+  }
+
+  const text = campaignMessage(campaign, log.commenterUsername);
+  await prisma.instagramCommentReplyLog.update({ where: { id: log.id }, data: { followCheck, dmText: text, dmStartedAt: new Date() } });
+  let sent: Awaited<ReturnType<typeof sendTextMessage>>;
+  try {
+    sent = await sendTextMessage(conn.igUserId, contactId, conn.accessToken, text);
+  } catch (e) {
+    await prisma.instagramCommentReplyLog.update({ where: { id: log.id }, data: { status: "failed", error: (e instanceof Error ? e.message : "خطای نامشخص").slice(0, 2000) } });
+    return;
+  }
+  await prisma.$transaction([
+    prisma.instagramCommentReplyLog.update({ where: { id: log.id }, data: { status: "sent", dmMessageId: sent.messageId } }),
+    prisma.instagramCommentCampaign.updateMany({ where: { id: campaign.id }, data: { triggerCount: { increment: 1 } } }),
+  ]);
+  await saveOutbound({ ...scope, text, messageId: sent.messageId, eventId: `comment:${log.commentId}` });
+}
+
+/** A tap on the "I followed" button. */
+export async function handleFollowConfirmation(igUserId: string, senderId: string, postbackPayload: string, tap?: { mid?: string; title?: string }) {
   const [, campaignId, commentId] = postbackPayload.split(":");
   if (!campaignId || !commentId) return;
-
   const conn = await findUnambiguousConnection(igUserId);
   if (!conn) return;
-
-  const log = await prisma.instagramCommentReplyLog.findFirst({ where: { commentId, businessId: conn.businessId } });
-  // Idempotent against double-taps or Meta's own retry delivery of the same postback.
-  if (!log || log.status !== "awaiting_follow" || log.campaignId !== campaignId || log.commenterId !== senderId) return;
-
-  const campaign = await prisma.instagramCommentCampaign.findFirst({ where: { id: campaignId, userId: conn.userId, businessId: conn.businessId } });
-  if (!campaign) return;
-  // Claimed before sending: a double tap is two jobs, which may run side by side.
-  const claim = await prisma.instagramCommentReplyLog.updateMany({ where: { id: log.id, status: "awaiting_follow" }, data: { status: "processing", dmStartedAt: new Date() } });
-  if (claim.count !== 1) return;
-
-  const appUrl = publicAppUrl();
-  let links: CampaignLink[] = [];
-  try {
-    links = campaign.links ? JSON.parse(campaign.links) : [];
-  } catch { links = []; }
-
-  const dmMessage = buildMessageWithLinks(personalize(campaign.dmMessage, log.commenterUsername || undefined), links, appUrl, campaign.id);
-
-  try {
-    const sent = await sendTextMessage(igUserId, senderId, conn.accessToken, dmMessage);
-    await prisma.instagramCommentReplyLog.update({ where: { id: log.id }, data: { status: "sent", dmText: dmMessage, dmMessageId: sent.messageId } });
-    await saveOutbound({ conn, contactId: senderId, username: log.commenterUsername, text: dmMessage, messageId: sent.messageId, eventId: `comment:${commentId}`, origin: "campaign", campaignId: campaign.id });
-    await prisma.instagramCommentCampaign.update({ where: { id: campaign.id }, data: { triggerCount: { increment: 1 } } });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "خطای نامشخص";
-    await prisma.instagramCommentReplyLog.update({ where: { id: log.id }, data: { status: "failed", error: msg } }).catch(() => {});
+  const log = await prisma.instagramCommentReplyLog.findFirst({ where: { commentId, userId: conn.userId, businessId: conn.businessId } });
+  if (!log || log.campaignId !== campaignId || log.commenterId !== senderId) return;
+  // The tap is something the contact sent, so the conversation shows it and a hand-typed reply becomes possible.
+  if (tap?.mid) {
+    await prisma.instagramDirectMessageLog.create({
+      data: { userId: conn.userId, businessId: conn.businessId, eventId: tap.mid, senderId, direction: "inbound", text: tap.title || FOLLOW_BUTTON, status: "follow_gate", contactUsername: log.commenterUsername },
+    }).catch((e) => { if (!isDuplicate(e)) throw e; });
   }
+  if (log.status === "awaiting_follow") await continueFollowGate(conn, log);
 }

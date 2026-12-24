@@ -19,9 +19,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     orderBy: { createdAt: "desc" },
     take: 100,
   });
+  // How far people get when the follow is asked for first.
+  const gated = { campaignId: id, userId: user.id, businessId: campaign.businessId, gateSentAt: { not: null } };
+  const [first, waiting, linkSent] = await Promise.all([gated, { ...gated, status: "awaiting_follow" }, { ...gated, status: "sent" }].map((where) => prisma.instagramCommentReplyLog.count({ where })));
   // The delivery-log table reads `commentText` and `errorMessage`. `status` and
   // `errorMessage` are the DM's; the public reply reports its own.
   return NextResponse.json({
+    follow: first ? { first, waiting, linkSent } : null,
     logs: logs.map((log) => ({
       id: log.id,
       createdAt: log.commentedAt ?? log.createdAt,
@@ -33,6 +37,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       publicReplyStatus: log.publicReplyStatus,
       publicReplyError: log.publicReplyError,
       source: log.source,
+      gated: !!log.gateSentAt,
+      followCheck: log.followCheck,
     })),
   });
 }

@@ -2266,8 +2266,16 @@ model InstagramCommentReplyLog {
   /// "pending" | "sending" | "accepted" | "failed" | "unknown"; null when no public reply is configured.
   publicReplyStatus String?
   publicReplyError  String?
+  /// When the current "processing" claim was taken.
+  lockedAt          DateTime?
+  /// Follow gate: when the first message (asking to follow) was accepted. Null for campaigns without a gate.
+  gateSentAt        DateTime?
+  followReminders   Int       @default(0)
+  /// Last answer of Meta's profile API: "following" | "not_following" | "unknown"
+  followCheck       String?
   createdAt         DateTime @default(now())
 
+  @@index([commenterId, status])
   @@index([status, createdAt])
   @@index([campaignId])
   @@index([userId, createdAt])

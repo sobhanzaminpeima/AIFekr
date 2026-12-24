@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
     console.error("instagram webhook could not be stored:", e instanceof Error ? e.message : "unknown error");
     return NextResponse.json({ error: "Event not stored" }, { status: 500 });
   }
-  if (queued) after(() => drainInstagramJobs().catch((e) => console.error("instagram queue error:", e)));
+  const accounts = (payload.entry || []).map((e) => e.id);
+  if (queued) after(() => drainInstagramJobs({ accounts }).catch((e) => console.error("instagram queue error:", e)));
   return NextResponse.json({ ok: true });
 }

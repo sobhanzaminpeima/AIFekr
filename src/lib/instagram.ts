@@ -501,6 +501,14 @@ export async function sendPrivateReply(igUserId: string, commentId: string, acce
   return receipt(await postGraph(`/${igUserId}/messages`, { recipient: { comment_id: commentId }, message: { text: message } }, accessToken, "خطا در ارسال پیام خصوصی"));
 }
 
+/** The same private reply with one button under it. Meta documents only text here, so callers keep a text version ready. */
+export async function sendPrivateReplyButton(igUserId: string, commentId: string, accessToken: string, text: string, buttonTitle: string, payload: string): Promise<SendReceipt> {
+  return receipt(await postGraph(`/${igUserId}/messages`, {
+    recipient: { comment_id: commentId },
+    message: { attachment: { type: "template", payload: { template_type: "button", text, buttons: [{ type: "postback", title: buttonTitle, payload }] } } },
+  }, accessToken, "خطا در ارسال پیام خصوصی"));
+}
+
 /** Optional public reply left under the comment itself (e.g. "Check your DMs!") — separate call from the private reply. */
 export async function replyToComment(commentId: string, accessToken: string, message: string): Promise<void> {
   await postGraph(`/${commentId}/replies`, { message }, accessToken, "خطا در پاسخ به کامنت");
@@ -559,6 +567,14 @@ export async function getMediaComments(mediaId: string, accessToken: string, sin
 export async function getRecentMediaIds(accessToken: string, since: Date): Promise<string[]> {
   const d = await getGraph<{ data?: { id?: string; timestamp?: string }[] }>("/me/media", { fields: "id,timestamp", limit: "25" }, accessToken);
   return (d.data ?? []).filter((m) => m.id && m.timestamp && new Date(m.timestamp) >= since).map((m) => m.id!);
+}
+
+/** Whether this contact follows the account. Meta answers only after they have written or tapped; null when it does not say. */
+export async function getFollowsBusiness(contactId: string, accessToken: string): Promise<boolean | null> {
+  try {
+    const d = await getGraph<{ is_user_follow_business?: unknown }>(`/${contactId}`, { fields: "is_user_follow_business" }, accessToken);
+    return typeof d.is_user_follow_business === "boolean" ? d.is_user_follow_business : null;
+  } catch { return null; }
 }
 
 /** Best effort: the @name behind a scoped contact id. Null when Meta does not allow it. */
