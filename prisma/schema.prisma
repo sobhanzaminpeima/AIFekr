@@ -2247,11 +2247,28 @@ model InstagramCommentReplyLog {
   commenterUsername String?
   /// "sent" | "sent_public_fallback" (DM blocked pending instagram_manage_messages
   /// App Review — delivered as a public reply instead) | "skipped" | "failed" |
-  /// "no_match" | "awaiting_follow" (follow-gated campaign, waiting on the postback button click)
+  /// "no_match" | "awaiting_follow" (follow-gated campaign, waiting on the postback button click) |
+  /// "processing" (reserved before sending, so the webhook and the catch-up cron can never both send) |
+  /// "unknown" (the server stopped mid-send: never resent automatically)
   status            String
+  /// Result of the DM only; the public reply has its own columns below.
   error             String?
+  commentText       String?
+  mediaId           String?
+  commentedAt       DateTime?
+  /// "webhook" | "catchup"
+  source            String?
+  dmText            String?
+  /// Set right before the send request. "processing" without it means nothing was sent.
+  dmStartedAt       DateTime?
+  dmMessageId       String?
+  publicReplyText   String?
+  /// "pending" | "sending" | "accepted" | "failed" | "unknown"; null when no public reply is configured.
+  publicReplyStatus String?
+  publicReplyError  String?
   createdAt         DateTime @default(now())
 
+  @@index([status, createdAt])
   @@index([campaignId])
   @@index([userId, createdAt])
   @@index([businessId, createdAt])
@@ -2296,12 +2313,41 @@ model InstagramDirectMessageLog {
   direction  String // inbound | outbound
   text       String?
   replyText  String?
-  status     String   @default("received") // received | awaiting_follow | unlocking | sent | skipped | failed
+  status     String   @default("received") // received | sending | awaiting_follow | unlocking | sent | skipped | failed
   error      String?
+  /// Meta's id for an outbound message. The send response and the later echo carry the same one, so each is stored once.
+  messageId       String? @unique
+  /// On an inbound row answered by a rule: the messageId of the separate outbound row.
+  replyMessageId  String?
+  /// Outbound only: campaign | rule | manual
+  origin          String?
+  campaignId      String?
+  contactUsername String?
   createdAt  DateTime @default(now())
 
   @@index([userId, businessId, createdAt])
   @@index([ruleId])
+  @@index([senderId])
+}
+
+/// Durable queue for Instagram webhook events: stored before Meta gets its 200 and
+/// worked on afterwards, so a restart loses nothing. The payload is cleared once done.
+model InstagramWebhookJob {
+  id        String    @id @default(cuid())
+  /// Meta's own comment/message id, so its retries collapse into one job.
+  dedupeKey String    @unique
+  /// comment | message | echo | postback
+  kind      String
+  igUserId  String
+  payload   String?
+  status    String    @default("pending") // pending | processing | done | failed
+  attempts  Int       @default(0)
+  error     String?
+  lockedAt  DateTime?
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([status, createdAt])
 }
 
 /// A generated Instagram post queued to go out. mode="auto" actually calls

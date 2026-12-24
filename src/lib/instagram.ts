@@ -284,7 +284,7 @@ export async function unsubscribeFromWebhooks(igUserId: string, accessToken: str
 }
 
 /** Plain text DM to an existing conversation (not a private-reply-to-comment — uses the account's own messages endpoint). */
-export async function sendTextMessage(igUserId: string, recipientId: string, accessToken: string, text: string): Promise<void> {
+export async function sendTextMessage(igUserId: string, recipientId: string, accessToken: string, text: string): Promise<SendReceipt> {
   const res = await fetch(`${IG_GRAPH_BASE}/${igUserId}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -292,6 +292,7 @@ export async function sendTextMessage(igUserId: string, recipientId: string, acc
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error?.message || "خطا در ارسال پیام");
+  return receipt(data);
 }
 
 /** Best-effort Instagram sender action. A failed indicator must never block the actual reply. */
@@ -313,7 +314,7 @@ export async function sendTypingIndicator(
 }
 
 /** DM with a single postback button — the mechanism behind the Follow Gate's "I followed" confirmation. */
-export async function sendButtonMessage(igUserId: string, recipientId: string, accessToken: string, text: string, buttonTitle: string, payload: string): Promise<void> {
+export async function sendButtonMessage(igUserId: string, recipientId: string, accessToken: string, text: string, buttonTitle: string, payload: string): Promise<SendReceipt> {
   const res = await fetch(`${IG_GRAPH_BASE}/${igUserId}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -330,6 +331,7 @@ export async function sendButtonMessage(igUserId: string, recipientId: string, a
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error?.message || "خطا در ارسال پیام دکمه‌دار");
+  return receipt(data);
 }
 
 /** Two-step publish: create a media container, then publish it. Images must be publicly reachable URLs. */
@@ -464,7 +466,14 @@ export class InstagramSendError extends Error {
   }
 }
 
-async function postGraph(path: string, body: Record<string, unknown>, accessToken: string, fallback: string): Promise<void> {
+/** What Meta returns for a send: its message id (the echo webhook carries the same one) and the recipient's scoped id. */
+export interface SendReceipt { messageId: string | null; recipientId: string | null }
+const receipt = (data: { message_id?: unknown; recipient_id?: unknown } | null | undefined): SendReceipt => ({
+  messageId: typeof data?.message_id === "string" && data.message_id ? data.message_id : null,
+  recipientId: typeof data?.recipient_id === "string" && data.recipient_id ? data.recipient_id : null,
+});
+
+async function postGraph(path: string, body: Record<string, unknown>, accessToken: string, fallback: string): Promise<Record<string, unknown>> {
   const endpoint = `POST graph.instagram.com/${GRAPH_VERSION}${path}`;
   let res: Response;
   try {
@@ -478,6 +487,7 @@ async function postGraph(path: string, body: Record<string, unknown>, accessToke
   }
   const data = await res.json().catch(() => ({})) as { error?: InstagramSendError["meta"] };
   if (!res.ok || data.error) throw new InstagramSendError(endpoint, res.status, data.error ?? null, fallback);
+  return data as Record<string, unknown>;
 }
 
 /**
@@ -487,19 +497,76 @@ async function postGraph(path: string, body: Record<string, unknown>, accessToke
  * `/{comment-id}/private_replies` edge belongs to the Facebook Login flow and
  * is rejected for Instagram User tokens. Meta allows it within 7 days of the comment.
  */
-export async function sendPrivateReply(igUserId: string, commentId: string, accessToken: string, message: string): Promise<void> {
-  await postGraph(`/${igUserId}/messages`, { recipient: { comment_id: commentId }, message: { text: message } }, accessToken, "خطا در ارسال پیام خصوصی");
+export async function sendPrivateReply(igUserId: string, commentId: string, accessToken: string, message: string): Promise<SendReceipt> {
+  return receipt(await postGraph(`/${igUserId}/messages`, { recipient: { comment_id: commentId }, message: { text: message } }, accessToken, "خطا در ارسال پیام خصوصی"));
 }
 
 /** Optional public reply left under the comment itself (e.g. "Check your DMs!") — separate call from the private reply. */
 export async function replyToComment(commentId: string, accessToken: string, message: string): Promise<void> {
-  const res = await fetch(`${IG_GRAPH_BASE}/${commentId}/replies`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, access_token: accessToken }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || "خطا در پاسخ به کامنت");
+  await postGraph(`/${commentId}/replies`, { message }, accessToken, "خطا در پاسخ به کامنت");
+}
+
+export interface IgComment {
+  id: string; text: string; username: string | null; fromId: string | null; timestamp: Date; parentId: string | null;
+  replies: { id: string; username: string | null; timestamp: Date }[];
+}
+
+type RawComment = { id?: string; text?: string; username?: string; timestamp?: string; parent_id?: string; from?: { id?: string; username?: string }; replies?: { data?: RawComment[] } };
+type RawPage = { data?: RawComment[]; paging?: { cursors?: { after?: string }; next?: string } };
+const COMMENT_FIELDS = "id,text,username,timestamp,parent_id,from,replies.limit(50){id,username,timestamp,from}";
+const COMMENT_PAGES = 5;
+
+/** GET with the token in the query, as Graph expects. Errors name the path only. */
+async function getGraph<T>(path: string, params: Record<string, string>, accessToken: string): Promise<T> {
+  const endpoint = `GET graph.instagram.com/${GRAPH_VERSION}${path}`;
+  let res: Response;
+  try {
+    res = await fetch(`${IG_GRAPH_BASE}${path}?${new URLSearchParams({ ...params, access_token: accessToken })}`, { signal: AbortSignal.timeout(20_000) });
+  } catch (e) {
+    throw new InstagramSendError(endpoint, 0, { message: e instanceof Error ? e.name : "network error" }, "خطا در خواندن از اینستاگرام");
+  }
+  const data = await res.json().catch(() => ({})) as { error?: InstagramSendError["meta"] };
+  if (!res.ok || data.error) throw new InstagramSendError(endpoint, res.status, data.error ?? null, "خطا در خواندن از اینستاگرام");
+  return data as T;
+}
+
+/**
+ * Comments under one post, newest first, back to `since`. Meta lists replies in
+ * the same flat list but leaves the username out of the nested copy, so names
+ * are filled in from the flat list by id.
+ */
+export async function getMediaComments(mediaId: string, accessToken: string, since: Date): Promise<{ comments: IgComment[]; truncated: boolean }> {
+  const raw: RawComment[] = [];
+  let after: string | undefined, truncated = false;
+  for (let page = 0; ; page++) {
+    const d: RawPage = await getGraph(`/${mediaId}/comments`, { fields: COMMENT_FIELDS, limit: "50", ...(after ? { after } : {}) }, accessToken);
+    raw.push(...(d.data ?? []));
+    const oldest = d.data?.at(-1)?.timestamp;
+    after = d.paging?.next ? d.paging.cursors?.after : undefined;
+    if (!after || !oldest || new Date(oldest) < since) break;
+    if (page + 1 >= COMMENT_PAGES) { truncated = true; break; }
+  }
+  const nameOf = (c: RawComment) => c.from?.username ?? c.username ?? null;
+  const names = new Map(raw.filter((c) => c.id).map((c) => [c.id!, nameOf(c)]));
+  const comments = raw.filter((c) => c.id && c.timestamp).map((c) => ({
+    id: c.id!, text: c.text ?? "", username: nameOf(c), fromId: c.from?.id ?? null, timestamp: new Date(c.timestamp!), parentId: c.parent_id ?? null,
+    replies: (c.replies?.data ?? []).filter((r) => r.id).map((r) => ({ id: r.id!, username: nameOf(r) ?? names.get(r.id!) ?? null, timestamp: new Date(r.timestamp ?? c.timestamp!) })),
+  }));
+  return { comments, truncated };
+}
+
+/** Ids of posts published since `since`, newest first. */
+export async function getRecentMediaIds(accessToken: string, since: Date): Promise<string[]> {
+  const d = await getGraph<{ data?: { id?: string; timestamp?: string }[] }>("/me/media", { fields: "id,timestamp", limit: "25" }, accessToken);
+  return (d.data ?? []).filter((m) => m.id && m.timestamp && new Date(m.timestamp) >= since).map((m) => m.id!);
+}
+
+/** Best effort: the @name behind a scoped contact id. Null when Meta does not allow it. */
+export async function getContactUsername(contactId: string, accessToken: string): Promise<string | null> {
+  try {
+    const d = await getGraph<{ username?: string }>(`/${contactId}`, { fields: "username" }, accessToken);
+    return d.username || null;
+  } catch { return null; }
 }
 
 interface IgInsightNode { data?: { name: string; values?: { value: number }[] }[] }

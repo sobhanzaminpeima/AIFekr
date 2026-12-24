@@ -2,7 +2,19 @@ import crypto from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db/prisma";
-import { POST } from "./route";
+import { POST as receive } from "./route";
+
+// The route answers first and works afterwards; tests wait for that work.
+const afterWork = vi.hoisted(() => ({ tasks: [] as Promise<unknown>[] }));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (task: () => Promise<unknown>) => { afterWork.tasks.push(task()); },
+}));
+async function POST(req: NextRequest) {
+  const res = await receive(req);
+  await Promise.all(afterWork.tasks.splice(0));
+  return res;
+}
 
 const prefix = `ig-direct-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const secret = "test-instagram-webhook-secret";
@@ -70,6 +82,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   if (previousSecret === undefined) delete process.env.INSTAGRAM_APP_SECRET;
   else process.env.INSTAGRAM_APP_SECRET = previousSecret;
+  await prisma.instagramWebhookJob.deleteMany({ where: { igUserId } });
   await prisma.instagramDirectMessageLog.deleteMany({ where: { userId } });
   await prisma.instagramDirectRule.deleteMany({ where: { userId } });
   await prisma.instagramCommentReplyLog.deleteMany({ where: { userId } });

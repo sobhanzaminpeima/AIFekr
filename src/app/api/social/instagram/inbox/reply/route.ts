@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
 import { instagramWorkspaceScope } from "@/lib/instagram/workspaceScope";
 import { sendTextMessage } from "@/lib/instagram";
+import { attachMessageId } from "@/lib/instagram/outbound";
 import { canAutoPublish } from "@/lib/utils/planGates";
 
 export async function POST(req: NextRequest) {
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
   }
 
   const message = await prisma.instagramDirectMessageLog.create({
-    data: { ...scope, eventId, senderId: recipientId, direction: "outbound", text, status: "sending" },
+    data: { ...scope, eventId, senderId: recipientId, direction: "outbound", text, status: "sending", origin: "manual" },
   }).catch(async (error) => {
     if (typeof error === "object" && error && "code" in error && (error as { code?: string }).code === "P2002") {
       return prisma.instagramDirectMessageLog.findUnique({ where: { eventId } });
@@ -63,8 +64,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    await sendTextMessage(connection.igUserId, recipientId, connection.accessToken, text);
+    const receipt = await sendTextMessage(connection.igUserId, recipientId, connection.accessToken, text);
     const sent = await prisma.instagramDirectMessageLog.update({ where: { id: message.id }, data: { status: "sent" } });
+    if (receipt.messageId) await attachMessageId(message.id, receipt.messageId).catch((e) => console.error("Instagram message id not stored:", e instanceof Error ? e.message : "unknown error"));
     return NextResponse.json({ success: true, message: sent });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Instagram send failed";
