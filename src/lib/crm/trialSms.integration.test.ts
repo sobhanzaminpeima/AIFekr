@@ -41,7 +41,8 @@ afterEach(async () => {
 });
 afterAll(() => prisma.siteSetting.deleteMany({ where: { key: { in: [TRIAL_SMS_SETTING, WELCOME_SETTING] } } }));
 
-describe("CRM trial SMS", () => {
+// Real rows on a shared database: slow while the whole suite runs.
+describe("CRM trial SMS", { timeout: 30_000 }, () => {
   it("runs all four steps on a simulated clock, each once, recorded before it is sent", async () => {
     const u = await trial();
     for (let t = 0; t <= 200 * HOUR; t += 2 * HOUR) { await go(t); await go(t); }

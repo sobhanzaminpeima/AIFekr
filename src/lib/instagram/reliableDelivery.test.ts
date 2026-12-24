@@ -75,7 +75,7 @@ afterEach(async () => {
 });
 afterAll(() => prisma.$disconnect());
 
-describe("comments whose webhook never came", () => {
+describe("comments whose webhook never came", { timeout: 30_000 }, () => {
   it("get exactly one DM and one public reply, however often the cron runs", async () => {
     comments = [missed("m1")];
     await runCron(); await runCron();
