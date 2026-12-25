@@ -14,6 +14,7 @@ export const SHORT_ROUTES = [
   ["/credit", "/credits"],
   ["/price", "/pricing"],
   ["/prices", "/pricing"],
+  ["/blog", "/guides"],
 ];
 
 // Classic pages whose work now lives in a view of a new-design workspace.

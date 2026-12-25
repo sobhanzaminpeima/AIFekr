@@ -25,6 +25,7 @@ export const PUBLIC_PATHS: { path: string; priority: number; changeFrequency: "d
   { path: "/pricing", priority: 0.8, changeFrequency: "monthly" },
   { path: "/security", priority: 0.5, changeFrequency: "monthly" },
   { path: "/guides", priority: 0.7, changeFrequency: "monthly" },
+  { path: "/lp/crm", priority: 0.8, changeFrequency: "monthly" },
   { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
   { path: "/terms", priority: 0.3, changeFrequency: "yearly" },
 ];

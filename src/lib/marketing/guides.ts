@@ -80,6 +80,81 @@ export const guides: Guide[] = [
       { title: ["برند و غیربرند را جدا ببینید", "Separate brand from non-brand", "Marke und Nicht-Marke trennen", "Marka ve marka dışını ayırın"], body: ["اگر بیشتر کلیک‌ها از جست‌وجوی نام برند خودتان می‌آید، یعنی کسانی که شما را نمی‌شناسند هنوز پیدایتان نمی‌کنند. نام برندتان را وارد کنید تا کلیک و نمایش غیربرند جدا شود و رشد واقعی سئو را بسنجید. هیچ ابزاری جایگاه اول گوگل را تضمین نمی‌کند.", "If most clicks come from searches for your own brand, people who do not know you yet are not finding you. Enter your brand names to separate non-brand clicks and impressions and measure real SEO growth. No tool can guarantee a top Google ranking.", "Kommen die meisten Klicks von Suchen nach Ihrer Marke, finden Sie Neukunden noch nicht. Geben Sie Markennamen ein, um Nicht-Marken-Klicks zu trennen und echtes Wachstum zu messen. Kein Tool garantiert Platz 1.", "Tıklamaların çoğu kendi markanızın aramasından geliyorsa sizi tanımayanlar henüz bulamıyor. Marka dışı tıklama ve gösterimleri ayırmak için marka adlarınızı girin. Hiçbir araç Google'da ilk sırayı garanti edemez."] },
     ],
   },
+  {
+    slug: "ai-chatbot-vs-business-os",
+    updatedAt: "2026-12-26",
+    title: [
+      "چت‌بات هوش مصنوعی یا سیستم‌عامل کسب‌وکار؟ مقایسهٔ عملی",
+      "AI chatbot vs AI business OS: a practical comparison",
+      "KI-Chatbot oder KI-Business-OS: ein Praxisvergleich",
+      "Yapay zekâ sohbet botu mu, iş işletim sistemi mi?",
+    ],
+    description: [
+      "تفاوت چت‌بات‌های متداول با یک فضای کاری یکپارچهٔ کسب‌وکار (CRM، استودیوی صدا، حسابداری، سئو و دایرکت هوشمند) و روش انتخاب درست.",
+      "The difference between standalone AI chatbots and a unified business workspace combining CRM, Voice Studio, accounting, SEO and DM automation.",
+      "Der Unterschied zwischen einzelnen KI-Chatbots und einem integrierten Workspace aus CRM, Sprachstudio, Buchhaltung, SEO und DM-Automatisierung.",
+      "Tek başına sohbet botları ile CRM, ses stüdyosu, muhasebe, SEO ve DM otomasyonunu birleştiren iş alanının farkı.",
+    ],
+    related: ["crm", "voice-studio", "social", "seo"],
+    sections: [
+      {
+        title: [
+          "چرا یک چت‌بات تنها معمولاً مشکل فروش را حل نمی‌کند؟",
+          "Why a standalone chatbot rarely fixes sales",
+          "Warum ein einzelner Chatbot selten den Vertrieb löst",
+          "Tek başına bir sohbet botu neden satışı çözmez?",
+        ],
+        body: [
+          "چت‌بات‌ها برای پاسخ به سؤال‌های مقطعی، خلاصه‌سازی و ایده‌پردازی سریع بسیار خوب هستند. اما در یک کسب‌وکار واقعی، کار واقعی میان چند ابزار پخش است: سرنخ‌ها در اینستاگرام و واتس‌اپ می‌آیند، پیگیری در دفترچه یا اکسل انجام می‌شود، صدا و تصویر در سایت دیگری ساخته می‌شود و فاکتور در ابزار حسابداری است. جابه‌جایی مداوم داده میان این جزیره‌های جدا باعث فراموشی پیگیری‌ها و هدررفت زمان می‌شود.",
+          "Chatbots excel at quick Q&A, summaries and brainstorming. In a real business, however, work is split across islands: leads arrive in Instagram and WhatsApp, follow-up sits in spreadsheets, voice and visuals live in another tool, and invoices sit in accounting software. Constantly copying context between disconnected apps leads to missed follow-ups and wasted hours.",
+          "Chatbots eignen sich gut für schnelle Fragen, Zusammenfassungen und Ideen. Im Arbeitsalltag verteilen sich Aufgaben jedoch auf Inseln: Leads landen in Instagram und WhatsApp, Nachverfolgung in Tabellen, Medien in einem anderen Tool und Rechnungen in der Buchhaltung. Ständiges Kopieren führt zu vergessenen Kontakten und Zeitverlust.",
+          "Sohbet botları hızlı soru-cevap, özet ve fikir üretimi için iyidir. Ancak gerçek bir işte veriler dağınıktır: adaylar Instagram ve WhatsApp'tan gelir, takip tablolarda kalır, ses ve görseller başka araçlarda üretilir. Kopuk araçlar arasında veri taşımak unutulan takiplere ve zaman kaybına yol açar.",
+        ],
+      },
+      {
+        title: [
+          "تفاوت اصلی سیستم‌عامل کسب‌وکار AI چیست؟",
+          "What makes an AI business OS different?",
+          "Was unterscheidet ein KI-Business-OS?",
+          "Yapay zekâ iş işletim sisteminin farkı nedir?",
+        ],
+        body: [
+          "در یک پلتفرم یکپارچه مانند AIFekr، ابزارها از یک حساب و یک کیف کردیت مشترک استفاده می‌کنند و با کنترل انسانی به هم وصل هستند: مشتری در CRM ثبت می‌شود، پیگیری‌ها با پیشنهاد AI و تأیید شما جلو می‌رود، کامنت‌های اینستاگرام (با اتصال حساب حرفه‌ای) به دایرکت هوشمند هدایت می‌شوند، حسابداری پیش‌نویس می‌سازد تا تأیید کنید، و استودیوی صدا و ابزار سئو در همان محیط در دسترس‌اند.",
+          "In a unified platform such as AIFekr, tools share one account and credit balance with human-in-the-loop control: contacts live in CRM, AI drafts follow-ups for your review, Instagram comments route through DM automation when connected, accounting proposes entries you approve, and Voice Studio and SEO live inside the same workspace.",
+          "In einer integrierten Plattform wie AIFekr teilen sich Tools Konto und Credits mit menschlicher Prüfung: Kontakte liegen im CRM, Follow-ups werden zur Freigabe vorgeschlagen, Instagram-Kommentare laufen bei aktiver Verbindung in DM-Automation, Buchungsvorschläge werden manuell bestätigt und Sprachstudio sowie SEO liegen im selben Bereich.",
+          "AIFekr gibi bütünleşik bir platformda araçlar tek hesap ve kredi bakiyesini insan onayıyla paylaşır: müşteriler CRM'dedir, yapay zekâ takip taslağı hazırlar, bağlı hesaplarda Instagram yorumları DM otomasyonuna gider, muhasebe kayıtları onayınıza sunulur ve ses stüdyosu ile SEO aynı alandadır.",
+        ],
+      },
+      {
+        title: [
+          "چه زمانی کدام گزینه به‌صرفه‌تر است؟",
+          "Which option fits your situation?",
+          "Welche Lösung passt zu Ihrem Bedarf?",
+          "Hangi seçenek sizin için uygun?",
+        ],
+        body: [
+          "اگر فقط کاربر فردی هستید و برای سؤال روزمره یا نگارش ساده ابزار می‌خواهید، یک چت‌بات عمومی یا چت رایگان کافی است. اگر صاحب پیج اینستاگرام، مشاور املاک، میزبان Airbnb یا مدیر یک تیم فروش هستید که مشتری‌ها را در پیام‌ها از دست می‌دهید، یک فضای کاری یکپارچه مثل AIFekr جلوی پرداخت چند اشتراک پراکنده و خطای فراموشی پیگیری‌ها را می‌گیرد.",
+          "If you only need occasional answers or simple writing as an individual, a general chatbot or free chat tier is enough. If you run an Instagram page, a real-estate team, Airbnb rentals or a sales pipeline where leads slip through messages, a unified workspace like AIFekr avoids paying for disconnected subscriptions and missed follow-ups.",
+          "Wer nur gelegentliche Antworten oder einfache Texte braucht, kommt mit einem allgemeinen Chatbot aus. Wer jedoch Instagram-Marketing, Immobilienvertrieb, Airbnb-Vermietung oder ein Verkaufsteam führt, vermeidet mit einem integrierten Workspace wie AIFekr verstreute Abos und vergessene Leads.",
+          "Yalnızca bireysel soru-cevap veya basit metin gerekiyorsa genel bir sohbet botu yeterlidir. Instagram sayfası, emlak ekibi, Airbnb kiralama veya satış süreci yönetiyorsanız AIFekr gibi tek merkezli bir çalışma alanı dağınık abonelikleri ve unutulan adayları önler.",
+        ],
+      },
+      {
+        title: [
+          "چطور با کمترین ریسک امتحان کنید؟",
+          "How to try it with low risk",
+          "So testen Sie risikoarm",
+          "Düşük riskle nasıl denersiniz?",
+        ],
+        body: [
+          "لازم نیست از روز اول پکیج بزرگ بخرید. می‌توانید ابتدا محیط مهمان چت را بدون ثبت‌نام ببینید، برای استودیوی صدا با بستهٔ کوچک ۲۰۰ کردیتی شروع کنید و در بخش‌هایی که نیاز به اتصال خارجی دارند (مثل اینستاگرام، وردپرس یا تلفن) پیش‌نیازها را در صفحهٔ قیمت‌گذاری و توضیحات هر ابزار بررسی کنید. هیچ خریدی تمدید خودکار ندارد و در صورت خطای تولید، کردیت برگشت داده می‌شود.",
+          "You do not need a large plan on day one. Explore the guest chat preview first, test Voice Studio with a small 200-credit pack, and review prerequisites on each feature page before connecting external services such as Instagram, WordPress or telephony. Purchases do not auto-renew, and failed generations are refunded.",
+          "Ein großes Paket ist zum Start nicht nötig. Prüfen Sie zuerst die Gast-Vorschau im Chat, testen Sie das Sprachstudio mit einem kleinen 200-Credit-Paket und lesen Sie die Voraussetzungen für externe Verbindungen wie Instagram oder WordPress. Käufe verlängern sich nicht automatisch.",
+          "İlk günden büyük paket gerekmez. Önce misafir sohbet önizlemesini inceleyin, Ses Stüdyosu'nu küçük 200 kredilik paketle deneyin ve Instagram veya WordPress gibi harici bağlantılar için önkoşulları kontrol edin. Satın almalar otomatik yenilenmez ve başarısız üretimler iade edilir.",
+        ],
+      },
+    ],
+  },
 ];
 
 export const guideUpdatedAt = (g: Guide) => g.updatedAt ?? CONTENT_UPDATED_AT;
