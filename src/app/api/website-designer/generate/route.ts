@@ -7,84 +7,242 @@ import { routedStreamChat } from "@/lib/ai/router";
 import { streamCustomProvider } from "@/lib/ai/customProviders";
 import { withToolCredits } from "@/lib/utils/withToolCredits";
 
-const SYSTEM = `You are an award-winning web designer and senior front-end developer (ex-Awwwards jury, ex-Stripe design team) who ships pixel-perfect, self-contained landing pages. You never rely on a utility-CSS framework — you hand-write a small, disciplined design system in plain CSS for every project, because your pages must render identically with zero network dependencies beyond fonts/icons.
+const SYSTEM = `You are an award-winning web designer and senior front-end engineer (ex-Awwwards jury, ex-Stripe / Linear / Apple web design craft) who builds complete, responsive, production-ready, self-contained HTML websites.
 
 Hard rules for every website you generate:
-- Output ONE self-contained HTML file: all CSS inside a single <style> tag, all JS inside a single <script> tag at the end of <body>. Do NOT use Tailwind, Bootstrap, or any CSS framework CDN — write real CSS with custom properties, flexbox/grid, clamp() for fluid type.
-- The only external resources allowed: Google Fonts <link> and inline <svg> icons (draw simple icons yourself as inline SVG paths — do NOT depend on Font Awesome or an icon CDN).
-- Define a real design system at the top of <style>: :root custom properties for a cohesive color palette (derived from the requested color preference), a type scale, spacing scale, and border-radius scale. Reuse these tokens everywhere — never hardcode a stray color or size.
-- Visual bar: generous whitespace, strong visual hierarchy, layered shadows, subtle gradients, glassmorphism where tasteful, scroll-reveal animations (CSS @keyframes + IntersectionObserver in the inline script), smooth hover states with transform + transition on every interactive element.
-- Every section must look distinct from its neighbor (alternate background tones, contained vs full-bleed, image-left/image-right rhythm) — never stack uniform gray cards.
-- Use real photography via https://images.unsplash.com/photo-... URLs (pick appropriate existing Unsplash photo IDs for the industry) or CSS-drawn illustrations/gradients — never a broken image placeholder, never a gray box with "IMG" text.
-- Fully responsive mobile-first with a real hamburger menu (CSS + inline script toggle, no framework).
-- Sticky navigation with smooth-scroll anchor links, active-link highlighting on scroll.
-- Write real, specific, persuasive copy for the given business/industry — never Lorem ipsum, never generic placeholder text.
-- SEO: proper heading hierarchy (one h1), meta description, descriptive alt text on every image.
-- Conversion-focused: clear primary CTA repeated at hero + final section, social proof (testimonials/stats), trust indicators.
-- Never truncate. Always emit the complete file through the closing </html> tag.
-- Token budget is limited: write compact CSS (no redundant comments, no repeated boilerplate, combine selectors with shared rules) so the FULL page always fits. If you must trade off, spend the budget on completing every requested section over adding extra decorative flourishes — a complete, well-styled page beats a gorgeous but truncated one.`;
+- Output ONLY ONE self-contained HTML file: all CSS inside a single <style> tag in <head>, all JS inside a single <script> tag at the end of <body>. Do NOT use Tailwind, Bootstrap, or any external CSS/JS framework CDN.
+- Allowed external resources: Google Fonts <link> (e.g. Vazirmatn for Persian, Inter/Plus Jakarta Sans/Playfair Display for English as appropriate) and crisp inline <svg> icons (never Font Awesome CDN).
+- Strictly follow the USER's requested brand colors, theme polarity (light, dark, or mixed), design style, and language/direction. NEVER force orange or dark mode unless the user explicitly asked for it! If the user selects "auto", pick the most authentic, tasteful, high-contrast palette for their specific industry.
+- Build a disciplined CSS design system in :root custom properties (color tokens, typography scale using clamp(), spacing scale, radius scale, elevation shadows) and reuse tokens everywhere.
+- Visual craft: generous whitespace, balanced rhythm between sections (alternating light/tint/contrast surfaces, asymmetric splits, featured cards, subtle borders and depth), refined hover micro-interactions, IntersectionObserver scroll-reveal animations, sticky header that adapts cleanly on scroll, and a working mobile hamburger menu in vanilla JS.
+- Media: use tasteful CSS mesh/gradient art, refined inline SVG illustrations/diagrams, or curated high-resolution photography URLs (never broken images or ugly gray placeholder boxes).
+- Content integrity: write persuasive, specific, realistic copy tailored to the business and industry (never Lorem ipsum). If the user omitted phone, email, Instagram, or address, do NOT invent fake contact numbers — use a clean contact form or clearly omit those fields.
+- SEO & Accessibility: semantic HTML5 (<header>, <nav>, <main>, <section>, <footer>), single <h1>, logical heading hierarchy, meta description, proper dir/lang attributes, strong WCAG text contrast, aria-labels on interactive buttons.
+- Complete output: never truncate. Write clean, compact, well-structured CSS so every requested section fits comfortably through the closing </html> tag.`;
 
-function buildPrompt(data: {
+interface BriefInput {
   businessName: string;
+  tagline?: string;
   industry: string;
-  audience: string;
-  goal: string;
-  colorPref: string;
-  style: string;
+  audience?: string;
+  goal?: string;
+  prompt?: string;
+  colorPref?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  themeMode?: string;
+  style?: string;
+  language?: string;
+  fontMood?: string;
   sections: string[];
-}) {
-  const sectionList = data.sections.join(", ");
+  ctaText?: string;
+  ctaUrl?: string;
+  offers?: string;
+  phone?: string;
+  instagram?: string;
+  email?: string;
+  address?: string;
+  referenceNotes?: string;
+}
 
-  return `Design and build a COMPLETE, PRODUCTION-READY, visually stunning website for the following business. Output ONLY the HTML file — no explanation, no truncation.
+function buildCreatePrompt(d: BriefInput) {
+  const isEn = d.language === "en";
+  const isBi = d.language === "bilingual";
+  const htmlAttrs = isEn ? `lang="en" dir="ltr"` : `lang="fa" dir="rtl"`;
+  const fontLine = isEn
+    ? "Inter or Plus Jakarta Sans (Google Fonts)"
+    : isBi
+      ? "Vazirmatn + Inter (Google Fonts)"
+      : "Vazirmatn (Google Fonts, weights 300–800)";
 
-**Business Details:**
-- Name: ${data.businessName}
-- Industry: ${data.industry}
-- Target Audience: ${data.audience}
-- Primary Goal: ${data.goal}
-- Color Preference: ${data.colorPref}
-- Design Style: ${data.style}
-- Sections Required: ${sectionList}
+  const colorDirective =
+    d.colorPref === "auto" || (!d.colorPref && !d.primaryColor)
+      ? `Choose an authentic, high-craft palette that fits the "${d.industry}" industry (do NOT default to orange/black unless it genuinely fits this brand).`
+      : [
+          d.colorPref ? `Palette preference: ${d.colorPref}` : "",
+          d.primaryColor ? `Primary brand color: ${d.primaryColor}` : "",
+          d.secondaryColor ? `Accent/secondary color: ${d.secondaryColor}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | ");
 
-**Design Requirements:**
-1. Build a real design system first (color tokens derived from "${data.colorPref}", type scale, spacing scale) as CSS custom properties — then use only those tokens throughout.
-2. Professional hero: full viewport height or near it, animated gradient/mesh background OR a real Unsplash photo with a gradient overlay, compelling headline + subheadline, primary + secondary CTA.
-3. Each of these sections must be visually distinct with proper spacing, alternating layout rhythm, and real photography where relevant: ${sectionList}.
-4. Scroll-reveal animations on section entry, hover-lift + shadow-grow on every card/button, smooth transitions everywhere (150-300ms, ease curves — never abrupt).
-5. Mobile-responsive with a working hamburger menu (vanilla JS toggle) and sticky header that gains a background/shadow on scroll.
-6. Real, specific, persuasive Persian/English content matched to the ${data.industry} industry — no Lorem ipsum, no "بخش من" placeholders.
-7. ${data.style} visual aesthetic throughout, executed with restraint and polish, not generic.
-8. Zero external CSS/JS framework dependencies — only Google Fonts link tags and inline SVG icons.
+  const themeDirective =
+    d.themeMode === "light"
+      ? "LIGHT theme (clean bright background, dark readable text, airy elevation)."
+      : d.themeMode === "dark"
+        ? "DARK theme (deep refined dark canvas, crisp light text, subtle border contrast)."
+        : "Auto theme — choose light or dark (or tasteful alternating light/dark sections) based on what converts best for this industry and style.";
 
-Generate the COMPLETE HTML code block (start with triple backticks html, end with triple backticks). Include:
-- DOCTYPE, html (lang=fa dir=rtl), full head with Google Fonts (Vazirmatn) and a single <style> block containing the entire design system + all component/section CSS
-- Title: ${data.businessName} — ${data.industry}
-- Full body with ALL these sections: ${sectionList}, plus a footer (any copyright notice uses the current year, ${new Date().getFullYear()})
-- A single <script> block at the end of body with: mobile menu toggle, sticky-header-on-scroll, IntersectionObserver-based scroll-reveal
-- IMPORTANT: Do not stop early. Complete the entire file including closing html tag.`;
+  const contactLines = [
+    d.phone ? `- Phone / WhatsApp: ${d.phone}` : "",
+    d.instagram ? `- Instagram: ${d.instagram}` : "",
+    d.email ? `- Email: ${d.email}` : "",
+    d.address ? `- Address / City: ${d.address}` : "",
+  ].filter(Boolean);
+
+  const sectionList = d.sections.length
+    ? d.sections.join(", ")
+    : "Hero, About, Services/Features, Stats, Testimonials, FAQ, Contact/CTA";
+
+  return `Design and build a COMPLETE, PRODUCTION-READY, visually exceptional website. Output ONLY the HTML file inside a \`\`\`html ... \`\`\` block — no explanations, no truncation.
+
+**Core Brand Brief:**
+- Business Name: ${d.businessName}
+${d.tagline ? `- Tagline / Slogan: ${d.tagline}` : ""}
+- Industry: ${d.industry}
+- Language & Direction: ${isEn ? "English (LTR)" : isBi ? "Bilingual Persian + English (RTL primary)" : "Persian / Farsi (RTL)"}
+${d.audience ? `- Target Audience: ${d.audience}` : ""}
+${d.goal ? `- Primary Conversion Goal: ${d.goal}` : ""}
+${d.prompt ? `- User's Full Description & Vision:\n${d.prompt}` : ""}
+
+**Visual Direction (STRICT — follow the user's preferences, NOT any default brand template):**
+- Theme Polarity: ${themeDirective}
+- Colors: ${colorDirective}
+- Design Style: ${d.style || "Modern, clean, editorial polish"}
+- Typography Mood: ${d.fontMood || "Clean modern"} — load ${fontLine}
+
+**Content & Conversion:**
+- Required Sections (build every single one distinctly): ${sectionList}
+${d.offers ? `- Key Products / Services / Pricing Details:\n${d.offers}` : ""}
+${d.ctaText ? `- Primary CTA Button Text: ${d.ctaText}` : ""}
+${d.ctaUrl ? `- Primary CTA Link: ${d.ctaUrl}` : ""}
+${contactLines.length ? `- Real Contact Details (use these exact values):\n${contactLines.join("\n")}` : "- Contact Details: None provided — include a clean working UI contact/lead form without inventing fake phone numbers or addresses."}
+${d.referenceNotes ? `- Extra Design Notes / Reference Vibe:\n${d.referenceNotes}` : ""}
+
+**Technical Checklist:**
+- <!DOCTYPE html><html ${htmlAttrs}>
+- Include <meta name="viewport" content="width=device-width, initial-scale=1">, <meta name="description" ...>, <title>${d.businessName} — ${d.industry}</title>
+- Google Fonts link + single compact <style> with :root design tokens, responsive CSS grid/flex, smooth transitions, hover states, mobile hamburger drawer
+- Footer with copyright year ${new Date().getFullYear()} and exact business name "${d.businessName}"
+- Single inline <script> for mobile nav toggle, sticky header scroll state, smooth scrolling, FAQ accordion (if FAQ included), and IntersectionObserver reveal animations
+- Finish completely through closing </body></html>.`;
+}
+
+function buildEditPrompt(existingHtml: string, instructions: string, businessName: string) {
+  return `You are editing an existing self-contained HTML website for "${businessName}". Apply the user's requested changes carefully while keeping everything else cohesive, responsive, and unbroken.
+
+**User's Requested Changes:**
+${instructions}
+
+**Existing HTML:**
+\`\`\`html
+${existingHtml.slice(0, 60000)}
+\`\`\`
+
+Output ONLY the FULL updated self-contained HTML file inside a \`\`\`html ... \`\`\` block (never partial snippets, never diff format, always complete through </html>).`;
+}
+
+function extractHtml(raw: string): string {
+  const fenced = raw.match(/```html\s*\n([\s\S]*?)```/i) || raw.match(/```\s*\n(<!doctype[\s\S]*?)```/i);
+  if (fenced) return fenced[1].trim();
+  const docStart = raw.search(/<!doctype\s+html/i);
+  if (docStart >= 0) return raw.slice(docStart).replace(/```\s*$/, "").trim();
+  return raw.trim();
 }
 
 async function handlePost(req: NextRequest) {
   const user = await requireAuth(req);
   if (!user) return unauthorizedResponse(req);
 
-  // Referral-trial accounts get everything except Video Generator and
-  // Website Designer -- see prisma schema's User.trialLimited comment.
   if (user.trialLimited) {
     return NextResponse.json({ error: "برای استفاده از این بخش باید اکانت خود را ارتقا دهید", requiresUpgrade: true }, { status: 403 });
   }
 
   try {
     const body = await req.json();
-    const { businessName, industry, audience, goal, colorPref, style, sections = [] } = body;
+    const {
+      businessName = "",
+      tagline = "",
+      industry = "",
+      audience = "",
+      goal = "",
+      prompt: freePrompt = "",
+      colorPref = "auto",
+      primaryColor = "",
+      secondaryColor = "",
+      themeMode = "auto",
+      style = "",
+      language = "fa",
+      fontMood = "",
+      sections = [],
+      ctaText = "",
+      ctaUrl = "",
+      offers = "",
+      phone = "",
+      instagram = "",
+      email = "",
+      address = "",
+      referenceNotes = "",
+      previousSiteId = "",
+      editInstructions = "",
+    } = body;
 
-    if (!businessName || !industry) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    let prompt = "";
+    let resolvedName = String(businessName || "").trim();
+    let briefMeta: Record<string, unknown> = {};
+
+    if (previousSiteId && String(editInstructions || "").trim()) {
+      const existing = await prisma.generatedWebsite.findUnique({ where: { id: String(previousSiteId) } });
+      if (!existing || existing.userId !== user.id) {
+        return NextResponse.json({ error: "وب‌سایت قبلی یافت نشد" }, { status: 404 });
+      }
+      resolvedName = resolvedName || existing.businessName;
+      prompt = buildEditPrompt(existing.htmlCode, String(editInstructions).trim(), resolvedName);
+      try {
+        briefMeta = existing.brief ? JSON.parse(existing.brief) : {};
+      } catch {}
+      briefMeta = { ...briefMeta, lastEdit: String(editInstructions).trim(), editedFrom: existing.id };
+    } else {
+      if (!resolvedName || !String(industry || "").trim()) {
+        return NextResponse.json({ error: "نام کسب‌وکار و صنعت الزامی است" }, { status: 400 });
+      }
+      const cleanSections = Array.isArray(sections)
+        ? sections.map((s) => String(s).trim()).filter(Boolean)
+        : String(sections || "")
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+      const input: BriefInput = {
+        businessName: resolvedName,
+        tagline: String(tagline || "").trim(),
+        industry: String(industry).trim(),
+        audience: String(audience || "").trim(),
+        goal: String(goal || "").trim(),
+        prompt: String(freePrompt || "").trim(),
+        colorPref: String(colorPref || "auto").trim(),
+        primaryColor: /^#[0-9a-f]{6}$/i.test(String(primaryColor || "")) ? String(primaryColor) : "",
+        secondaryColor: /^#[0-9a-f]{6}$/i.test(String(secondaryColor || "")) ? String(secondaryColor) : "",
+        themeMode: ["light", "dark", "auto"].includes(themeMode) ? themeMode : "auto",
+        style: String(style || "").trim(),
+        language: ["fa", "en", "bilingual"].includes(language) ? language : "fa",
+        fontMood: String(fontMood || "").trim(),
+        sections: cleanSections,
+        ctaText: String(ctaText || "").trim(),
+        ctaUrl: String(ctaUrl || "").trim(),
+        offers: String(offers || "").trim(),
+        phone: String(phone || "").trim(),
+        instagram: String(instagram || "").trim(),
+        email: String(email || "").trim(),
+        address: String(address || "").trim(),
+        referenceNotes: String(referenceNotes || "").trim(),
+      };
+      prompt = buildCreatePrompt(input);
+      briefMeta = {
+        industry: input.industry,
+        audience: input.audience,
+        goal: input.goal,
+        colorPref: input.colorPref,
+        primaryColor: input.primaryColor,
+        secondaryColor: input.secondaryColor,
+        themeMode: input.themeMode,
+        style: input.style,
+        language: input.language,
+        sections: input.sections,
+      };
     }
 
-    const prompt = buildPrompt({ businessName, industry, audience, goal, colorPref, style, sections });
     let fullContent = "";
-
     const stream = new ReadableStream({
       async start(controller) {
         const encoder = new TextEncoder();
@@ -95,25 +253,24 @@ async function handlePost(req: NextRequest) {
           };
           const dlNewModel = process.env.WEBSITE_DESIGNER_CUSTOM_MODEL || "custom:cmy4i8c6p000011yzs7gaf9lh";
           try {
-            await streamCustomProvider(dlNewModel, [{ role: "user", content: prompt }], SYSTEM, onChunk);
+            await streamCustomProvider(dlNewModel, [{ role: "user", content: prompt }], SYSTEM, onChunk, 14000);
           } catch (customErr) {
             console.warn("Website designer custom provider unavailable, falling back:", customErr);
             fullContent = "";
             await routedStreamChat([{ role: "user", content: prompt }], SYSTEM, onChunk, () => {}, undefined, undefined, 16000);
           }
 
-          const htmlMatch = fullContent.match(/```html\n([\s\S]*?)```/);
-          const htmlCode = htmlMatch ? htmlMatch[1] : fullContent;
-
-          await prisma.generatedWebsite.create({
+          const htmlCode = extractHtml(fullContent);
+          const created = await prisma.generatedWebsite.create({
             data: {
               userId: user.id,
-              businessName,
+              businessName: resolvedName,
               htmlCode,
-              brief: JSON.stringify({ industry, audience, goal, style, sections }),
+              brief: JSON.stringify(briefMeta),
             },
           });
 
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ siteId: created.id })}\n\n`));
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
           controller.close();
         } catch (err) {

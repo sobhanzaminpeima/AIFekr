@@ -16,11 +16,22 @@ export async function GET(req: NextRequest) {
   });
 
   return NextResponse.json({
-    sites: sites.map((s) => ({
-      id: s.id,
-      businessName: s.businessName,
-      createdAt: s.createdAt,
-      sizeKB: Math.round((s.htmlCode.length / 1024) * 10) / 10,
-    })),
+    sites: sites.map((s) => {
+      let meta: Record<string, unknown> = {};
+      try {
+        if (s.brief) meta = JSON.parse(s.brief);
+      } catch {}
+      return {
+        id: s.id,
+        businessName: s.businessName,
+        createdAt: s.createdAt,
+        sizeKB: Math.round((s.htmlCode.length / 1024) * 10) / 10,
+        industry: typeof meta.industry === "string" ? meta.industry : "",
+        style: typeof meta.style === "string" ? meta.style : "",
+        themeMode: typeof meta.themeMode === "string" ? meta.themeMode : "",
+        language: typeof meta.language === "string" ? meta.language : "",
+        colorPref: typeof meta.colorPref === "string" ? meta.colorPref : "",
+      };
+    }),
   });
 }

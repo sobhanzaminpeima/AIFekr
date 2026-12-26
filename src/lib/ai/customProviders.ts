@@ -19,7 +19,8 @@ export async function streamCustomProvider(
   model: string,
   messages: ChatMessage[],
   systemPrompt: string,
-  onChunk: (text: string) => void
+  onChunk: (text: string) => void,
+  maxTokens = 4096
 ): Promise<void> {
   const id = model.slice("custom:".length);
   const row = await prisma.customAiProvider.findUnique({ where: { id } });
@@ -33,7 +34,7 @@ export async function streamCustomProvider(
     baseURL: row.baseUrl,
     apiKey: await resolveCustomApiKey(row.apiKey),
     strengths: [],
-    maxTokens: 4096,
+    maxTokens,
     creditCost: 3,
   };
   if(row.apiKey==="cf-ref:platform")provider.baseURL=(await (await import("@/lib/cloudflare/workersAi")).workersAiCredentials()).baseURL;

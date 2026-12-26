@@ -25,3 +25,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     },
   });
 }
+
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const user = await requireAuth(req);
+  if (!user) return unauthorizedResponse(req);
+
+  const { id } = await params;
+  const site = await prisma.generatedWebsite.findUnique({ where: { id }, select: { id: true, userId: true } });
+  if (!site) return NextResponse.json({ error: "یافت نشد" }, { status: 404 });
+  if (site.userId !== user.id) return forbiddenResponse(req);
+
+  await prisma.generatedWebsite.delete({ where: { id } });
+  return NextResponse.json({ ok: true });
+}
