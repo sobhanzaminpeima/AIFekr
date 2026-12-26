@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, unauthorizedResponse } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db/prisma";
 import { routedStreamChat } from "@/lib/ai/router";
+import { streamCustomProvider } from "@/lib/ai/customProviders";
 import { withToolCredits } from "@/lib/utils/withToolCredits";
 
 const SYSTEM = `You are an award-winning web designer and senior front-end developer (ex-Awwwards jury, ex-Stripe design team) who ships pixel-perfect, self-contained landing pages. You never rely on a utility-CSS framework — you hand-write a small, disciplined design system in plain CSS for every project, because your pages must render identically with zero network dependencies beyond fonts/icons.
@@ -88,18 +89,18 @@ async function handlePost(req: NextRequest) {
       async start(controller) {
         const encoder = new TextEncoder();
         try {
-          await routedStreamChat(
-            [{ role: "user", content: prompt }],
-            SYSTEM,
-            (text) => {
-              fullContent += text;
-              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`));
-            },
-            () => {},
-            undefined,
-            undefined,
-            16000
-          );
+          const onChunk = (text: string) => {
+            fullContent += text;
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`));
+          };
+          const dlNewModel = process.env.WEBSITE_DESIGNER_CUSTOM_MODEL || "custom:cmy4i8c6p000011yzs7gaf9lh";
+          try {
+            await streamCustomProvider(dlNewModel, [{ role: "user", content: prompt }], SYSTEM, onChunk);
+          } catch (customErr) {
+            console.warn("Website designer custom provider unavailable, falling back:", customErr);
+            fullContent = "";
+            await routedStreamChat([{ role: "user", content: prompt }], SYSTEM, onChunk, () => {}, undefined, undefined, 16000);
+          }
 
           const htmlMatch = fullContent.match(/```html\n([\s\S]*?)```/);
           const htmlCode = htmlMatch ? htmlMatch[1] : fullContent;
