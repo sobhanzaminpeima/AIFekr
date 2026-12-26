@@ -37,8 +37,8 @@ export const V2_ROUTES: readonly string[] = ["/", "/pricing", "/about", "/contac
   "/live",
   // Packages inside the platform (activation prompts link here with ?category=).
   "/plans",
-  // CRM landing page for Instagram visitors; without the new design it falls back to /features/crm (app/lp/crm).
-  "/lp/crm",
+  // CRM & Campaign landing pages for Instagram visitors.
+  "/lp/crm", "/lp/seo", "/lp/business-doctor", "/lp/host", "/lp/website",
   // Bank-transfer orders.
   "/ai-chat", "/ai-team", "/industry", "/start", "/fit", "/explore", "/owner/login", "/startup/contact", "/verify-certificate", "/f", "/p", "/o", "/i", "/share", "/assistants", "/agent", "/s",
   "/checkout", "/fitness/checkout", "/welcome/setup", "/fitness/credits", "/fitness/payments",
@@ -54,7 +54,7 @@ export function isUiTheme(value: unknown): value is UiTheme {
 }
 
 /** App pages match only themselves: /home/anything is not a page the new design has. */
-const EXACT_ROUTES = new Set(["/", "/lp/crm", "/home", "/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate", "/voice", "/voice-studio", "/video-factory", "/crm", "/welcome", "/privacy", "/terms", "/security", "/payments", "/complete-phone", "/admin/users"]);
+const EXACT_ROUTES = new Set(["/", "/lp/crm", "/lp/seo", "/lp/business-doctor", "/lp/host", "/lp/website", "/home", "/create", "/gallery", "/image/gallery", "/image/generate", "/video/generate", "/music/generate", "/voice", "/voice-studio", "/video-factory", "/crm", "/welcome", "/privacy", "/terms", "/security", "/payments", "/complete-phone", "/admin/users"]);
 
 const SEO_V2 = ["/seo", "/seo/intelligence", "/seo/sites", "/seo/agent-pipeline"];
 

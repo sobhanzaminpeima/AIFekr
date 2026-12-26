@@ -191,7 +191,7 @@ async function routeToV2(req: NextRequest): Promise<NextResponse | null> {
   const target = new URL(localized.path + search, origin);
   // Public pages take their language from the URL, as in the classic design;
   // the others from the lang cookie or the site's default language.
-  target.searchParams.set("__lang", localized.path === "/lp/crm" ? "fa" : isPublicRoute(localized.path) ? localized.lang : await pageLang(req.cookies.get("lang")?.value));
+  target.searchParams.set("__lang", localized.path.startsWith("/lp/") ? "fa" : isPublicRoute(localized.path) ? localized.lang : await pageLang(req.cookies.get("lang")?.value));
   const headers = new Headers(req.headers);
   headers.set("x-aifekr-path", pathname + search);
   const res = NextResponse.rewrite(target, { request: { headers } });
