@@ -1,10 +1,34 @@
 import React from "react";
-import { Document, Page, Text, View, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
+import path from "node:path";
+import fs from "node:fs";
+import { Document, Font, Page, Text, View, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import type { MedicalReport } from "./schema";
 import { STATUS_BADGE_MAP } from "./schema";
 
+let fontRegistered = false;
+function ensureFont(): string {
+  if (fontRegistered) return "Vazirmatn";
+  const fontPath = path.join(process.cwd(), "public", "fonts", "Vazirmatn-Regular.ttf");
+  if (fs.existsSync(fontPath)) {
+    try {
+      Font.register({
+        family: "Vazirmatn",
+        fonts: [
+          { src: fontPath, fontWeight: 400 },
+          { src: fontPath, fontWeight: 700 },
+        ],
+      });
+      fontRegistered = true;
+      return "Vazirmatn";
+    } catch {
+      return "Helvetica";
+    }
+  }
+  return "Helvetica";
+}
+
 const styles = StyleSheet.create({
-  page: { padding: 32, fontSize: 10, color: "#18181b", fontFamily: "Helvetica" },
+  page: { padding: 32, fontSize: 10, color: "#18181b" },
   header: { borderBottom: "2pt solid #FF6B00", paddingBottom: 10, marginBottom: 14 },
   brand: { fontSize: 14, fontWeight: "bold", color: "#FF6B00" },
   title: { fontSize: 16, fontWeight: "bold", marginTop: 4 },
@@ -30,10 +54,11 @@ const styles = StyleSheet.create({
  * stamps, medical licenses, or official diagnostic certificates.
  */
 export async function renderMedicalReportPdf(report: MedicalReport): Promise<Buffer> {
+  const family = ensureFont();
   const generatedAt = new Date().toISOString().slice(0, 10);
   const doc = (
     <Document>
-      <Page size="A4" style={styles.page}>
+      <Page size="A4" style={[styles.page, { fontFamily: family }]}>
         <View style={styles.header}>
           <Text style={styles.brand}>AIFekr — AI Medical Report Analyst</Text>
           <Text style={styles.title}>{report.document_type || "Medical Report Analysis"}</Text>

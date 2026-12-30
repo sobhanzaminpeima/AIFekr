@@ -141,8 +141,8 @@ export interface AnalyzeResult {
 }
 
 /**
- * Calls the configured OpenAI-compatible vision/LLM endpoint (never invents
- * fallback medical results when no provider is reachable).
+ * Calls configured vision/LLM endpoints (OpenAI direct first, Gemini via relay
+ * fallback). Never invents fallback medical results when no provider responds.
  */
 async function callVisionOrTextModel(
   systemPrompt: string,
@@ -150,13 +150,27 @@ async function callVisionOrTextModel(
   imageBase64: string | null,
   imageMime: string | null,
 ): Promise<{ raw: string; providerUsed: string }> {
-  const apiKey = process.env.OPENAI_API_KEY || "";
-  if (!apiKey) {
+  const relay = (process.env.AI_RELAY_BASE_URL || "").replace(/\/$/, "");
+  const candidates: Array<{ label: string; baseUrl: string; apiKey: string; model: string }> = [];
+  if (process.env.OPENAI_API_KEY) {
+    candidates.push({
+      label: `openai:${process.env.MEDICAL_VISION_MODEL || "gpt-4o-mini"}`,
+      baseUrl: process.env.MEDICAL_OPENAI_BASE_URL || "https://api.openai.com/v1",
+      apiKey: process.env.OPENAI_API_KEY,
+      model: process.env.MEDICAL_VISION_MODEL || "gpt-4o-mini",
+    });
+  }
+  if (process.env.GEMINI_API_KEY) {
+    candidates.push({
+      label: `gemini:${process.env.MEDICAL_GEMINI_MODEL || "gemini-2.5-flash"}`,
+      baseUrl: relay ? `${relay}/gemini/v1beta/openai` : "https://generativelanguage.googleapis.com/v1beta/openai",
+      apiKey: process.env.GEMINI_API_KEY,
+      model: process.env.MEDICAL_GEMINI_MODEL || "gemini-2.5-flash",
+    });
+  }
+  if (!candidates.length) {
     throw Error("VISION_PROVIDER_UNAVAILABLE");
   }
-  const relay = (process.env.AI_RELAY_BASE_URL || "").replace(/\/$/, "");
-  const baseUrl = relay ? `${relay}/openai/v1` : "https://api.openai.com/v1";
-  const model = process.env.MEDICAL_VISION_MODEL || "gpt-4o-mini";
 
   const content: Array<Record<string, unknown>> = [{ type: "text", text: userPrompt }];
   if (imageBase64 && imageMime) {
@@ -166,32 +180,37 @@ async function callVisionOrTextModel(
     });
   }
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.1,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content },
-      ],
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (!res.ok) {
-    throw Error("VISION_PROVIDER_UNAVAILABLE");
+  for (const c of candidates) {
+    try {
+      const res = await fetch(`${c.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${c.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: c.model,
+          temperature: 0.1,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content },
+          ],
+        }),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const raw = data.choices?.[0]?.message?.content?.trim();
+      if (!raw) continue;
+      return { raw, providerUsed: c.label };
+    } catch {
+      continue;
+    }
   }
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const raw = data.choices?.[0]?.message?.content?.trim();
-  if (!raw) throw Error("VISION_PROVIDER_EMPTY_RESPONSE");
-  return { raw, providerUsed: `openai:${model}` };
+  throw Error("VISION_PROVIDER_UNAVAILABLE");
 }
 
 /**
