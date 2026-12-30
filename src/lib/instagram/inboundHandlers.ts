@@ -36,9 +36,26 @@ export interface MessagingEvent {
 // Meta's own documented cap on private replies — going over it risks the
 // connected account getting rate-limited or flagged by Meta.
 const HOURLY_SEND_CAP = 750;
+// Meta enforces a 7-day private-reply eligibility window for Instagram Reel comments.
+export const COMMENT_ELIGIBILITY_MS = 7 * 86_400_000;
 export const FOLLOW_GATE_PREFIX = "FOLLOW_CONFIRM";
 export const DIRECT_FOLLOW_GATE_PREFIX = "DIRECT_FOLLOW_CONFIRM";
 type DirectChatMessage = { role: "user" | "assistant"; content: string };
+
+/** Picks one public reply from a single template or `||`-separated variations. */
+export function pickPublicReply(template: string | null | undefined, seed: number, username?: string): string | null {
+  if (!template?.trim()) return null;
+  const parts = template.split("||").map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const chosen = parts[Math.abs(seed) % parts.length];
+  return personalize(chosen, username);
+}
+
+/** True when comment timestamp is unknown or inside Meta's 7-day private reply window. */
+export function isWithinCommentWindow(commentedAt?: Date, now = new Date()): boolean {
+  if (!commentedAt || Number.isNaN(commentedAt.getTime())) return true;
+  return now.getTime() - commentedAt.getTime() <= COMMENT_ELIGIBILITY_MS;
+}
 
 /** A Meta IG ID is the webhook tenant key. If legacy/duplicate connections
  * make it ambiguous, fail closed instead of replying with another workspace's token. */
@@ -342,9 +359,11 @@ export function isOwnComment(conn: { igUserId: string; igUsername: string | null
   return (!!from?.id && from.id === conn.igUserId) || (!!from?.username && !!conn.igUsername && from.username.toLowerCase() === conn.igUsername.toLowerCase());
 }
 
-/** `commentedAt` limits the match to campaigns that already existed when the comment was written. */
+/** `commentedAt` limits the match to campaigns that already existed when the comment was written.
+ * Reel-specific campaigns (`postId === mediaId`) always take priority over global (`postId: null`) legacy rules. */
 export function matchCampaign(campaigns: Campaign[], text: string, mediaId?: string, commentedAt?: Date): Campaign | undefined {
-  return campaigns.find((c) => (!c.postId || c.postId === mediaId) && (!commentedAt || c.createdAt <= commentedAt) && matchesAnyKeyword(text, c.keyword));
+  const eligible = campaigns.filter((c) => (!c.postId || c.postId === mediaId) && (!commentedAt || c.createdAt <= commentedAt) && matchesAnyKeyword(text, c.keyword));
+  return eligible.find((c) => !!c.postId && c.postId === mediaId) ?? eligible[0];
 }
 
 type ReplyLog = NonNullable<Awaited<ReturnType<typeof prisma.instagramCommentReplyLog.findUnique>>>;
@@ -356,8 +375,8 @@ export async function handleComment(igUserId: string, comment: CommentChangeValu
   const ctx = await campaignContext(igUserId);
   if (!ctx) return;
   const { conn, campaigns } = ctx;
-  // Without this a keyword in our own reply text could re-trigger the same campaign.
-  if (isOwnComment(conn, comment.from)) return;
+  // Ignore empty/deleted comments or comments left by the connected account itself.
+  if (!comment.text?.trim() || isOwnComment(conn, comment.from)) return;
 
   const username = comment.from?.username;
   const matched = matchCampaign(campaigns, comment.text!, comment.media?.id, origin.source === "catchup" ? origin.commentedAt : undefined);
@@ -386,6 +405,30 @@ export async function handleComment(igUserId: string, comment: CommentChangeValu
   }
   if (await prisma.instagramCommentReplyLog.findUnique({ where: { commentId: comment.id }, select: { id: true } })) return;
 
+  // Enforce Meta's 7-day private-reply eligibility window for Reel comments.
+  if (!isWithinCommentWindow(origin.commentedAt)) {
+    await reserve({ status: "skipped", campaignId: matched.id, error: "outside_7_day_window" });
+    return;
+  }
+
+  // Campaign-level recipient deduplication: same person commenting multiple times
+  // must not receive repeated DMs from the same campaign.
+  const commenterKey = comment.from?.id?.trim();
+  if (commenterKey) {
+    const prior = await prisma.instagramCommentReplyLog.findFirst({
+      where: {
+        campaignId: matched.id,
+        commenterId: commenterKey,
+        status: { in: ["sent", "processing", "awaiting_follow", "unknown"] },
+      },
+      select: { id: true },
+    });
+    if (prior) {
+      await reserve({ status: "skipped", campaignId: matched.id, error: "duplicate_recipient_in_campaign" });
+      return;
+    }
+  }
+
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
   const sentInLastHour = await prisma.instagramCommentReplyLog.count({
     where: { userId: conn.userId, businessId: conn.businessId, status: { in: ["sent", "processing"] }, createdAt: { gte: oneHourAgo } },
@@ -403,7 +446,7 @@ export async function handleComment(igUserId: string, comment: CommentChangeValu
   }
 
   const dmMessage = campaignMessage(matched, username);
-  const publicReply = matched.publicReplyMessage ? personalize(matched.publicReplyMessage, username) : null;
+  const publicReply = pickPublicReply(matched.publicReplyMessage, matched.triggerCount + (comment.id.charCodeAt(comment.id.length - 1) || 0), username);
 
   const row = await reserve({ status: "processing", campaignId: matched.id, dmText: dmMessage, publicReplyText: publicReply });
   if (!row) return;
@@ -415,14 +458,11 @@ export async function handleComment(igUserId: string, comment: CommentChangeValu
   try {
     sent = await sendPrivateReply(igUserId, comment.id, conn.accessToken, dmMessage);
   } catch (dmErr) {
-    // Never expose the private campaign payload (which may contain a gated
-    // offer, personal link, or customer-specific text) in a public comment.
-    // A separately configured public acknowledgement is safe to post, but
-    // the campaign remains failed so the dashboard does not claim the DM was
-    // delivered. Meta remains the authority on whether private replies are
-    // permitted for this account and comment.
+    // Do NOT post a public reply claiming "we sent you a DM" when Meta rejected
+    // or failed the private reply. Mark publicReplyStatus as skipped so the UI
+    // reflects reality accurately.
     const error = `DM failed: ${describeIgError(dmErr, "Instagram private reply failed")}`;
-    await prisma.instagramCommentReplyLog.update({ where: { id: row.id }, data: { status: "failed", error: error.slice(0, 2000), publicReplyStatus } });
+    await prisma.instagramCommentReplyLog.update({ where: { id: row.id }, data: { status: "failed", error: error.slice(0, 2000), publicReplyStatus: publicReply ? "skipped" : null } });
     await logError({ source: "webhook:instagram:comment-dm", userId: conn.userId, error: new Error(`comment ${comment.id} by @${username || comment.from?.id || "unknown"}: ${error}`) });
   }
   if (sent) {
@@ -432,8 +472,8 @@ export async function handleComment(igUserId: string, comment: CommentChangeValu
       prisma.instagramCommentCampaign.updateMany({ where: { id: matched.id }, data: { triggerCount: { increment: 1 } } }),
     ]);
     if (contactId) await saveOutbound({ conn, contactId, username, text: dmMessage, messageId: sent.messageId, eventId: `comment:${comment.id}`, origin: "campaign", campaignId: matched.id });
+    if (publicReply) await sendPublicReply(row.id, conn.accessToken);
   }
-  if (publicReply) await sendPublicReply(row.id, conn.accessToken);
 }
 
 /** Posts the stored public reply once. Its result is kept apart from the DM's. */

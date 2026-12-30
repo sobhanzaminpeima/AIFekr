@@ -6,8 +6,18 @@ import { publicAppUrl } from "@/lib/utils/publicAppUrl";
 
 interface CampaignLink { id: string; label: string; url: string; clicks: number }
 
-// Tracked short link sent inside campaign DMs — increments the click counter
-// for that specific link, then redirects the visitor to the real URL.
+const PREVIEW_BOT_RE = /facebookexternalhit|facebot|instagram|twitterbot|slackbot|whatsapp|telegrambot|googlebot|bingbot|linkedinbot|discordbot|preview|crawler|spider|curl\/|wget\//i;
+
+function isPreviewOrBot(req: NextRequest): boolean {
+  if (req.method === "HEAD") return true;
+  const ua = req.headers.get("user-agent") || "";
+  if (!ua || PREVIEW_BOT_RE.test(ua)) return true;
+  const purpose = (req.headers.get("purpose") || req.headers.get("sec-purpose") || "").toLowerCase();
+  return purpose.includes("prefetch") || purpose.includes("preview");
+}
+
+// Tracked short link sent inside campaign DMs — ignores automated link-preview
+// crawlers so only likely human clicks increment counters & attribution touches.
 export async function GET(req: NextRequest) {
   const appUrl = publicAppUrl();
   const { searchParams } = new URL(req.url);
@@ -27,22 +37,18 @@ export async function GET(req: NextRequest) {
 
   const link = links.find((l) => l.id === linkId);
   if (!link) return NextResponse.redirect(appUrl);
-  // The destination is the campaign owner's own link, but this endpoint lives
-  // on aifekr.com — only plain web URLs may be redirected to, never
-  // javascript:, data: or other schemes, and only while the campaign is live.
   let target: URL;
   try { target = new URL(link.url); } catch { return NextResponse.redirect(appUrl); }
   if (!["http:", "https:"].includes(target.protocol) || !campaign.isActive) return NextResponse.redirect(appUrl);
 
-  const updated = links.map((l) => (l.id === linkId ? { ...l, clicks: (l.clicks || 0) + 1 } : l));
-  await prisma.instagramCommentCampaign.update({
-    where: { id: campaignId },
-    data: { links: JSON.stringify(updated) },
-  }).catch(() => {});
-
   const res = NextResponse.redirect(target.toString());
-  // Links to AIFekr itself (e.g. the Live launch DM → /live) are attributed here,
-  // before any sign-in redirect can drop the UTM. Tenant sites are untouched.
-  await recordLinkTouch(req, res, target);
+  if (!isPreviewOrBot(req)) {
+    const updated = links.map((l) => (l.id === linkId ? { ...l, clicks: (l.clicks || 0) + 1 } : l));
+    await prisma.instagramCommentCampaign.update({
+      where: { id: campaignId },
+      data: { links: JSON.stringify(updated) },
+    }).catch(() => {});
+    await recordLinkTouch(req, res, target);
+  }
   return res;
 }
