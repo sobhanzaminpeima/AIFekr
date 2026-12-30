@@ -11,6 +11,7 @@ import { chatPolicy } from "@/lib/ai-chat/policy";
 import { expireChatRequests, mergeGuest } from "@/lib/ai-chat/service";
 import { prisma } from "@/lib/db/prisma";
 import { getAvailableCredits } from "@/lib/utils/teamCredits";
+import { signToken } from "@/lib/auth/jwt";
 export async function POST(req: NextRequest) {
   const origin = req.headers.get("origin");
   if (origin && new URL(origin).host !== req.headers.get("host"))
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
     if (!identity) {
       const g = await issueGuest(req, policy);
       freshCookie = guestToken(g.id);
-      identity = { key: `g:${g.id}`, guest: g, user: null };
+      identity = { key: `g:${g.id}`, guest: g, user: null, refreshed: false };
     }
     let mergedConversationId: string | null = null;
     if (identity.user) {
@@ -66,6 +67,23 @@ export async function POST(req: NextRequest) {
       },
       { headers: { "Cache-Control": "no-store" } },
     );
+    if (identity.user && identity.refreshed) {
+      response.cookies.set(
+        "token",
+        signToken({
+          userId: identity.user.id,
+          role: identity.user.role,
+          plan: identity.user.plan,
+        }),
+        {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 7 * 24 * 60 * 60,
+        },
+      );
+    }
     if (freshCookie)
       response.cookies.set(guestCookie, freshCookie, {
         httpOnly: true,
@@ -76,7 +94,7 @@ export async function POST(req: NextRequest) {
       });
     return response;
   } catch {
-    return NextResponse.json({ error: "SESSION_UNAVAILABLE" }, { status: 400 });
+    return NextResponse.json({ error: "SESSION_UNAVAILABLE" }, { status: 503 });
   }
 }
 export async function DELETE(req: NextRequest) {

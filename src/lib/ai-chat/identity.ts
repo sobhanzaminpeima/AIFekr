@@ -29,12 +29,15 @@ export function verifyGuestToken(token?: string) {
 }
 export async function chatIdentity(req: NextRequest) {
   const token = req.cookies.get("token")?.value,
+    refreshToken = req.cookies.get("refresh_token")?.value,
     bearer = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1],
-    payload = token
+    accessPayload = token
       ? verifyToken(token)
       : bearer
         ? await mobileIdentity(bearer)
-        : null;
+        : null,
+    refreshPayload = !accessPayload && !bearer && refreshToken ? verifyToken(refreshToken) : null,
+    payload = accessPayload ?? refreshPayload;
   if (payload) {
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
@@ -50,7 +53,7 @@ export async function chatIdentity(req: NextRequest) {
       },
     });
     if (user?.isBlocked) throw Error("ACCOUNT_BLOCKED");
-    if (user) return { key: `u:${user.id}`, user, guest: null };
+    if (user) return { key: `u:${user.id}`, user, guest: null, refreshed: !!refreshPayload };
   }
   const id = verifyGuestToken(req.cookies.get(guestCookie)?.value),
     guest = id
@@ -58,7 +61,7 @@ export async function chatIdentity(req: NextRequest) {
           where: { id, expiresAt: { gt: new Date() }, mergedUserId: null },
         })
       : null;
-  return guest ? { key: `g:${guest.id}`, user: null, guest } : null;
+  return guest ? { key: `g:${guest.id}`, user: null, guest, refreshed: false } : null;
 }
 export async function issueGuest(req: NextRequest, policy: ChatPolicy) {
   const ipHash = sign(
@@ -80,6 +83,7 @@ export async function issueGuest(req: NextRequest, policy: ChatPolicy) {
     });
   return guest;
 }
-export type ChatIdentity = NonNullable<
-  Awaited<ReturnType<typeof chatIdentity>>
->;
+export type ChatIdentity = Omit<
+  NonNullable<Awaited<ReturnType<typeof chatIdentity>>>,
+  "refreshed"
+> & { refreshed?: boolean };

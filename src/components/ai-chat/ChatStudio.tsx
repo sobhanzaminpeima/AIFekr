@@ -103,13 +103,27 @@ export default function ChatStudio() {
     setMessages(d.conversation.messages);
     setMenu(false);
   }, []);
+  const loadSession = useCallback(async (retries = 2): Promise<Session> => {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await call("/api/ai-chat/v1/session", {});
+      } catch (e) {
+        lastErr = e;
+        if (attempt < retries) {
+          await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastErr;
+  }, []);
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
     try {
       setDraft(sessionStorage.getItem("aifekr-chat-draft") || "");
     } catch {}
-    call("/api/ai-chat/v1/session", {})
+    loadSession(2)
       .then(async (s) => {
         setSession(s);
         // A new chat account starts chatting at once: this records "chat" as its
@@ -122,7 +136,7 @@ export default function ChatStudio() {
         if (s.authenticated) await loadHistory();
       })
       .catch((e) => setError(e.message));
-  }, [loadHistory, openConversation]);
+  }, [loadHistory, openConversation, loadSession]);
   useEffect(() => {
     if (session?.authenticated) void loadHistory();
   }, [search, session?.authenticated, loadHistory]);
@@ -132,7 +146,22 @@ export default function ChatStudio() {
   useEffect(() => () => abort.current?.abort(), []);
   async function send(text = draft) {
     if (busy || !text.trim()) return;
-    if (!session?.authenticated) {
+    let activeSession = session;
+    if (!activeSession) {
+      // Never show the sign-up gate just because the initial session call failed
+      // during a deploy/restart or is still loading — retry cleanly first.
+      try {
+        activeSession = await loadSession(1);
+        setSession(activeSession);
+        setError("");
+        if (activeSession.authenticated) void loadHistory();
+      } catch {
+        try { sessionStorage.setItem("aifekr-chat-draft", text); } catch {}
+        setError("SESSION_UNAVAILABLE");
+        return;
+      }
+    }
+    if (!activeSession.authenticated) {
       try{sessionStorage.setItem("aifekr-chat-draft",text);}catch{}
       setAuth(true);
       return;
@@ -276,6 +305,13 @@ export default function ChatStudio() {
           "Antwort gestoppt. Unvollständige Anfragen werden nicht berechnet.",
           "Yanıt durduruldu. Tamamlanmayan isteklerden ücret alınmaz.",
         )
+      : error === "SESSION_UNAVAILABLE"
+        ? t(
+            "ارتباط موقتاً برقرار نشد. متن شما حفظ شده؛ چند لحظه بعد دوباره بزنید.",
+            "Could not verify your session right now. Your draft is saved; please try again in a moment.",
+            "Ihre Sitzung konnte kurzfristig nicht geprüft werden. Ihr Entwurf bleibt erhalten.",
+            "Oturumunuz şu an doğrulanamadı. Taslağınız kaydedildi; lütfen tekrar deneyin.",
+          )
       : error === "INSUFFICIENT_CREDITS"
         ? t(
             "اعتبار کافی نیست. از بخش اعتبار، حساب را شارژ کنید.",
