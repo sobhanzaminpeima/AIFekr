@@ -569,6 +569,7 @@ model Organization {
 /// module records will attach here; legacy records remain available through a
 /// user's default workspace until their module-specific migration is applied.
 model BusinessWorkspace {
+  documentSettings String?
   id               String   @id @default(cuid())
   organizationId   String
   name             String
@@ -1458,6 +1459,8 @@ model CrmContact {
   /// Team member responsible for this contact — separate from userId (the
   /// workspace owner) so a team's leads/deals can be split across members.
   assignedToId  String?
+  firstName     String?
+  lastName      String?
   name          String
   phone         String?
   email         String?
@@ -1824,6 +1827,7 @@ model CrmDealProduct {
 }
 
 model CrmInvoice {
+  documentSnapshot String?
   id                  String    @id @default(cuid())
   userId              String
   businessId          String?
@@ -1852,7 +1856,7 @@ model CrmInvoice {
   /// How to pay (bank account, IBAN, card…), shown on the public page.
   paymentInstructions String?
   /// The quote this invoice was converted from.
-  convertedFromId     String?
+  convertedFromId     String?   @unique
   lastReminderAt      DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
@@ -2691,6 +2695,7 @@ model BusinessCategory {
 }
 
 model Company {
+  documentSettings String?
   id             String   @id @default(cuid())
   userId         String   @unique
   name           String
@@ -3945,6 +3950,7 @@ model AccountingAiProposal {
 // Meta Lead Ads / Google connectors, when added later, become extra rows
 // beside this, per-tenant.
 model LeadForm {
+  webhookHash String? @unique
   id             String   @id @default(cuid())
   userId         String
   businessId     String?
@@ -3977,6 +3983,11 @@ model LeadForm {
 }
 
 model LeadFormSubmission {
+  requestKey String? @unique
+  captureMethod String @default("native")
+  formVersion DateTime?
+  utmTerm String?
+  utmContent String?
   id          String   @id @default(cuid())
   formId      String
   /// The CrmContact this submission created (null only if contact creation failed).

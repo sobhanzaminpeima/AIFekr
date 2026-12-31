@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { cents } from "@/lib/crm/invoiceMoney";
 import { Prisma } from "@prisma/client";
 
 export interface InvoiceItemInput {
@@ -19,8 +20,12 @@ export function computeInvoiceTotals(items: InvoiceItemInput[]) {
     }
     const qty = typeof it.quantity === "number" && it.quantity > 0 ? it.quantity : 1;
     const taxRate = typeof it.taxRate === "number" ? it.taxRate : 0;
-    const lineSubtotal = qty * it.unitPrice;
-    const lineTax = lineSubtotal * (taxRate / 100);
+    if (![qty, taxRate, it.unitPrice].every(Number.isFinite) || taxRate < 0 ||
+        (it.quantity !== undefined && (typeof it.quantity !== "number" || it.quantity <= 0))) {
+      throw new Error("Invalid quantity, price or tax");
+    }
+    const lineSubtotal = cents(qty * it.unitPrice);
+    const lineTax = cents(lineSubtotal * (taxRate / 100));
     subtotal += lineSubtotal;
     taxTotal += lineTax;
     return {
@@ -28,11 +33,11 @@ export function computeInvoiceTotals(items: InvoiceItemInput[]) {
       quantity: qty,
       unitPrice: it.unitPrice,
       taxRate,
-      lineTotal: lineSubtotal + lineTax,
+      lineTotal: cents(lineSubtotal + lineTax),
       productId: it.productId || undefined,
     };
   });
-  return { itemsData, subtotal, taxTotal };
+  return { itemsData, subtotal: cents(subtotal), taxTotal: cents(taxTotal) };
 }
 
 /**

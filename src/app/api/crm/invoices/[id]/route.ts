@@ -1,3 +1,4 @@
+import { snapshot } from "@/lib/crm/documentProfile";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   if (!canReadCrm(ws)) return crmGate(lang);
 
   const invoice = await prisma.crmInvoice.findFirst({
-    where: { id: params.id, userId: ws.workspaceUserId, ...(ws.isAgentRestricted ? { contact: { assignedToId: ws.actingUserId } } : {}) },
+    where: { id: params.id, userId: ws.workspaceUserId, businessId: ws.businessId, ...(ws.isAgentRestricted ? { contact: { assignedToId: ws.actingUserId } } : {}) },
     include: { items: true, contact: true, deal: { select: { id: true, title: true } }, payments: { orderBy: { paidAt: "asc" } }, revisions: { select: { id: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
   });
   if (!invoice) return NextResponse.json({ error: tri(lang, "پیدا نشد", "Not found", "Nicht gefunden") }, { status: 404 });
@@ -38,13 +39,16 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   if (!hasCrmAccess(ws)) return crmGate(lang);
 
   const existing = await prisma.crmInvoice.findFirst({
-    where: { id: params.id, userId: ws.workspaceUserId, ...(ws.isAgentRestricted ? { contact: { assignedToId: ws.actingUserId } } : {}) },
+    where: { id: params.id, userId: ws.workspaceUserId, businessId: ws.businessId, ...(ws.isAgentRestricted ? { contact: { assignedToId: ws.actingUserId } } : {}) },
     include: { items: true },
   });
   if (!existing) return NextResponse.json({ error: tri(lang, "پیدا نشد", "Not found", "Nicht gefunden") }, { status: 404 });
   const isQuote = existing.kind === "quote";
 
   const body = await req.json();
+  if (isQuote && existing.status !== "draft" && Object.keys(body).some(key => key !== "status")) {
+    return NextResponse.json({ error: "Issued quotes are immutable" }, { status: 409 });
+  }
   const { status, notes, dueDate, items, discount } = body as {
     status?: string; notes?: string; dueDate?: string | null; items?: InvoiceItemInput[]; discount?: number;
   };
@@ -80,6 +84,18 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     const invoice = await prisma.$transaction(async (tx) => {
       const current = await tx.crmInvoice.findUniqueOrThrow({ where: { id: params.id }, include: { items: true } });
       // Was the revenue already in the books? (sent, partially paid, overdue or paid)
+      if (current.updatedAt.getTime() !== existing.updatedAt.getTime() || current.status === "converted") {
+        throw new Error("Document changed. Reload and retry.");
+      }
+      if (isQuote && status && status !== current.status) {
+        const transitions: Record<string, string[]> = { draft: ["sent"], sent: ["accepted", "declined"] };
+        if (!transitions[current.status]?.includes(status)) throw new Error("Invalid quote transition");
+        await tx.crmActivity.create({ data: {
+          userId: ws.workspaceUserId, businessId: current.businessId, contactId: current.contactId,
+          dealId: current.dealId, type: "note",
+          content: `${current.invoiceNumber} · ${current.status} → ${status} · staff ${user.id}`,
+        } });
+      }
       const wasIssued = !isQuote && current.status !== "draft" && current.status !== "cancelled";
       const willBeIssued = !isQuote && (status ? status !== "draft" && status !== "cancelled" : wasIssued);
 
@@ -111,6 +127,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
       const updated = await tx.crmInvoice.update({
         where: { id: params.id },
         data: {
+          documentSnapshot: !current.documentSnapshot && current.status === "draft" && status && status !== "draft" && status !== "cancelled"
+            ? await snapshot(tx, ws.workspaceUserId, current.businessId, current.contactId) : undefined,
           status: status || undefined,
           notes: notes !== undefined ? notes : undefined,
           dueDate: dueDate !== undefined ? (dueDate ? new Date(dueDate) : null) : undefined,
@@ -156,11 +174,11 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ id: st
   if (!hasCrmAccess(ws)) return crmGate(lang);
 
   const existing = await prisma.crmInvoice.findFirst({
-    where: { id: params.id, userId: ws.workspaceUserId, ...(ws.isAgentRestricted ? { contact: { assignedToId: ws.actingUserId } } : {}) },
+    where: { id: params.id, userId: ws.workspaceUserId, businessId: ws.businessId, ...(ws.isAgentRestricted ? { contact: { assignedToId: ws.actingUserId } } : {}) },
     include: { _count: { select: { payments: true } } },
   });
   if (!existing) return NextResponse.json({ error: tri(lang, "پیدا نشد", "Not found", "Nicht gefunden") }, { status: 404 });
-  const deletable = existing._count.payments === 0 && (existing.kind === "quote" ? existing.status !== "converted" : existing.status === "draft");
+  const deletable = !existing.convertedFromId && existing._count.payments === 0 && (existing.kind === "quote" ? existing.status !== "converted" : existing.status === "draft");
   if (!deletable) {
     return NextResponse.json({ error: tri(lang, "فاکتور صادرشده حذف نمی‌شود؛ آن را «لغو» کنید تا سابقه‌اش در حسابداری بماند.", "An issued invoice cannot be deleted; cancel it so its trail stays in the books.", "Eine ausgestellte Rechnung kann nicht gelöscht werden; bitte stornieren.") }, { status: 409 });
   }
@@ -168,7 +186,7 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ id: st
   await prisma.$transaction([
     prisma.crmInvoiceRevision.deleteMany({ where: { invoiceId: params.id } }),
     prisma.crmInvoiceItem.deleteMany({ where: { invoiceId: params.id } }),
-    prisma.crmInvoice.delete({ where: { id: params.id } }),
+    prisma.crmInvoice.delete({ where: { id: params.id, updatedAt: existing.updatedAt, status: existing.status, AND: { convertedFromId: null } } }),
   ]);
   return NextResponse.json({ success: true });
 }

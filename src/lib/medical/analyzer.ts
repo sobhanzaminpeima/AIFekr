@@ -281,7 +281,8 @@ document_kind, document_type, document_language, report_date, modules_activated,
 Never invent numeric values, units, reference ranges, or citations.`;
 
   const safeDocBlock = opts.file.extractedText
-    ? wrapUntrustedContent(opts.file.safeName, opts.file.extractedText, outputLang)
+    ? wrapUntrustedContent(opts.file.safeName, opts.file.extractedText,
+        outputLang === "fa" || outputLang === "de" || outputLang === "tr" ? outputLang : "en")
     : `(Image attachment: ${opts.file.safeName})`;
 
   const userPrompt = [

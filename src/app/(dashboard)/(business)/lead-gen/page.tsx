@@ -260,6 +260,21 @@ export default function LeadGenPage() {
     }
   }
 
+  async function manageKey(id: string, revoke: boolean) {
+    if (!window.confirm(tri(lang, "کلید فعلی باطل می‌شود. ادامه می‌دهید؟", "Invalidate the current server key?", "Aktuellen Schlüssel deaktivieren?"))) return;
+    try {
+      const result = await fetch(`/api/leadgen/forms/${id}/credential`, {
+        method: revoke ? "DELETE" : "POST", headers: { "x-lead-action": "manage" },
+      });
+      if (!result.ok) throw new Error();
+      const { key } = await result.json();
+      if (key) window.prompt(tri(lang, "کلید یک‌بار نمایش داده می‌شود. فقط روی سرور ذخیره کنید.", "Shown once. Store only on your server.", "Nur einmal sichtbar. Nur auf dem Server speichern."), key);
+      else window.alert(tri(lang, "کلید باطل شد", "Key revoked", "Schlüssel deaktiviert"));
+    } catch {
+      window.alert(tri(lang, "خطا در تغییر کلید", "Key update failed", "Fehler beim Schlüsselwechsel"));
+    }
+  }
+
   function copy(text: string, msg: string) {
     navigator.clipboard.writeText(text);
     toast.success(msg);
@@ -405,6 +420,10 @@ export default function LeadGenPage() {
                   <div className="flex items-center gap-1.5">
                     <IconBtn title={tri(lang, "کپی لینک", "Copy link", "Link kopieren")} onClick={() => copy(publicUrl, tri(lang, "لینک کپی شد", "Link copied", "Link kopiert"))}><Copy className="w-4 h-4" /></IconBtn>
                     <IconBtn title={tri(lang, "کپی کد امبد", "Copy embed code", "Einbettungscode kopieren")} onClick={() => copy(embedTag, tri(lang, "کد امبد کپی شد", "Embed code copied", "Einbettungscode kopiert"))}><Code2 className="w-4 h-4" /></IconBtn>
+                    <button type="button" onClick={() => copy(`<iframe title="Contact" src="${publicUrl}" width="100%" height="640"></iframe>`, "Copied")}>iframe</button>
+                    <button type="button" onClick={() => copy(`${appOrigin}/api/public/leadform/${f.slug}`, "Copied")}>Webhook URL</button>
+                    <button type="button" onClick={() => manageKey(f.id, false)}>{tri(lang, "ساخت یا تعویض کلید", "Create or rotate key", "Schlüssel erstellen oder wechseln")}</button>
+                    <button type="button" onClick={() => manageKey(f.id, true)}>{tri(lang, "ابطال کلید", "Revoke key", "Schlüssel deaktivieren")}</button>
                     <a href={publicUrl} target="_blank" rel="noreferrer" className="p-2 rounded-lg" style={{ background: "var(--surface-2)" }} title={tri(lang, "باز کردن", "Open", "Öffnen")}><ExternalLink className="w-4 h-4" /></a>
                     <IconBtn title={tri(lang, "ویرایش", "Edit", "Bearbeiten")} onClick={() => setEditing(f)}><Pencil className="w-4 h-4" /></IconBtn>
                     <IconBtn title={tri(lang, "حذف", "Delete", "Löschen")} onClick={() => deleteForm(f)}><Trash2 className="w-4 h-4" /></IconBtn>

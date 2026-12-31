@@ -48,10 +48,10 @@ export async function GET(req: NextRequest) {
     const contacts = await prisma.crmContact.findMany({ where: { userId: ws.workspaceUserId, ...businessFilter(ws) }, orderBy: { createdAt: "desc" }, take: 5000 });
     csv = toCsv(
       contacts.map((c) => ({
-        name: c.name, phone: c.phone || "", email: c.email || "", company: c.company || "",
+        name: c.name, firstName: c.firstName || "", lastName: c.lastName || "", phone: c.phone || "", email: c.email || "", company: c.company || "",
         status: c.status, source: c.source || "", totalSpent: c.totalSpent, createdAt: c.createdAt.toISOString(),
       })),
-      ["name", "phone", "email", "company", "status", "source", "totalSpent", "createdAt"]
+      ["name", "firstName", "lastName", "phone", "email", "company", "status", "source", "totalSpent", "createdAt"]
     );
   }
 

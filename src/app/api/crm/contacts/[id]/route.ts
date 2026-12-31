@@ -42,6 +42,17 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
 
   const body = await req.json();
   const data: Record<string, unknown> = {};
+  for (const key of ["firstName", "lastName"]) {
+    if (!(key in body)) continue;
+    const value = body[key] ?? "";
+    if (typeof value !== "string" || value.trim().length > 120) {
+      return NextResponse.json({ error: "Invalid contact name" }, { status: 400 });
+    }
+    data[key] = value.trim() || null;
+  }
+  if ("name" in body && (typeof body.name !== "string" || !body.name.trim())) {
+    return NextResponse.json({ error: "Missing display name" }, { status: 400 });
+  }
   for (const key of EDITABLE_FIELDS) {
     // An AGENT can't reassign a contact away from (or to) themselves — only MANAGER/OWNER may.
     if (key === "assignedToId" && ws.isAgentRestricted) continue;

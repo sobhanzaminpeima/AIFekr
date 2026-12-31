@@ -1,3 +1,4 @@
+import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -6,7 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { parseFields, serializeFields, LEAD_FIELD_KEYS } from "@/lib/leadgen/fields";
 
 async function ownForm(userId: string, id: string) {
-  return prisma.leadForm.findFirst({ where: { id, userId } });
+  return prisma.leadForm.findFirst({ where: { id, userId, businessId: await activeBusinessIdFor(userId) } });
 }
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {

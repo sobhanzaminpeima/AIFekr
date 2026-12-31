@@ -17,12 +17,16 @@ export async function GET(req: NextRequest) {
   const ws = await resolveCrmWorkspace(user.id);
 
   const { searchParams } = new URL(req.url);
+  const query = searchParams.get("q")?.trim();
   const status = searchParams.get("status");
   // "hide test data": test/demo records stay stored, they are just left out.
   const hideTest = searchParams.get("hideTest") === "1";
 
   const contacts = await prisma.crmContact.findMany({
-    where: { userId: ws.workspaceUserId, ...businessFilter(ws), ...(status ? { status } : {}), ...(hideTest ? { isTest: false } : {}), ...agentFilter(ws) },
+    where: { userId: ws.workspaceUserId, ...businessFilter(ws),
+      ...(query ? { OR: [{ name: { contains: query } }, { firstName: { contains: query } },
+        { lastName: { contains: query } }, { company: { contains: query } }] } : {}),
+      ...(status ? { status } : {}), ...(hideTest ? { isTest: false } : {}), ...agentFilter(ws) },
     orderBy: { updatedAt: "desc" },
     take: 500,
     include: { _count: { select: { properties: true, propertyInterests: true } } },
@@ -51,14 +55,18 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { name, phone, email, whatsapp, telegram, company, source, status, assignedToId, customFields, sourceDetails } = body;
-  if (!name?.trim()) return NextResponse.json({ error: tri(lang, "نام مخاطب الزامی است", "Contact name is required", "Kontaktname ist erforderlich") }, { status: 400 });
+  const { phone, email, whatsapp, telegram, company, source, status, assignedToId, customFields, sourceDetails } = body;
+  const firstName = typeof body.firstName === "string" ? body.firstName.trim() : "";
+  const lastName = typeof body.lastName === "string" ? body.lastName.trim() : "";
+  const name = (typeof body.name === "string" && body.name.trim()) ||
+    [firstName, lastName].filter(Boolean).join(" ") || (typeof company === "string" && company.trim());
+  if (!name || firstName.length > 120 || lastName.length > 120) return NextResponse.json({ error: tri(lang, "نام مخاطب الزامی است", "Contact name is required", "Kontaktname ist erforderlich") }, { status: 400 });
 
   const contact = await prisma.crmContact.create({
     data: {
       userId: ws.workspaceUserId,
       ...businessFilter(ws),
-      name: name.trim(),
+      name, firstName: firstName || null, lastName: lastName || null,
       phone: phone || undefined,
       email: email || undefined,
       whatsapp: whatsapp || undefined,

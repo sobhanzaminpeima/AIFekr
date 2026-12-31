@@ -1,0 +1,14 @@
+CREATE UNIQUE INDEX "CrmInvoice_convertedFromId_key" ON "CrmInvoice"("convertedFromId");
+ALTER TABLE "CrmContact" ADD COLUMN "firstName" TEXT;
+ALTER TABLE "CrmContact" ADD COLUMN "lastName" TEXT;
+ALTER TABLE "LeadForm" ADD COLUMN "webhookHash" TEXT;
+CREATE UNIQUE INDEX "LeadForm_webhookHash_key" ON "LeadForm"("webhookHash");
+ALTER TABLE "LeadFormSubmission" ADD COLUMN "requestKey" TEXT;
+ALTER TABLE "LeadFormSubmission" ADD COLUMN "captureMethod" TEXT NOT NULL DEFAULT 'native';
+ALTER TABLE "LeadFormSubmission" ADD COLUMN "formVersion" DATETIME;
+ALTER TABLE "LeadFormSubmission" ADD COLUMN "utmTerm" TEXT;
+ALTER TABLE "LeadFormSubmission" ADD COLUMN "utmContent" TEXT;
+CREATE UNIQUE INDEX "LeadFormSubmission_requestKey_key" ON "LeadFormSubmission"("requestKey");
+ALTER TABLE "Company" ADD COLUMN "documentSettings" TEXT;
+ALTER TABLE "BusinessWorkspace" ADD COLUMN "documentSettings" TEXT;
+ALTER TABLE "CrmInvoice" ADD COLUMN "documentSnapshot" TEXT;

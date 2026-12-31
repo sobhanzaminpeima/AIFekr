@@ -29,6 +29,10 @@ export interface SubmitInput {
   values: Partial<Record<LeadFieldKey, string>>;
   utm: { source?: string; medium?: string; campaign?: string };
   ipHash: string | null;
+  idempotencyKey?: string;
+  webhookHash?: string;
+  term?: string;
+  content?: string;
 }
 
 export interface SubmitResult {
@@ -48,6 +52,11 @@ export async function submitLeadForm(slug: string, input: SubmitInput): Promise<
   const form = await prisma.leadForm.findUnique({ where: { slug } });
   if (!form || !form.isActive) return { ok: false, error: "form_not_found" };
 
+  if (input.webhookHash && form.webhookHash !== input.webhookHash) return { ok: false, error: "form_not_found" };
+  const captureMethod = input.webhookHash ? "webhook" : "native";
+  const requestKey = input.idempotencyKey
+    ? createHash("sha256").update(JSON.stringify([form.id, captureMethod, input.idempotencyKey])).digest("hex")
+    : null;
   const cfg = parseFields(form.fields);
   const v: Partial<Record<LeadFieldKey, string>> = {};
   for (const key of LEAD_FIELD_KEYS) {
@@ -55,10 +64,12 @@ export async function submitLeadForm(slug: string, input: SubmitInput): Promise<
     if (cfg[key].show && cfg[key].required && !raw) {
       return { ok: false, error: `missing_${key}` };
     }
-    if (raw) v[key] = raw;
+    if (raw && cfg[key].show) v[key] = raw;
   }
   if (!v.name) return { ok: false, error: "missing_name" };
 
+  if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) return { ok: false, error: "invalid_email" };
+  if (v.email) v.email = v.email.toLowerCase();
   const score = scoreLead({
     name: v.name,
     phone: v.phone,
@@ -70,7 +81,19 @@ export async function submitLeadForm(slug: string, input: SubmitInput): Promise<
 
   try {
     await prisma.$transaction(async (tx) => {
-      const c = await tx.crmContact.create({
+      const current = await tx.leadForm.findFirst({
+        where: { id: form.id, updatedAt: form.updatedAt, isActive: true, webhookHash: input.webhookHash },
+        select: { id: true },
+      });
+      if (!current) throw new Error("Form changed");
+      if (requestKey && await tx.leadFormSubmission.findUnique({ where: { requestKey } })) return;
+      const matches = v.email ? await tx.crmContact.findMany({
+        where: { userId: form.userId, businessId: form.businessId, email: v.email, isTest: false },
+        select: { id: true, phone: true }, take: 2,
+      }) : [];
+      const match = matches.length === 1 && (!v.phone || !matches[0].phone || v.phone === matches[0].phone)
+        ? matches[0] : null;
+      const c = match ?? await tx.crmContact.create({
         data: {
           userId: form.userId,
           businessId: form.businessId,
@@ -97,6 +120,8 @@ export async function submitLeadForm(slug: string, input: SubmitInput): Promise<
           formId: form.id,
           contactId: c.id,
           data: JSON.stringify(v),
+          requestKey, captureMethod, formVersion: form.updatedAt,
+          utmTerm: input.term, utmContent: input.content,
           score,
           utmSource: input.utm.source || undefined,
           utmMedium: input.utm.medium || undefined,
@@ -111,7 +136,7 @@ export async function submitLeadForm(slug: string, input: SubmitInput): Promise<
           businessId: form.businessId,
           contactId: c.id,
           type: "note",
-          content: `لید جدید از فرم «${form.title}» (امتیاز ${score}/100)${input.utm.campaign ? ` — کمپین: ${input.utm.campaign}` : ""}`,
+          content: `[${captureMethod}] ثبت فرم «${form.title}» (امتیاز ${score}/100)${input.utm.campaign ? ` — کمپین: ${input.utm.campaign}` : ""}`,
         },
       });
 
@@ -121,11 +146,9 @@ export async function submitLeadForm(slug: string, input: SubmitInput): Promise<
     // contact id intentionally not returned to the public caller
     return { ok: true, redirectUrl: form.redirectUrl, successMessage: form.successMessage };
   } catch {
-    // Still record the raw submission so nothing is lost, even if the
-    // contact write failed (e.g. transient DB error).
-    await prisma.leadFormSubmission
-      .create({ data: { formId: form.id, data: JSON.stringify(v), score, ipHash: input.ipHash || undefined } })
-      .catch(() => {});
+    if (requestKey && await prisma.leadFormSubmission.findUnique({ where: { requestKey } })) {
+      return { ok: true, redirectUrl: form.redirectUrl, successMessage: form.successMessage };
+    }
     return { ok: false, error: "server_error" };
   }
 }

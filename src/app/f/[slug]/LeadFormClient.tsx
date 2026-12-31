@@ -45,12 +45,15 @@ export default function LeadFormClient(p: Props) {
   const [error, setError] = useState<string | null>(null);
   const [embedded, setEmbedded] = useState(false);
 
+  const [requestId] = useState(() => crypto.randomUUID());
   const utm = useMemo(() => {
     if (typeof window === "undefined") return {};
     const q = new URLSearchParams(window.location.search);
     return {
       utm_source: q.get("utm_source") || undefined,
       utm_medium: q.get("utm_medium") || undefined,
+      utm_term: q.get("utm_term") || undefined,
+      utm_content: q.get("utm_content") || undefined,
       utm_campaign: q.get("utm_campaign") || undefined,
     };
   }, []);
@@ -88,7 +91,7 @@ export default function LeadFormClient(p: Props) {
     try {
       const res = await fetch(`/api/public/leadform/${p.slug}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": requestId },
         body: JSON.stringify({ ...values, website, ...utm }),
       });
       const data = await res.json().catch(() => ({}));

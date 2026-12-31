@@ -14,6 +14,7 @@ vi.mock("@/lib/crm/workspace", () => ({
   hasCrmAccess: () => true,
   businessFilter: () => ({}),
 }));
+import { GET as readProfile, PUT as saveProfile } from "../document-profile/route";
 import { POST as create } from "./route";
 import { PUT as update, DELETE as remove } from "./[id]/route";
 import { POST as pay } from "./[id]/payments/route";
@@ -48,6 +49,7 @@ afterAll(async () => {
   await prisma.crmDeal.deleteMany({ where: { userId: owner } });
   await prisma.crmStage.deleteMany({ where: { pipeline: { userId: owner } } });
   await prisma.crmPipeline.deleteMany({ where: { userId: owner } });
+  await prisma.crmActivity.deleteMany({ where: { userId: owner } });
   await prisma.crmContact.deleteMany({ where: { userId: { in: [owner, other] } } });
   await prisma.accountingWorkspaceSetting.deleteMany({ where: { workspaceUserId: owner } });
   await prisma.user.deleteMany({ where: { id: { in: [owner, other] } } });
@@ -66,10 +68,30 @@ it("two accounts can both have INV-YYYY-0001", async () => {
 
 it("quote → invoice → partial + final payment keeps the books balanced", async () => {
   auth.user = { id: owner, role: "USER" };
+  const profile = { name: "Sample Ltd", industry: "Services", terms: "On receipt" };
+  expect((await saveProfile(json("/x", "PUT", profile))).status).toBe(200);
+  expect(await (await readProfile(json("/x", "GET"))).json()).toMatchObject(profile);
   const q = (await (await create(json("/api/crm/invoices", "POST", { contactId, kind: "quote", currency: "GBP", items: [{ description: "3 nights", quantity: 3, unitPrice: 100 }] }))).json()).invoice;
   expect(q.invoiceNumber).toMatch(/^QUO-/);
   expect((await pay(json("/x", "POST", { amount: 10 }), p(q.id))).status).toBe(409); // quotes take no money
-  const inv = (await (await convert(json("/x", "POST"), p(q.id))).json()).invoice;
+  expect((await convert(json("/x", "POST"), p(q.id))).status).toBe(409);
+  for (const status of ["sent", "accepted"]) {
+    expect((await update(json("/x", "PUT", { status }), p(q.id))).status).toBe(200);
+  }
+  const results = await Promise.all([1, 2].map(() => convert(json("/x", "POST"), p(q.id))));
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  const inv = (await results.find(r => r.ok)!.json()).invoice;
+  expect(inv).toMatchObject({ status: "draft", amountPaid: 0, convertedFromId: q.id, dueDate: null, total: 300 });
+  expect(await prisma.crmActivity.count({ where: { contactId, content: { contains: inv.invoiceNumber } } })).toBe(1);
+  expect(await prisma.accountingJournalEntry.count({ where: { workspaceUserId: owner } })).toBe(0);
+  expect((await remove(json("/x", "DELETE"), p(inv.id))).status).toBe(409);
+  expect(JSON.parse(inv.documentSnapshot).company.name).toBe("Sample Ltd");
+  await saveProfile(json("/x", "PUT", { ...profile, name: "Updated Ltd" }));
+  expect(JSON.parse(inv.documentSnapshot).customer.name).toBe("Guest One");
+  await prisma.crmContact.update({ where: { id: contactId }, data: { name: "Revised" } });
+  const historical = await prisma.crmInvoice.findUniqueOrThrow({ where: { id: q.id } });
+  expect(JSON.parse(historical.documentSnapshot!).company.name).toBe("Sample Ltd");
+  expect(JSON.parse(historical.documentSnapshot!).customer.name).toBe("Guest One");
   expect(inv.invoiceNumber).toMatch(/^INV-/);
   expect(inv.currency).toBe("GBP");
   expect((await convert(json("/x", "POST"), p(q.id))).status).toBe(409); // only once

@@ -1,3 +1,6 @@
+import { createHash, randomBytes } from "node:crypto";
+import { NextRequest } from "next/server";
+import { POST as submit } from "@/app/api/public/leadform/[slug]/route";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma } from "@/lib/db/prisma";
 import { submitLeadForm, ingestExternalLead, channelReport } from "./repository";
@@ -55,4 +58,37 @@ describe("channel report", () => {
   it("without a business (legacy caller) still sees everything", async () => {
     expect((await channelReport(ownerId)).reduce((n, r) => n + r.total, 0)).toBe(2);
   });
+});
+
+it("keeps a submission once per request key and isolates matched customers by business", async () => {
+  const values = { name: "Retry", phone: "09120000003", email: "retry@example.test" };
+  const submission = { values, utm: { campaign: "spring" }, ipHash: null, idempotencyKey: "test-request-1" };
+  for (const slug of [`${P}-a`, `${P}-a`, `${P}-b`]) {
+    expect((await submitLeadForm(slug, submission)).ok).toBe(true);
+  }
+  expect(await prisma.crmContact.count({ where: { userId: ownerId, email: values.email } })).toBe(2);
+  expect(await prisma.leadFormSubmission.count({ where: { form: { userId: ownerId }, utmCampaign: "spring" } })).toBe(2);
+  expect((await submitLeadForm(`${P}-a`, { ...submission, idempotencyKey: "test-request-2" })).ok).toBe(true);
+  expect(await prisma.crmContact.count({ where: { userId: ownerId, email: values.email } })).toBe(2);
+});
+
+it("binds webhook credentials to the published form, persists attribution once and honors revocation", async () => {
+  const slug = `${P}-a`;
+  const token = randomBytes(32).toString("base64url");
+  const webhookHash = createHash("sha256").update(token).digest("hex");
+  await prisma.user.update({ where: { id: ownerId }, data: { plan: "PRO" } });
+  await prisma.leadForm.update({ where: { slug }, data: { webhookHash } });
+  const send = (target: string) => submit(new NextRequest("https://example.test/api/public/leadform/" + target, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + token, "idempotency-key": "event-20261231" },
+    body: JSON.stringify({ version: 1, name: "Synthetic", phone: "+12025550123", utm_term: "campaign-keyword" }),
+  }), { params: Promise.resolve({ slug: target }) });
+  expect((await send(`${P}-b`)).status).toBe(401);
+  expect((await send(slug)).status).toBe(200);
+  expect((await send(slug)).status).toBe(200);
+  const rows = await prisma.leadFormSubmission.findMany({ where: { form: { slug }, captureMethod: "webhook" } });
+  expect(rows).toHaveLength(1);
+  expect(rows[0].utmTerm).toBe("campaign-keyword");
+  await prisma.leadForm.update({ where: { slug }, data: { webhookHash: null } });
+  expect((await send(slug)).status).toBe(401);
 });

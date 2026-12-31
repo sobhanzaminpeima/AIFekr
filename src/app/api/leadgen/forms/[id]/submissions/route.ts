@@ -1,3 +1,4 @@
+import { activeBusinessIdFor } from "@/lib/organization/activeBusiness";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -10,7 +11,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   if (!user) return unauthorizedResponse(req);
   if (user.plan === "FREE") return forbiddenResponse(req);
 
-  const form = await prisma.leadForm.findFirst({ where: { id: params.id, userId: user.id } });
+  const form = await prisma.leadForm.findFirst({ where: { id: params.id, userId: user.id, businessId: await activeBusinessIdFor(user.id) } });
   if (!form) return NextResponse.json({ error: "فرم یافت نشد" }, { status: 404 });
 
   const subs = await prisma.leadFormSubmission.findMany({
